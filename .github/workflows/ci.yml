@@ -1,7 +1,7 @@
 name: ci
 on:
   push:
-    branches: [main]
+    branches: [main, "claude/**", "fase-*"]
   pull_request:
 
 permissions:
@@ -14,13 +14,16 @@ concurrency:
 env:
   RUSTFLAGS: -Dwarnings
 
+# Actions are pinned by commit: a tag can be moved to other code, a commit cannot.
 jobs:
   check:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - run: rustup update stable --no-self-update && rustup default stable && rustup component add rustfmt clippy
-      - uses: actions/cache@v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: |
             ~/.cargo/registry
@@ -31,14 +34,58 @@ jobs:
       - run: cargo clippy --workspace --all-targets --locked --keep-going
       - run: cargo test --workspace --locked
 
+  # The program for trying it out. Nothing is published: it stays with this run.
   release:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - run: rustup update stable --no-self-update && rustup default stable
       - run: cargo build --release --locked -p smooth-shell
       - run: target\release\smooth.exe --version
-      - uses: actions/upload-artifact@v4
+      - name: Put it together, with its SHA-256
+        run: |
+          New-Item -ItemType Directory out | Out-Null
+          Copy-Item target\release\smooth.exe, restaurar-barra.cmd out
+          $sums = Get-ChildItem out | ForEach-Object { "$((Get-FileHash $_ -Algorithm SHA256).Hash.ToLower())  $($_.Name)" }
+          $sums | Set-Content -Encoding ascii out\SHA256SUMS.txt
+          $sums
+          "### SHA-256", '```', $sums, '```' | Add-Content $env:GITHUB_STEP_SUMMARY
+      # Only as far as the question: the shell itself is tried by hand.
+      - name: The first start asks, and the way back works without the program
+        run: |
+          $env:SMOOTH_HOME = "$env:RUNNER_TEMP\smooth"
+          Start-Process out\smooth.exe
+          $asked = $false
+          foreach ($i in 1..40) {
+            Start-Sleep -Milliseconds 500
+            if (Get-Process smooth -ErrorAction SilentlyContinue | Where-Object MainWindowTitle -eq 'Smooth') { $asked = $true; break }
+          }
+          if (-not $asked) { throw 'The question did not appear' }
+          if (Test-Path "$env:SMOOTH_HOME\config.toml") { throw 'Something was decided without an answer' }
+          cmd /c "out\restaurar-barra.cmd /q"
+          Start-Sleep 2
+          if (Get-Process smooth -ErrorAction SilentlyContinue) { throw 'Smooth is still running' }
+          if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { throw 'Explorer is not running' }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: smooth-x64
-          path: target/release/smooth.exe
+          path: out
+          if-no-files-found: error
+      # What the changed views look like, with made-up data. A runner has no graphics card, so this may fail.
+      - name: Pictures of the interface
+        continue-on-error: true
+        run: |
+          New-Item -ItemType Directory pictures | Out-Null
+          foreach ($v in 'home', 'clips', 'menu-clear', 'settings-privacy', 'about') {
+            foreach ($look in 'dark', 'light', 'pl') {
+              Start-Process out\smooth.exe -Wait -ArgumentList '--render', $v, "pictures\$v-$look.png", $look
+            }
+          }
+          if (-not (Get-ChildItem pictures)) { throw 'No pictures' }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: pictures
+          path: pictures
+          if-no-files-found: ignore
