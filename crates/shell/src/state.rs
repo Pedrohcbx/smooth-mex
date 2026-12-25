@@ -6,6 +6,7 @@ use smooth_core::config::{Agents, Config, Island};
 use smooth_core::date::Date;
 use smooth_core::edit::TextBox;
 use smooth_core::feeds::{Town, Weather};
+use smooth_core::gear::{self, Charge, Gear};
 use smooth_core::ics::Event;
 use smooth_core::stash::{Sort, Stash};
 use smooth_core::store::{OwnEvent, ScreenTime, Todo};
@@ -200,6 +201,10 @@ pub enum Act {
     Disconnect,
     Output(String),
     Mute,
+    /// The microphone, for every program.
+    Mic,
+    /// Choose the keys for that.
+    MicKey,
     MuteApp(String, bool),
     Mode(os::power::Mode),
     Plan(u128),
@@ -275,6 +280,15 @@ pub struct Code {
     pub until: Instant,
 }
 
+/// Something small that has just changed. What it says is up to `views::bar::notice`, wherever it is shown.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Notice {
+    /// The microphone was switched off or on.
+    Mic,
+    /// This was connected.
+    Gear(String),
+}
+
 /// A screenshot the pill has on offer.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Shot {
@@ -290,6 +304,7 @@ pub enum Pill {
     /// Agents that wait or work, when there is nothing else to tell.
     Agents,
     Volume,
+    Notice,
     Toast,
     Shot,
     Code,
@@ -334,6 +349,16 @@ pub struct State {
     pub mode: Option<os::power::Mode>,
     pub plans: Vec<os::power::Plan>,
     pub in_use: os::privacy::InUse,
+    pub mic: os::mic::Mic,
+    /// Another program has the keys for the microphone.
+    pub mic_key_taken: bool,
+    /// The next keys pressed are the new ones for it.
+    pub recording: bool,
+    pub pads: Vec<Option<Charge>>,
+    /// Headphones and controllers.
+    pub gear: Vec<Gear>,
+    /// What the island says for a moment, and until when.
+    pub notice: Option<(Notice, Instant)>,
 
     pub stats: os::stats::Stats,
     pub cpu: VecDeque<f32>,
@@ -424,6 +449,12 @@ impl State {
             mode: None,
             plans: vec![],
             in_use: Default::default(),
+            mic: Default::default(),
+            mic_key_taken: false,
+            recording: false,
+            pads: vec![],
+            gear: vec![],
+            notice: None,
             stats: Default::default(),
             cpu: Default::default(),
             traffic: Default::default(),
@@ -520,6 +551,13 @@ impl State {
     pub fn pins(&self) -> &[String] {
         self.cfg.bar.pins.as_deref().unwrap_or(&self.taskbar_pins)
     }
+    /// Headphones and controllers, from everything that knows about them.
+    pub fn find_gear(&self) -> Vec<Gear> {
+        let on = self.net.devices.iter().filter(|d| d.connected);
+        let bluetooth = on.map(|d| Gear { name: d.name.clone(), kind: d.kind, charge: d.battery.map(Charge::Percent) }).collect();
+        let worn: Vec<&str> = self.sound.devices.iter().filter(|d| d.headphones).map(|d| d.name.as_str()).collect();
+        gear::merge(bluetooth, &self.pads, smooth_core::i18n::tr("Controller"), &worn)
+    }
     /// Has an island anything to show?
     pub fn present(&self, i: Island) -> bool {
         i != Island::Music || self.track.is_some()
@@ -532,6 +570,8 @@ impl State {
         let shot = self.shot.map(|s| s.until).filter(|t| *t > now);
         if self.volume_until.is_some_and(|t| t > now) {
             Pill::Volume
+        } else if self.notice.as_ref().is_some_and(|n| n.1 > now) {
+            Pill::Notice
         } else if shot.is_some() && shot > toast {
             // Of these two whichever came last.
             Pill::Shot

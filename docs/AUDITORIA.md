@@ -96,6 +96,7 @@ entrada que já existe.
 | O quê | Onde |
 |---|---|
 | Gancho de teclado do modo completo (Win, Alt+Tab, Win+V) | `platform/src/keys.rs:295` |
+| Atalho do microfone (depois da auditoria): `RegisterHotKey`, em que o próprio Windows avisa. Sem gancho, continua valendo durante jogos | `shell/src/win.rs` |
 | Envia uma tecla neutra, para o menu do Windows não abrir | `platform/src/keys.rs:225` |
 | Envia Ctrl+V quando você escolhe algo no Win+V | `platform/src/keys.rs:235` |
 | Pergunta se uma tecla está pressionada | `platform/src/keys.rs:240-251`, `platform/src/util.rs:212` |

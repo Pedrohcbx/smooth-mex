@@ -296,6 +296,7 @@ fn rows(l: &mut List, p: Page) {
             l.pick(tr("For how long"), "", picks!(cfg.alerts.seconds, alerts.seconds; "4 s" => 4, "6 s" => 6, "10 s" => 10, "20 s" => 20));
             l.toggle(tr("Offer login codes"), tr("A code from a message is one click from the clipboard"), cfg.alerts.codes, |c| c.alerts.codes ^= true);
             l.toggle(tr("Screenshots"), tr("They wait in the pill for a moment, to be dragged where you need them"), cfg.alerts.shots, |c| c.alerts.shots ^= true);
+            l.toggle(tr("Headphones and controllers"), tr("When one is connected, with its battery if it tells"), cfg.alerts.gear, |c| c.alerts.gear ^= true);
             l.section("T3 Code");
             l.pick(
                 tr("Agents"),
@@ -323,6 +324,15 @@ fn rows(l: &mut List, p: Page) {
                 cfg.general.clips_key,
                 |c| c.general.clips_key ^= true,
             );
+            l.section(tr("Microphone"));
+            let key = cfg.general.mic_key.as_str();
+            let (sub, label) = match key {
+                _ if st.recording => (tr("Esc changes nothing, Del takes the shortcut away"), tr("Press the keys…")),
+                "" => (tr("Switches it off and on for every app"), tr("Choose keys")),
+                _ if st.mic_key_taken => (tr("Another program has these keys. Choose others"), key),
+                _ => (tr("Switches it off and on for every app"), key),
+            };
+            l.button(tr("Mute the microphone"), sub, label, Act::MicKey);
             l.section(tr("All shortcuts"));
             for (k, t) in [
                 ("Win", tr("Start and search")),

@@ -8,6 +8,7 @@ use smooth_core::color::{Color, Palette};
 use smooth_core::config::{Ai, Count, Detail, Island};
 use smooth_core::date::{countdown, minutes, span, Date};
 use smooth_core::feeds::Sky;
+use smooth_core::gear::{self, Charge};
 use smooth_core::i18n::{plural, tr, weekday_short};
 use smooth_core::{rect, Rect};
 use std::rc::Rc;
@@ -145,6 +146,19 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
             Pill::Shot => (tr("Screenshot").into(), Act::Open(What::Shot)),
             Pill::Code => (format!("{}: {}", tr("Copy"), st.code.as_ref()?.digits), Act::CopyCode),
             Pill::Media => (song(st)?, Act::Toggle(What::Home)),
+            // From how loud to where it comes out is a short way.
+            Pill::Volume => (format!("{}: {}", tr("Volume"), tr("Play through")), Act::Toggle(What::Quick(Quick::Sound))),
+            Pill::Notice => {
+                let n = &st.notice.as_ref()?.0;
+                let (_, _, title, sub) = notice(st, n);
+                (
+                    format!("{title} {sub}"),
+                    match n {
+                        Notice::Mic => Act::Mic,
+                        Notice::Gear(_) => Act::Toggle(What::Quick(Quick::Main)),
+                    },
+                )
+            }
             _ => (tr("Home").to_string(), Act::Toggle(What::Home)),
         }),
         Island::Music => Some((song(st)?, Act::Toggle(What::Music))),
@@ -285,8 +299,12 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 });
             }
             let now = format!("{}, {}", if st.net.name.is_empty() { tr("Not connected") } else { &st.net.name }, percent(st.sound.volume));
+            let now = if st.mic.muted { format!("{now}, {}", tr("Microphone off")) } else { now };
             chunk(f, tr("Quick settings"), now, Act::Toggle(What::Quick(Quick::Main)), &mut |f| {
-                if !st.in_use.microphone.is_empty() {
+                if st.mic.muted {
+                    f.icon(g::MIC_OFF, 13.0, c.bad);
+                    f.gap(7.0);
+                } else if !st.in_use.microphone.is_empty() {
                     f.icon(g::MIC, 13.0, c.warn);
                     f.gap(7.0);
                 }
@@ -704,6 +722,22 @@ fn pill(f: &mut Flow, st: &State) {
             f.sized(&percent(v), "100%", 13.0, 600, c.text);
             f.gap(16.0);
         }
+        Pill::Notice => {
+            let Some((n, _)) = &st.notice else { return };
+            let (glyph, col, title, sub) = notice(st, n);
+            f.gap(16.0);
+            f.icon(glyph, 17.0, col);
+            f.gap(12.0);
+            let w = f.sh.measure(&title, 13.0, 600, None).0.max(f.sh.measure(&sub, 11.5, 400, None).0).ceil() + 2.0;
+            f.add(w.clamp(60.0, 230.0), |ui, r| {
+                if sub.is_empty() {
+                    return ui.text(&title, r, 13.0, 600, c.text);
+                }
+                ui.text(&title, rect(r.x, 6.0, r.w, 18.0), 13.0, 600, c.text);
+                ui.text(&sub, rect(r.x, 23.0, r.w, 16.0), 11.5, 400, c.dim);
+            });
+            f.gap(20.0);
+        }
         Pill::Next(i) => {
             let e = &st.events[i];
             let min = (e.start - st.now + 59) / 60;
@@ -716,6 +750,37 @@ fn pill(f: &mut Flow, st: &State) {
             f.text(&if min > 0 { format!("{} {min} min", tr("in")) } else { tr("now").to_string() }, 12.5, 400, c.dim);
             f.gap(18.0);
         }
+    }
+}
+
+/// What there is to say about a change: a sign and its colour, a line, and a smaller one.
+pub fn notice(st: &State, n: &Notice) -> (char, Color, String, String) {
+    let c = &st.pal;
+    match n {
+        Notice::Mic if !st.mic.there => (g::MIC, c.dim, tr("No microphone").into(), String::new()),
+        Notice::Mic if st.mic.muted => (g::MIC_OFF, c.bad, tr("Microphone off").into(), tr("In every app").into()),
+        Notice::Mic => (g::MIC, c.good, tr("Microphone on").into(), String::new()),
+        Notice::Gear(name) => {
+            let g = st.gear.iter().find(|g| g.name == *name);
+            let sub = [Some(tr("Connected").to_string()), g.and_then(|g| g.charge).map(charge)].into_iter().flatten().collect::<Vec<_>>().join(" · ");
+            (gear_glyph(g.map_or(gear::Kind::Other, |g| g.kind)), c.accent, name.clone(), sub)
+        }
+    }
+}
+pub fn gear_glyph(k: gear::Kind) -> char {
+    match k {
+        gear::Kind::Headphones => g::HEADPHONES,
+        gear::Kind::Controller => g::PAD,
+        gear::Kind::Other => g::BLUETOOTH,
+    }
+}
+pub fn charge(c: Charge) -> String {
+    match c {
+        Charge::Percent(p) => format!("{p}%"),
+        Charge::Empty => tr("Battery empty").into(),
+        Charge::Low => tr("Battery low").into(),
+        Charge::Medium => tr("Battery half full").into(),
+        Charge::Full => tr("Battery full").into(),
     }
 }
 

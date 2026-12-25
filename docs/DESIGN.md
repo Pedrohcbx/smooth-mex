@@ -116,6 +116,22 @@ not return within the time Windows allows, it would be removed without notice, s
 its idea of the held keys with the real one, since key releases disappear behind the lock screen and administrator prompts. And a release always
 goes where its press went: if Windows saw Ctrl go down and not come up, it would stay down for every program.
 
+The keys for the microphone are not the hook's business: `RegisterHotKey` has Windows itself tell us. So they keep working while a game runs, when the
+hook is gone. `core/shortcut.rs` refuses what other programs live on, such as Ctrl+C. In test mode they are not taken.
+
+## Microphone, headphones, controllers
+
+Programs choose their microphone themselves, so all of them are muted, where Windows keeps the switch. `core/mic.rs` remembers which ones we switched off:
+one that was off before stays off, one plugged in meanwhile joins them, and one switched on elsewhere ends the silence. The island says what Windows
+answers, never what was asked for. When Smooth ends, nothing is switched back: better muted by mistake than heard by mistake.
+
+`core/gear.rs` makes one list of three sources: Bluetooth (a `DeviceWatcher` for paired devices, which searches for nothing), XInput (asked after Windows
+says that some device came or went) and the outputs that are worn on the head. Batteries are read when something is connected and when the quick settings
+open, not in between. Headphones with a USB receiver of their own tell their battery only to the program of their maker, and so do controllers for PlayStation.
+
+Windows has no documented way to choose the sound output for others. `platform/audio.rs` uses `IPolicyConfig`, the interface behind the sound settings of
+Windows. If it is gone one day, the list jumps back to the old output, and the button to those settings is right below.
+
 ## Handing on the keyboard
 
 Start needs the keyboard, so its window is the one in front when something is launched from it. Windows lets a program we start take over from there,

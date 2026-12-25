@@ -4,6 +4,13 @@ Written for those who use Smooth: what they will notice, in plain words.
 
 ## Next
 
+### New
+
+- <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>M</kbd> switches the microphone off and on, for every app at once, and Smooth tells which of the two it is. A sign next to
+  the clock stays while it is off. There is a button in the quick settings, too, and *Settings → Shortcuts* has other keys, or none.
+- Connect headphones or a controller, and Smooth says so, with the battery if the device tells. The quick settings keep showing it.
+- The sound output is closer: right-click the music, or click the volume while the pill shows it. The sound settings of Windows are one click from there.
+
 ### Fixed
 
 - Right after installing, the search finds Smooth and *Atualizar Smooth*. It took ten minutes before.

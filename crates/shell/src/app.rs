@@ -12,7 +12,9 @@ use smooth_core::agents::{Agent, Phase};
 use smooth_core::color::{Color, Palette};
 use smooth_core::config::{Agents, Config, Edge, Glass, Hide, Island, Lang, MotionSpeed, MotionStyle, Seat, Theme};
 use smooth_core::edit::TextBox;
+use smooth_core::gear;
 use smooth_core::i18n::tr;
+use smooth_core::shortcut::Shortcut;
 use smooth_core::store;
 use smooth_core::usage::{self, Turn};
 use smooth_core::{rect, Rect};
@@ -62,6 +64,12 @@ pub enum Tick {
     Files,
     Towns,
     Rescan,
+    /// Which controllers are there?
+    Pads,
+    /// Has something been connected?
+    Gear,
+    /// By now it may tell how full it is.
+    Charge,
     Weather,
     Calendars,
     Github,
@@ -107,6 +115,7 @@ pub struct Services {
     pub audio: Sender<audio::Cmd>,
     pub media: Sender<media::Cmd>,
     pub net: Sender<net::Cmd>,
+    pub mic: Sender<os::mic::Cmd>,
     pub notes: Sender<notify::Cmd>,
     pub light: Sender<power::Cmd>,
     pub stats: Sender<Option<bool>>,
@@ -197,6 +206,8 @@ pub struct App {
     apps_again: Vec<u64>,
     /// The pins the order of the apps was made for.
     pins_were: Vec<String>,
+    /// Until then everything connected was there before us.
+    settled: Instant,
     quit: bool,
 }
 
@@ -238,6 +249,7 @@ impl App {
             audio: audio::start(link.post(Msg::Sound)),
             media: media::start(link.post(Msg::Track)),
             net: net::start(link.post(Msg::Net)),
+            mic: os::mic::start(link.post(|(m, ours)| Msg::Mic(m, ours))),
             notes: notify::start(link.post(Msg::Notes)),
             light: power::brightness(link.post(Msg::Screens)),
             stats: jobs::stats(&link),
@@ -295,6 +307,7 @@ impl App {
             apps_at: None,
             apps_again: vec![],
             pins_were: vec![],
+            settled: Instant::now() + Duration::from_secs(10),
             quit: false,
         };
         a.tidy();
@@ -308,6 +321,7 @@ impl App {
         a.windows();
         a.build()?;
         a.take_over();
+        a.mic_key();
         // Everything else arrives while the bar is already there.
         wins::watch(a.link.post(Msg::Windows));
         os::privacy::watch(a.link.post(Msg::InUse));
@@ -316,7 +330,7 @@ impl App {
         a.wallpaper();
         a.power();
         let now = Instant::now();
-        for t in [Tick::Minute, Tick::Weather, Tick::Calendars, Tick::Github, Tick::Limits, Tick::Agents, Tick::Look] {
+        for t in [Tick::Minute, Tick::Weather, Tick::Calendars, Tick::Github, Tick::Limits, Tick::Agents, Tick::Look, Tick::Pads] {
             a.at(t, now);
         }
         crate::install::refresh();
@@ -485,7 +499,7 @@ impl App {
         }
         // When does what the pill shows run out?
         let now = Instant::now();
-        let ends = [self.st.volume_until, self.st.toast.as_ref().map(|t| t.until), self.st.code.as_ref().map(|c| c.until), self.st.shot.map(|s| s.until)];
+        let ends = [self.st.volume_until, self.st.notice.as_ref().map(|n| n.1), self.st.toast.as_ref().map(|t| t.until), self.st.code.as_ref().map(|c| c.until), self.st.shot.map(|s| s.until)];
         if let Some(t) = ends.into_iter().flatten().filter(|t| *t > now).min() {
             self.cancel(Tick::Pill);
             self.at(Tick::Pill, t);
@@ -604,6 +618,9 @@ impl App {
                     self.after(Tick::Rescan, 10_000);
                 }
             }
+            Tick::Pads => jobs::pads(&self.link),
+            Tick::Gear => self.gear(),
+            Tick::Charge => self.look_at_gear(),
             Tick::Weather => {
                 if let Some(t) = &self.st.cfg.weather.town {
                     jobs::weather(&self.link, t);
@@ -663,6 +680,9 @@ impl App {
                     return;
                 }
                 self.active = on;
+                if !on {
+                    self.record(false);
+                }
                 // Clicking anywhere else closes what is open.
                 if !on && !self.soft && self.shown.panel.is_some() && !matches!(self.panel(), Some(What::Switcher | What::Welcome(_))) {
                     self.close(false);
@@ -713,6 +733,9 @@ impl App {
                 self.dirty |= topic::CLOCK;
             }
             Ev::Power => self.power(),
+            Ev::Hotkey => self.act_mic(),
+            // One thing plugged in is several devices, and they take a moment.
+            Ev::Plugged => self.later(Tick::Pads, 1000),
             Ev::Explorer => {
                 // A new taskbar knows nothing about the old one, nor about our strips.
                 if !self.run.trial {
@@ -865,15 +888,36 @@ impl App {
             Msg::Sound(s) => {
                 // While a slider is being dragged it knows better.
                 let mine = matches!(&self.grab, crate::input::Grab::Slide(Slide::Volume | Slide::App(_), ..));
+                if st.sound.devices != s.devices {
+                    self.later(Tick::Gear, 1200);
+                }
+                let st = &mut self.st;
                 if !mine && st.sound != s {
                     st.sound = s;
                     self.dirty |= topic::SOUND;
                 }
             }
             Msg::Net(n) => {
+                if st.net.devices != n.devices {
+                    self.later(Tick::Gear, 1200);
+                }
+                let st = &mut self.st;
                 if st.net != n {
                     st.net = n;
                     self.dirty |= topic::NET;
+                }
+            }
+            Msg::Pads(v) => {
+                if st.pads != v {
+                    st.pads = v;
+                    self.later(Tick::Gear, 200);
+                }
+            }
+            Msg::Mic(m, ours) => {
+                st.mic = m;
+                self.dirty |= topic::SOUND;
+                if ours {
+                    self.notice(Notice::Mic, Duration::from_secs(2));
                 }
             }
             Msg::Screens(v) => {
@@ -1381,14 +1425,15 @@ impl App {
             }
         }
     }
-    /// Has the pill something to say that is worth coming out for? Over a video only the volume is.
+    /// Has the pill something to say that is worth coming out for? Over a video only the volume and the microphone are.
     fn news(&self, full: bool) -> bool {
         let (st, now) = (&self.st, Instant::now());
         let secs = Duration::from_secs(st.cfg.alerts.seconds as u64);
         // A code is offered for longer than anyone wants the pill in the way.
         let code = st.code.as_ref().is_some_and(|c| c.until > now && (c.copied || c.until - now + secs > CODE));
         let shot = st.shot.is_some_and(|s| s.until > now);
-        st.volume_until.is_some_and(|t| t > now) || !full && (shot || st.toast.as_ref().is_some_and(|t| t.until > now) || code)
+        let notice = st.notice.as_ref().filter(|n| n.1 > now).map(|n| &n.0);
+        st.volume_until.is_some_and(|t| t > now) || notice.is_some_and(|n| !full || *n == Notice::Mic) || !full && (shot || st.toast.as_ref().is_some_and(|t| t.until > now) || code)
     }
     /// Where the pointer is on the desktop. Automatic checks only pretend to have one.
     pub fn pointer(&self) -> (i32, i32) {
@@ -1426,6 +1471,52 @@ impl App {
     fn near(&self, s: &Overlay, group: usize) -> bool {
         let (Some((a, b)), Some(x)) = (s.reach(&self.st, group), self.along(s)) else { return false };
         x >= a - 40.0 && x <= b + 40.0 && self.depth(s, self.st.cfg.bar.groups[group].edge).is_some_and(|d| (d as f32) < 80.0 * s.scale)
+    }
+
+    /// Switch the microphone, wherever this was asked for. The island tells when it has happened.
+    pub fn act_mic(&mut self) {
+        let _ = self.to.mic.send(os::mic::Cmd::Toggle);
+    }
+    /// Have the keys for it, unless new ones are being chosen or none may be taken.
+    pub fn mic_key(&mut self) {
+        let off = self.run.trial || self.run.hands_off || self.st.recording;
+        let k = Shortcut::parse(&self.st.cfg.general.mic_key).filter(|_| !off);
+        self.st.mic_key_taken = !crate::win::hotkey(self.host, k);
+        self.dirty |= topic::VIEW;
+    }
+    pub fn record(&mut self, on: bool) {
+        if self.st.recording != on {
+            self.st.recording = on;
+            self.mic_key();
+        }
+    }
+    /// Let the island say something small.
+    fn notice(&mut self, n: Notice, time: Duration) {
+        self.st.notice = Some((n.clone(), Instant::now() + time));
+        self.st.volume_until = None;
+        let (_, _, title, sub) = crate::views::bar::notice(&self.st, &n);
+        crate::uia::announce(self, &format!("{title} {sub}"));
+        self.dirty |= topic::PILL;
+    }
+    /// Ask everybody who knows about batteries.
+    fn look_at_gear(&mut self) {
+        let _ = self.to.net.send(net::Cmd::Devices);
+        jobs::pads(&self.link);
+    }
+    fn gear(&mut self) {
+        let now = self.st.find_gear();
+        let old = std::mem::replace(&mut self.st.gear, now);
+        if old != self.st.gear {
+            self.dirty |= topic::NET | topic::PILL;
+        }
+        // What was there before us is no news.
+        let Some(g) = gear::arrived(&old, &self.st.gear).filter(|_| Instant::now() > self.settled).cloned() else { return };
+        if g.charge.is_none() {
+            self.after(Tick::Charge, 3000);
+        }
+        if self.st.cfg.alerts.gear && !self.quiet() {
+            self.notice(Notice::Gear(g.name), Duration::from_secs(self.st.cfg.alerts.seconds as u64));
+        }
     }
 
     fn power(&mut self) {
@@ -1584,7 +1675,7 @@ impl App {
                         self.after(Tick::Rescan, 0);
                     }
                     Quick::Main => {
-                        let _ = self.to.net.send(net::Cmd::Refresh);
+                        self.look_at_gear();
                     }
                     _ => {}
                 }
@@ -1840,6 +1931,9 @@ impl App {
         if g(&was) != g(&now) {
             self.take_over();
             self.look_around();
+        }
+        if was.general.mic_key != now.general.mic_key {
+            self.mic_key();
         }
         if was.bar.groups != now.bar.groups {
             if [Edge::Bottom, Edge::Top].iter().any(|e| was.bar.stays(*e) != now.bar.stays(*e)) {

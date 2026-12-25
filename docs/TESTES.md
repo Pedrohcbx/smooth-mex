@@ -110,3 +110,18 @@ exceção; guarde o nome da detecção.
 4. Passe pelo painel inicial, pelas configurações rápidas e por todas as páginas das configurações. Anote textos cortados ou estranhos.
 5. Em **Tarefas**, escreva `dentista amanhã às 15h30`: deve entrar no dia e na hora certos.
 6. No Iniciar, escreva `temporizador 10`: deve oferecer um temporizador de 10 minutos.
+
+# Microfone, fones e saída de som
+
+Precisa do modo completo: no modo de teste o Smooth não assume teclas, e o atalho não funciona.
+
+1. Aperte `Ctrl+Alt+M`. Deve aparecer **Microfone desligado**, e um microfone vermelho fica ao lado do relógio. Aperte de novo: **Microfone ligado**.
+2. Repita durante uma chamada no Discord ou no WhatsApp, com outra pessoa confirmando que o som some e volta.
+3. Desligue pelo Smooth e ligue pelas configurações de som do Windows: o sinal vermelho deve sumir sozinho.
+4. Em *Configurações → Atalhos*, clique no atalho do microfone e aperte outras teclas. `Del` tira o atalho, `Esc` não muda nada.
+5. Abra um jogo em janela sem borda e use o atalho. Em tela cheia exclusiva o aviso não aparece, mas o microfone deve mudar. **Se o Vanguard reclamar
+   de algo, feche o Smooth e me conte.**
+6. Conecte um fone ou um controle, com o Smooth aberto há mais de 10 segundos. O nome deve aparecer, com a bateria se o aparelho informar. Fone com
+   receptor USB próprio e controle de PlayStation normalmente não informam.
+7. Clique com o botão direito na ilha da música e escolha outra saída. O som deve mudar na hora.
+8. O Bluetooth só dá para testar depois de resolver o erro do driver dele.
