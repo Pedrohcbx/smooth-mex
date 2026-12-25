@@ -10,6 +10,13 @@ O Sandbox não recebe atualizações, então lá só dá para ver que a ilha **n
 4. Clique em **Open Windows Update**: abre a tela do Windows. O Smooth não baixa nem instala nada.
 5. Depois de instalar e reiniciar, a ilha some.
 
+## Barra num canto
+
+1. Em *Settings → Bar*, com **Keep space for the bar** desligado, escolha **Along the edge → Right side**. A barra vai para a direita, com todas as ilhas.
+2. Abra o WhatsApp Web à esquerda e escreva: a barra não cobre o texto.
+3. Abra a pílula, o relógio e os limites de IA: cada painel cabe na tela.
+4. Escolha **Middle**: ela volta ao meio. A música não sai do lugar.
+
 ## Fase 2, parte 1: música no topo e ilhas que mudam de lugar
 
 Baixe o artefato `smooth-x64` e confira o SHA-256, como na fase 1. Antes de abrir, guarde uma cópia de

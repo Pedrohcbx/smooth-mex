@@ -17,6 +17,7 @@ Written for those who use Smooth: what they will notice, in plain words.
 - When Windows has an update waiting, a small island with two arrows appears. Click it to see what it is and how long Windows expects it
   to take, with a button to Windows Update. It asks only what Windows has already found and installs nothing itself. If you have used
   Smooth before, switch it on under *Settings → Bar → Windows updates*.
+- The bar can stand at the left or the right of its edge, for when it covers what you write: *Settings → Bar → Along the edge*.
 - `restaurar-barra.cmd` brings the taskbar back even when `smooth.exe` is gone.
 - What you copied is forgotten after seven days. *Settings → Privacy* has 1, 30 and never too. What you keep stays.
 - *Clear everything* is also under Win+V and in the settings, asks first, and clears what you keep as well.

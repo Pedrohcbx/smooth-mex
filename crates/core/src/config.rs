@@ -369,6 +369,13 @@ impl Bar {
             g.edge = e;
         }
     }
+    /// Take the bar itself to the middle of its edge or to a corner.
+    pub fn set_align(&mut self, a: Align) {
+        let k = self.main();
+        if let Some(g) = self.groups.get_mut(k) {
+            (g.align, g.offset) = (a, 0.0);
+        }
+    }
     /// Switch an island on or off. The music comes back where it is at first, anything else at the end of the bar.
     pub fn switch(&mut self, i: Island, on: bool) {
         self.take(i);
@@ -645,6 +652,15 @@ mod tests {
         assert_eq!((b.edge(Music), b.groups[b.main()].islands.last()), (Edge::Top, Some(&Cpu)));
         b.set_edge(Edge::Top);
         assert_eq!(b.edge(Apps), Edge::Top);
+    }
+    #[test]
+    fn the_bar_goes_to_a_corner() {
+        let mut c = Config::default();
+        c.bar.groups[0].offset = 40.0;
+        c.bar.set_align(Align::Right);
+        let c = Config::parse(&toml::to_string_pretty(&c).unwrap());
+        assert_eq!((c.bar.groups[0].align, c.bar.groups[0].offset), (Align::Right, 0.0));
+        assert_eq!(c.bar.groups[1..], Bar::default().groups[1..], "the music stays where it is");
     }
     #[test]
     fn limits_count_down_unless_told_otherwise() {

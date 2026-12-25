@@ -224,6 +224,9 @@ fn rows(l: &mut List, p: Page) {
             let e = cfg.bar.edge(Island::Apps);
             let to = |s, x: Edge| (s, e == x, Rc::new(move |c: &mut Config| c.bar.set_edge(x)) as Change);
             l.pick(tr("Place on the screen"), "", &[to(tr("Bottom"), Edge::Bottom), to(tr("Top"), Edge::Top)]);
+            let a = cfg.bar.groups.get(cfg.bar.main()).map_or(Align::Center, |g| g.align);
+            let to = |s, x: Align| (s, a == x, Rc::new(move |c: &mut Config| c.bar.set_align(x)) as Change);
+            l.pick(tr("Along the edge"), tr("Away from what you write in, for example"), &[to(tr("Left side"), Align::Left), to(tr("Middle"), Align::Center), to(tr("Right side"), Align::Right)]);
             l.toggle(tr("On every screen"), "", cfg.bar.all_screens, |c| c.bar.all_screens ^= true);
             l.pick(
                 tr("Hide by itself"),

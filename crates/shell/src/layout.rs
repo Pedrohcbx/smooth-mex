@@ -122,6 +122,7 @@ pub fn middle(ctx: Ctx, s: (f32, f32)) -> Rect {
 mod tests {
     use super::*;
     use smooth_compose::Gfx;
+    use smooth_core::config::Align;
     fn screen(w: f32, h: f32) -> (Ctx, State) {
         let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true };
         (Ctx { apps: 0, monitor: 0, w, h }, State::new(Default::default(), look))
@@ -143,6 +144,24 @@ mod tests {
                 }
                 for (i, r) in &v {
                     assert!(r.x >= 0.0 && r.right() <= w && r.y >= 0.0 && r.bottom() <= h, "{i:?} {r:?} on {w}x{h}");
+                }
+            }
+        }
+    }
+    #[test]
+    fn in_a_corner_it_still_fits() {
+        let sh = shared();
+        for (w, h) in [(2560.0, 1440.0), (1366.0, 768.0)] {
+            for align in [Align::Left, Align::Right] {
+                for grown in [None, Some((Island::Pill, (456.0, 700.0))), Some((Island::Status, (384.0, 500.0))), Some((Island::Ai, (404.0, 400.0)))] {
+                    let (mut ctx, mut st) = screen(w, h);
+                    st.cfg.bar.set_align(align);
+                    let v = islands(&st, &sh, &mut ctx, grown);
+                    let (l, r) = v.iter().fold((w, 0.0f32), |m, i| (m.0.min(i.1.x), m.1.max(i.1.right())));
+                    assert!(l >= 0.0 && r <= w, "{l}..{r} of {w}");
+                    if grown.is_none() {
+                        assert_eq!(if align == Align::Left { l } else { w - r }, MARGIN);
+                    }
                 }
             }
         }
