@@ -8,6 +8,10 @@ Written for those who use Smooth: what they will notice, in plain words.
 
 - The open player has a volume of its own. It is that of the app that plays, such as Spotify, and leaves the volume of Windows and of every
   other app alone. Drag it, turn the wheel over it, or click the speaker to mute.
+- The open player has shuffle and repeat, if the app that plays lets others change them. Repeat goes from off to everything to this song.
+- With more than one app playing, a button with the icon of the app is in the corner of the player. It lists them all, to choose which one
+  the island shows, or *Whichever plays* to leave it to Windows. The choice lasts until Smooth ends. A right click on the island has the same list.
+- *Colour from the album cover* is also there with a right click on the music, and has a place of its own under *Settings → Appearance → Music*.
 
 ### Fixed
 

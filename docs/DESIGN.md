@@ -179,6 +179,11 @@ program, and `core/player.rs` puts the two together. If they do not fit there is
 announce changes to us, so it is read every 0.9 seconds, and only while the player, the pill's panel or the sound settings are open. The wheel changes this
 volume only over the slider, because over the closed island it tucks the music away.
 
+Shuffle and repeat are there only if the player says that others may change them. A click asks for the opposite of what the player says at that moment, and the
+button changes when the player announces it, so it never claims what did not happen. Which app is shown is up to Windows until one is chosen. A
+chosen app that stopped and names no title makes way for another, or the island would go and take the way to choose with it; it is tried again
+whenever the players or the current one change.
+
 ## The settings
 
 Panels close when the keyboard goes elsewhere, and there is only one at a time. The settings are not one of them: they have a layer of their own

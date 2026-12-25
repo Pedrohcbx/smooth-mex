@@ -192,7 +192,10 @@ mod tests {
             can_next: true,
             can_prev: true,
             can_seek: true,
-            sources: 1,
+            shuffle: None,
+            repeat: None,
+            players: vec![],
+            picked: None,
         });
         let v = islands(&st, &sh, &mut ctx, None);
         let r = find(&v, Island::Music).unwrap();
