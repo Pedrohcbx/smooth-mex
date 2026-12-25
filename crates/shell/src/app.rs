@@ -1618,7 +1618,7 @@ impl App {
             }
             What::Settings(_) => {
                 let c = &self.st.cfg;
-                for (f, t) in [(Field::Name, &c.general.name), (Field::Font, &c.look.font), (Field::Github, &c.feeds.github)] {
+                for (f, t) in [(Field::Name, &c.general.name), (Field::LayoutName, &c.bar.layout), (Field::Font, &c.look.font), (Field::Github, &c.feeds.github)] {
                     self.st.drafts.insert(f, TextBox::new(t));
                 }
                 self.st.autostart = crate::install::autostart();
@@ -1857,6 +1857,10 @@ impl App {
         if g(&was) != g(&now) {
             self.take_over();
             self.look_around();
+        }
+        if was.bar.layout != now.bar.layout {
+            self.st.drafts.insert(Field::LayoutName, TextBox::new(&now.bar.layout));
+            self.dirty |= topic::VIEW | topic::EDIT;
         }
         if was.bar.groups != now.bar.groups {
             let stays = |c: &Config, m: isize| [Edge::Bottom, Edge::Top].map(|e| c.bar.stays(e, |g| self.st.on(g, m)));

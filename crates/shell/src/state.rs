@@ -69,6 +69,9 @@ pub enum Menu {
     Stash(u64),
     /// Asks before the whole list goes.
     StashClear,
+    Layouts,
+    /// Asks before one goes.
+    LayoutDelete(String),
     /// A program that may have nothing but its icon in the notification area.
     Tray(u32),
 }
@@ -112,6 +115,10 @@ pub enum Field {
     /// A file or address with limits.
     Limits,
     Name,
+    /// What the layout in use is called.
+    LayoutName,
+    /// One more of them.
+    LayoutNew,
     Font,
     Filter,
     /// The search in what was copied.

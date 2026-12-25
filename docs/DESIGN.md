@@ -178,6 +178,9 @@ A group that never hides has the windows end next to it, or lies over them (`flo
 island shrinks to a mark at the edge, which stays whatever `hide` says and goes only when something is full screen. The mark is the island itself, painted
 as a line, so the same springs take it there and back.
 
+The groups and the rule for hiding are a layout. The one in use is `[[bar.groups]]`, so whatever changes the bar changes it and nothing else. The others
+wait in `[[bar.layouts]]`. Using one makes the two change places, so no layout is ever there twice.
+
 ## The settings
 
 Panels close when the keyboard goes elsewhere, and there is only one at a time. The settings are not one of them: they have a layer of their own

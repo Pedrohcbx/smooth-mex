@@ -8,6 +8,7 @@ Written for those who use Smooth: what they will notice, in plain words.
 
 - With more than one screen, *Settings → Bar* says where the bar and every group of islands is: on every screen, on the main one, or on one of
   them. While a screen is not connected, its islands are on the main one.
+- Layouts: keep several arrangements of the islands, each with a name, and change between them in *Settings → Bar* or by a right-click on the bar.
 
 ### Fixed
 

@@ -14,6 +14,17 @@ Precisa de dois monitores, então é no seu PC. O Sandbox serve só para o passo
 8. Arraste uma ilha com a música só na tela 2, saia e abra de novo: tudo no mesmo lugar.
 9. Ponha tudo de volta em **Todas**.
 
+## Fase 2, parte 2: arranjos
+
+Pode ser no Sandbox ou no seu PC com `--try`.
+
+1. Em *Configurações → Barra → Arranjos*, digite `Jogos` em **Novo arranjo** e aperte `Enter`. Nada muda na tela, e **Em uso** mostra `Jogos`.
+2. Desligue algumas ilhas, arraste a música para outro canto e ponha **Esconder sozinha** em **Sempre**.
+3. Em **Padrão**, clique em **Usar**: volta tudo como era. Volte para `Jogos`: as mudanças estão lá.
+4. Clique com o botão direito na barra, em **Arranjos**: o que está em uso tem uma marca. Troque por ali.
+5. Mude o nome em **Em uso** e clique fora. Tente dar o nome de outro arranjo: ele ganha um número.
+6. Saia e abra de novo: os arranjos continuam. Exclua um: o Smooth pergunta antes, e o que está em uso não tem o botão.
+
 ## Ilha de música por cima das janelas
 
 Guarde antes uma cópia de `%LOCALAPPDATA%\Smooth\config.toml`. Se o Defender acusar, pare. Faça primeiro no Sandbox, depois no seu PC com
