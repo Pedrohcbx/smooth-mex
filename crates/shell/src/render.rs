@@ -92,7 +92,10 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             What::Home
         }
         "music" => What::Music,
-        "island-music" => What::Island(Island::Music),
+        "island-music" => {
+            st.events.clear();
+            What::Island(Island::Music)
+        }
         "menu-music" | "settings-bar" => {
             // The music where it is at first.
             st.cfg.bar.switch(Island::Music, true);
@@ -154,8 +157,10 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         _ => match name.split_once('-') {
             Some(("settings", p)) => What::Settings(page(p)?),
             Some(("widget", i)) => What::Widget(island(i)?),
-            Some(("pill", mode)) => {
-                if mode != "music" {
+            Some((place @ ("pill" | "island" | "top"), mode)) => {
+                // `island-…` is the one at the top, `top-…` the panel it grows into.
+                st.cfg.bar.switch(Island::Music, place != "pill");
+                if mode != "music" && !(place != "pill" && matches!(mode, "timer" | "next" | "rain")) {
                     st.track = None;
                 }
                 let soon = Instant::now() + Duration::from_secs(60);
@@ -165,7 +170,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                     "agents" => st.agents = Some(vec![agent("Dark theme for the settings", Phase::Working), agent("Release notes", Phase::Working)]),
                     "code" => {}
                     "volume" => st.volume_until = Some(soon),
-                    "timer" => st.timer = Some(Timer { total: 1500, ends: Instant::now() + Duration::from_secs(1112), paused: None, focus: true }),
+                    "timer" | "focus" => st.timer = Some(Timer { total: 1500, ends: Instant::now() + Duration::from_secs(1112), paused: None, focus: true }),
                     _ => {}
                 }
                 st.cfg.alerts.agents = Agents::All;
@@ -174,7 +179,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                 }
                 if mode == "next" {
                     st.events[0].start = st.now + 720;
-                } else if matches!(mode, "idle" | "later" | "rain" | "remind") {
+                } else if matches!(mode, "idle" | "later" | "rain" | "remind" | "timer" | "focus" | "notice") {
                     st.events.clear();
                 }
                 match mode {
@@ -184,10 +189,17 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                             w.hours[2] = (18, 16.0, Sky::Rain, 70.0);
                         }
                     }
+                    "notice" => {
+                        st.notice = Some(Notice { icon: IconRef::Glyph(crate::ui::g::FOCUS), title: smooth_core::i18n::tr("Focus is over").into(), body: "25 min".into(), act: Act::None, until: soon })
+                    }
                     "idle" => st.own.clear(),
                     _ => {}
                 }
-                What::Island(Island::Pill)
+                match place {
+                    "pill" => What::Island(Island::Pill),
+                    "top" => What::Music,
+                    _ => What::Island(Island::Music),
+                }
             }
             _ => return None,
         },

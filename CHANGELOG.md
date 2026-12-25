@@ -6,11 +6,14 @@ Written for those who use Smooth: what they will notice, in plain words.
 
 ### New
 
-- Something you add with a time, such as *call Ana 15:00* or *take out the cake in 20 min*, now reminds you. The pill rings once and waits there
-  until you put it off for ten minutes or tick it off. A bar that is hidden lets the pill out for a minute.
-- With nothing else to tell, the pill shows the next thing today, your own included, and says when rain, snow or a storm is likely within
-  three hours. *Settings → Notifications* switches both off.
-- A timer goes on after Smooth is restarted or updated, and can be ended from the pill.
+- The island at the top is there for more than the music: a running timer or focus, a reminder, what starts within the hour, and rain on its way. With
+  music they stand next to it, without music the island comes for them alone. Click it for the timer, the reminder and the next event. Tucked
+  away, switched off or moved elsewhere, it leaves all that to the pill, as before.
+- Something you add with a time, such as *call Ana 15:00* or *take out the cake in 20 min*, now reminds you. It rings once and waits
+  until you put it off for ten minutes or tick it off. An island that is hidden comes out for a minute.
+- With nothing else to tell, the pill shows the next thing today, your own included. Rain, snow or a storm is announced when it is likely
+  within three hours. *Settings → Notifications* switches both off.
+- A timer goes on after Smooth is restarted or updated, and can be ended without opening anything.
 - The open player has a volume of its own. It is that of the app that plays, such as Spotify, and leaves the volume of Windows and of every
   other app alone. Drag it, turn the wheel over it, or click the speaker to mute.
 

@@ -5,6 +5,7 @@ use crate::ui::*;
 use smooth_compose::Align;
 use smooth_core::date::{clock, countdown, minutes};
 use smooth_core::i18n::{capital, long_date, month, tr, weekday_short};
+use smooth_core::remind::{self, Coming};
 use smooth_core::stash::StashKind;
 use smooth_core::{rect, Rect};
 
@@ -123,10 +124,64 @@ pub fn draw(ui: &mut Ui) {
 
 /// The music on its own.
 pub fn player_size(st: &State) -> (f32, f32) {
-    (400.0, media_height(st) + 20.0)
+    let music = st.track.as_ref().map(|_| media_height(st));
+    let more = extras(st).into_iter().map(|e| if e == Extra::Timer { 52.0 } else { 44.0 });
+    (400.0, music.into_iter().chain(more).map(|h| h + 8.0).sum::<f32>() + 12.0)
 }
 pub fn player(ui: &mut Ui) {
-    media(ui, ui.p.area().inset(10.0, 10.0));
+    let mut a = ui.p.area().inset(10.0, 10.0);
+    if ui.st.track.is_some() {
+        media(ui, a.cut_top(media_height(ui.st)));
+        a.cut_top(8.0);
+    }
+    for e in extras(ui.st) {
+        match e {
+            Extra::Timer => timer(ui, a.cut_top(52.0)),
+            Extra::Reminder(i) => reminder(ui, a.cut_top(44.0), i),
+            Extra::Next(e) => next(ui, a.cut_top(44.0), &e),
+        }
+        a.cut_top(8.0);
+    }
+}
+/// What the island at the top shows below the music once it is open.
+#[derive(PartialEq)]
+enum Extra {
+    Reminder(usize),
+    Timer,
+    Next(Coming),
+}
+fn extras(st: &State) -> Vec<Extra> {
+    if !st.cfg.bar.on_top() {
+        return vec![];
+    }
+    let mut v = vec![];
+    v.extend(remind::waiting(&st.own, st.now).map(Extra::Reminder));
+    v.extend((st.timer.is_some() || st.track.is_none()).then_some(Extra::Timer));
+    v.extend(remind::soon(&st.events, &st.own, st.now).map(Extra::Next));
+    v
+}
+fn reminder(ui: &mut Ui, r: Rect, i: usize) {
+    let (st, c) = (ui.st, ui.c);
+    let Some(e) = st.own.get(i) else { return };
+    ui.card(r);
+    let mut a = r.inset(10.0, 7.0);
+    ui.p.icon(g::BELL, a.cut_left(20.0), 15.0, c.accent);
+    a.cut_left(8.0);
+    ui.button(a.cut_right(38.0), Some(g::CHECK), "", Kind::Primary, Act::EventDone(i)).label = tr("Done").into();
+    a.cut_right(6.0);
+    ui.button(a.cut_right(72.0), None, "+10 min", Kind::Normal, Act::Snooze(i)).label = tr("Remind me in 10 minutes").into();
+    a.cut_right(8.0);
+    ui.text(&e.title, a, 13.0, 600, c.text);
+}
+fn next(ui: &mut Ui, r: Rect, e: &Coming) {
+    let (st, c) = (ui.st, ui.c);
+    ui.card(r);
+    let mut a = r.inset(10.0, 7.0);
+    ui.p.icon(g::CALENDAR, a.cut_left(20.0), 15.0, c.accent);
+    a.cut_left(8.0);
+    ui.right(&st.clock(minutes(e.start)), a.cut_right(64.0), 12.5, 600, c.dim);
+    a.cut_right(8.0);
+    ui.text(&e.title, a, 13.0, 600, c.text);
 }
 
 /// The line with the volume, there only if the sound of the player is known.

@@ -1,19 +1,23 @@
 # Roteiros de teste
 
-## Foco, lembretes, próximo compromisso e clima na pílula
+## Foco, lembretes, próximo compromisso e chuva na ilha do topo
 
-A pílula é a ilha do meio da barra. Use um horário de poucos minutos à frente.
+Comece com a ilha do topo inteira, sem a marquinha, e sem música tocando.
 
-1. Clique na pílula e em **Foco**. O tempo aparece nela, com pausa e **X** para encerrar.
-2. Com o foco rodando, saia do Smooth e abra de novo: o tempo continua de onde estaria.
-3. No painel, aba **Tarefas**, escreva `testar lembrete em 2 min` e aperte Enter. No horário a pílula toca e mostra o lembrete.
-4. Clique em **+10 min**: ele some e volta dez minutos depois. Clique no **✓**: ele não volta mais.
-5. Escreva `ligar para Ana` com um horário de daqui a duas horas, por exemplo `ligar para Ana 18:00`. Feche o painel: sem timer nem aviso, a
-   pílula mostra o nome e a hora. Na última hora ela passa a contar os minutos.
-6. Com a barra escondida (*Configurações → Barra*), deixe um lembrete vencer: só a pílula sai, por um minuto. Em tela cheia ela não sai.
-7. Em *Configurações → Clima e contas*, escolha sua cidade. O clima aparece ao lado do relógio. O aviso de chuva só aparece quando ela é provável
-   nas próximas três horas.
-8. Em *Configurações → Notificações*, desligue **Próximo de hoje** e **Chuva a caminho**: a pílula volta à saudação.
+1. Clique na pílula de baixo e em **Foco**. A ilha aparece no topo com o tempo, pausa e **X**. A pílula não repete o tempo.
+2. Toque uma música: a capa e o título aparecem, com o tempo ao lado. Pare a música: volta só o tempo.
+3. Clique na ilha: abre o tocador com o timer embaixo. Encerre o foco ali: o painel continua aberto. Feche: sem música, a ilha some.
+4. Comece outro foco, saia do Smooth e abra de novo: o tempo continua de onde estaria.
+5. No painel da pílula, aba **Tarefas**, escreva `testar lembrete em 2 min` e aperte Enter. A ilha mostra a contagem e, na hora, toca e pede
+   uma resposta, mesmo com música.
+6. Clique em **+10 min**: ele volta dez minutos depois. Clique no **✓**: ele não volta mais.
+7. Escreva um lembrete para daqui a duas horas, por exemplo `ligar para Ana 18:00`. Ele aparece na pílula e, na última hora, passa para a ilha.
+8. Gire a roda para cima na ilha, com um timer rodando: fica a marquinha se houver música, e o timer passa para a pílula. Volte com a marquinha
+   ou em *Configurações → Barra*.
+9. Em tela cheia nada disso aparece. Ao sair, o lembrete que venceu está esperando.
+10. Em *Configurações → Clima e contas*, escolha sua cidade. O clima fica ao lado do relógio, e a ilha avisa quando é provável chover nas próximas
+    três horas.
+11. Em *Configurações → Notificações*, desligue **Próximo de hoje** e **Chuva a caminho**: os dois somem.
 
 ## Ilha de música por cima das janelas
 

@@ -297,6 +297,37 @@ pub struct Shot {
     pub away: bool,
 }
 
+/// Something that goes on or has to be told, with the most important first. It has its place in the island at the top, next to
+/// the music, or in the pill if there is no such island. See `State::live`.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Live {
+    /// `State::notice`.
+    Notice,
+    /// An event of one's own whose time has come.
+    Reminder(usize),
+    Timer,
+    Next(Coming),
+    /// The hour, what is falling then, and how likely that is.
+    Rain(u8, Sky, u8),
+}
+impl Live {
+    /// It takes the whole island, and the music waits.
+    pub fn alone(&self) -> bool {
+        matches!(self, Live::Notice | Live::Reminder(_))
+    }
+}
+/// Something Smooth itself says for a moment. Post it with `App::notice`.
+#[derive(Clone)]
+pub struct Notice {
+    pub icon: IconRef,
+    pub title: String,
+    /// May be empty.
+    pub body: String,
+    /// What a click does.
+    pub act: Act,
+    pub until: Instant,
+}
+
 /// What the pill is showing while closed; the first that applies.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Pill {
@@ -306,13 +337,8 @@ pub enum Pill {
     Toast,
     Shot,
     Code,
-    Timer,
+    Live(Live),
     Media,
-    /// An event of one's own whose time has come.
-    Reminder(usize),
-    Next(Coming),
-    /// The hour, what is falling then, and how likely that is.
-    Rain(u8, Sky, u8),
     Later(Coming),
     Idle,
 }
@@ -384,7 +410,10 @@ pub struct State {
     pub wallpapers: Vec<String>,
     pub recent: Vec<(String, String)>,
     pub timer: Option<Timer>,
-    /// Until when the pill comes out for a reminder. It waits in the bar after that.
+    pub notice: Option<Notice>,
+    /// The island at the top has grown into its panel.
+    pub top_open: bool,
+    /// Until when an island that is hidden comes out for something new.
     pub ringing: Option<Instant>,
 
     // The interface itself.
@@ -470,6 +499,8 @@ impl State {
             wallpapers: vec![],
             recent: vec![],
             timer: None,
+            notice: None,
+            top_open: false,
             ringing: None,
             tab: Tab::Stash,
             day: Date::of(now),
@@ -550,11 +581,32 @@ impl State {
     }
     /// Has an island anything to show?
     pub fn present(&self, i: Island) -> bool {
-        i != Island::Music || self.track.is_some()
+        i != Island::Music || self.track.is_some() || self.top_open || self.live_on_top().is_some()
+    }
+    /// What goes on right now; the first that applies.
+    pub fn live(&self) -> Option<Live> {
+        let now = Instant::now();
+        if self.notice.as_ref().is_some_and(|n| n.until > now) {
+            Some(Live::Notice)
+        } else if let Some(i) = remind::waiting(&self.own, self.now) {
+            Some(Live::Reminder(i))
+        } else if self.timer.is_some() {
+            Some(Live::Timer)
+        } else if let Some(c) = remind::soon(&self.events, &self.own, self.now) {
+            Some(Live::Next(c))
+        } else {
+            let w = self.weather.as_ref().filter(|_| self.cfg.alerts.rain)?;
+            w.ahead((minutes(self.now) / 60) as u8).map(|(h, sky, p)| Live::Rain(h, sky, p))
+        }
+    }
+    pub fn live_on_top(&self) -> Option<Live> {
+        self.live().filter(|_| self.cfg.bar.on_top())
     }
     pub fn pill(&self) -> Pill {
         // The pill does not repeat what has an island of its own.
         let music = self.track.as_ref().filter(|_| !self.cfg.bar.has(Island::Music));
+        let top = self.cfg.bar.on_top();
+        let mut live = self.live().filter(|_| !top);
         let now = Instant::now();
         let toast = self.toast.as_ref().map(|t| t.until).filter(|t| *t > now);
         let shot = self.shot.map(|s| s.until).filter(|t| *t > now);
@@ -567,21 +619,19 @@ impl State {
             Pill::Toast
         } else if self.code.as_ref().is_some_and(|c| c.until > now) {
             Pill::Code
-        } else if let Some(i) = remind::waiting(&self.own, self.now) {
-            Pill::Reminder(i)
-        } else if self.timer.is_some() {
-            Pill::Timer
+        } else if let Some(l) = live.take_if(|l| l.alone() || *l == Live::Timer) {
+            Pill::Live(l)
         } else if music.is_some_and(|t| t.playing) {
             Pill::Media
-        } else if let Some(c) = remind::soon(&self.events, &self.own, self.now) {
-            Pill::Next(c)
+        } else if let Some(l) = live.take_if(|l| matches!(l, Live::Next(_))) {
+            Pill::Live(l)
         } else if !self.busy_agents().is_empty() {
             Pill::Agents
         } else if music.is_some() {
             Pill::Media
-        } else if let Some((h, sky, p)) = self.weather.as_ref().filter(|_| self.cfg.alerts.rain).and_then(|w| w.ahead((minutes(self.now) / 60) as u8)) {
-            Pill::Rain(h, sky, p)
-        } else if let Some(c) = remind::later(&self.events, &self.own, self.now).filter(|_| self.cfg.alerts.later) {
+        } else if let Some(l) = live {
+            Pill::Live(l)
+        } else if let Some(c) = remind::later(&self.events, &self.own, self.now).filter(|c| self.cfg.alerts.later && !(top && c.start <= self.now + 3600)) {
             Pill::Later(c)
         } else {
             Pill::Idle
@@ -630,18 +680,36 @@ mod tests {
     fn a_reminder_goes_before_the_timer() {
         let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true });
         let d = Date::new(2026, 12, 24);
+        st.cfg.bar.switch(Island::Music, false);
         (st.now, st.own) = (d.at(600), vec![OwnEvent::new("Call".into(), d.at(720))]);
         assert!(matches!(st.pill(), Pill::Later(_)));
         st.cfg.alerts.later = false;
         assert_eq!(st.pill(), Pill::Idle);
         st.now = d.at(700);
-        assert!(matches!(st.pill(), Pill::Next(_)));
+        assert!(matches!(st.pill(), Pill::Live(Live::Next(_))));
         st.timer = Some(Timer { total: 60, ends: Instant::now() + Duration::from_secs(60), paused: None, focus: true });
-        assert_eq!(st.pill(), Pill::Timer);
+        assert_eq!(st.pill(), Pill::Live(Live::Timer));
         st.now = d.at(720);
-        assert_eq!(st.pill(), Pill::Reminder(0));
+        assert_eq!(st.pill(), Pill::Live(Live::Reminder(0)));
         st.own[0].done = true;
-        assert_eq!(st.pill(), Pill::Timer);
+        assert_eq!(st.pill(), Pill::Live(Live::Timer));
+    }
+    #[test]
+    fn what_goes_on_is_shown_once() {
+        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true });
+        let d = Date::new(2026, 12, 24);
+        (st.now, st.own) = (d.at(700), vec![OwnEvent::new("Call".into(), d.at(720))]);
+        assert!(st.present(Island::Music) && matches!(st.live_on_top(), Some(Live::Next(_))), "the island is there without music");
+        assert_eq!(st.pill(), Pill::Idle);
+        st.now = d.at(600);
+        assert!(!st.present(Island::Music) && matches!(st.pill(), Pill::Later(_)));
+        st.now = d.at(720);
+        assert_eq!((st.live_on_top(), st.pill()), (Some(Live::Reminder(0)), Pill::Idle));
+        // Only a mark is left of it, so the pill takes over.
+        st.cfg.bar.tuck(Island::Music, true);
+        assert_eq!((st.live_on_top(), st.pill()), (None, Pill::Live(Live::Reminder(0))));
+        st.notice = Some(Notice { icon: IconRef::Glyph('x'), title: "Now".into(), body: String::new(), act: Act::None, until: Instant::now() + Duration::from_secs(60) });
+        assert_eq!(st.live(), Some(Live::Notice));
     }
     #[test]
     fn a_holiday_lasts_all_day() {

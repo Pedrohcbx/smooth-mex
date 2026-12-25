@@ -5,6 +5,7 @@ use crate::jobs::{self, Link, Loader, Msg};
 use crate::overlay::{belongs_to, in_the_middle, Overlay, Panel, Scene, Shown, Side, Sides, Slot};
 use crate::state::*;
 use crate::surface::{Place, Poke, LEAP};
+use crate::ui::g;
 use crate::views::topic;
 use crate::win::{self, Call, Ev};
 use smooth_compose::{Bitmap, Gfx};
@@ -196,6 +197,8 @@ pub struct App {
     pub taking: Option<crate::clips::Taking>,
     /// Bring what is selected into view after the next painting.
     pub reveal: bool,
+    /// Whether the island at the top had something to show.
+    top: bool,
     /// The reminder the pill came out for: its name and its time.
     rang: Option<(String, i64)>,
     apps_at: Option<Instant>,
@@ -299,6 +302,7 @@ impl App {
             sketch: None,
             taking: None,
             reveal: false,
+            top: false,
             rang: None,
             apps_at: None,
             apps_again: vec![],
@@ -407,6 +411,7 @@ impl App {
     /// Repaint what changed and find out when something happens next.
     fn settle(&mut self) -> Option<Instant> {
         if self.dirty != 0 {
+            self.come_and_go();
             self.aside();
             let dirty = std::mem::take(&mut self.dirty);
             self.refresh(dirty);
@@ -421,6 +426,20 @@ impl App {
         self.timers.iter().map(|t| t.1).chain(next).min()
     }
 
+    /// The island at the top is there only while it has something to show.
+    fn come_and_go(&mut self) {
+        if self.panel() == Some(&What::Music) && self.st.track.is_none() && !self.st.cfg.bar.on_top() {
+            self.close(false);
+        }
+        // Nor does it leave while it is open: a timer can be started there.
+        self.st.top_open = self.st.cfg.bar.on_top() && self.panel().is_some_and(|w| crate::overlay::grows_from(w) == Some(Island::Music));
+        let there = self.st.present(Island::Music);
+        if std::mem::replace(&mut self.top, there) != there {
+            // It has to know whether something is in its way.
+            self.follow();
+            self.later(Tick::Look, 60);
+        }
+    }
     fn refresh(&mut self, dirty: u32) {
         let mut failed = false;
         for s in &mut self.screens {
@@ -493,7 +512,14 @@ impl App {
         }
         // When does what the pill shows run out?
         let now = Instant::now();
-        let ends = [self.st.volume_until, self.st.toast.as_ref().map(|t| t.until), self.st.code.as_ref().map(|c| c.until), self.st.shot.map(|s| s.until), self.st.ringing];
+        let ends = [
+            self.st.volume_until,
+            self.st.toast.as_ref().map(|t| t.until),
+            self.st.code.as_ref().map(|c| c.until),
+            self.st.shot.map(|s| s.until),
+            self.st.notice.as_ref().map(|n| n.until),
+            self.st.ringing,
+        ];
         if let Some(t) = ends.into_iter().flatten().filter(|t| *t > now).min() {
             self.cancel(Tick::Pill);
             self.at(Tick::Pill, t);
@@ -546,6 +572,9 @@ impl App {
                     if self.soft && self.panel() == Some(&What::Code) {
                         self.close(false);
                     }
+                }
+                if self.st.notice.as_ref().is_some_and(|n| n.until <= now) {
+                    self.st.notice = None;
                 }
                 self.shot_expires();
                 self.dirty |= topic::PILL | topic::NOTES;
@@ -853,17 +882,8 @@ impl App {
                     }
                     None => st.cover = None,
                 }
-                let other = st.track.is_some() != t.is_some();
                 st.track = t;
                 self.dirty |= topic::MEDIA;
-                if other {
-                    // Its island comes or goes, and has to know whether something is in its way.
-                    if self.st.track.is_none() && self.panel() == Some(&What::Music) {
-                        self.close(false);
-                    }
-                    self.follow();
-                    self.later(Tick::Look, 60);
-                }
             }
             Msg::Levels(v) => {
                 st.levels = v;
@@ -1361,7 +1381,9 @@ impl App {
                 let was = s.sides.of(k);
                 // One that has just come up waits until it is known whether something is in its place.
                 let unknown = hide == Hide::Covered && s.reach(&self.st, k).is_none();
-                let away = full || hide == Hide::Always || unknown || self.reached.contains(&(id, k));
+                // Something new brings the island at the top out, as it does the pill.
+                let rings = g.islands == [Island::Music] && self.st.cfg.bar.on_top() && self.st.ringing.is_some_and(|t| t > Instant::now());
+                let away = full || !rings && (hide == Hide::Always || unknown || self.reached.contains(&(id, k)));
                 // It does not leave from under the pointer, except for something that is full screen.
                 if away && !full && was == Side::Here && revealed.is_none() && self.near(s, k) {
                     revealed = Some((id, g.edge));
@@ -1397,7 +1419,7 @@ impl App {
         // A code is offered for longer than anyone wants the pill in the way.
         let code = st.code.as_ref().is_some_and(|c| c.until > now && (c.copied || c.until - now + secs > CODE));
         let shot = st.shot.is_some_and(|s| s.until > now);
-        st.volume_until.is_some_and(|t| t > now) || !full && (shot || st.ringing.is_some_and(|t| t > now) || st.toast.as_ref().is_some_and(|t| t.until > now) || code)
+        st.volume_until.is_some_and(|t| t > now) || !full && (shot || !st.cfg.bar.on_top() && st.ringing.is_some_and(|t| t > now) || st.toast.as_ref().is_some_and(|t| t.until > now) || code)
     }
     /// Where the pointer is on the desktop. Automatic checks only pretend to have one.
     pub fn pointer(&self) -> (i32, i32) {
@@ -1799,14 +1821,23 @@ impl App {
             (t.note.app, t.note.aumid, t.to) = ("T3 Code".into(), app, To::Thread(a.id));
         }
     }
-    /// Let the pill come out if the time of something has come. It stays there until it is answered.
+    /// Say something for as long as the settings have messages stay, in the island at the top or else in the pill. An island that is hidden
+    /// comes out for it. It takes the place of the one before.
+    pub fn notice(&mut self, icon: IconRef, title: &str, body: &str, act: Act) {
+        let until = Instant::now() + Duration::from_secs(self.st.cfg.alerts.seconds as u64);
+        self.st.notice = Some(Notice { icon, title: title.into(), body: body.into(), act, until });
+        self.st.ringing = Some(self.st.ringing.map_or(until, |t| t.max(until)));
+        crate::uia::announce(self, &format!("{title} {body}"));
+        self.dirty |= topic::PILL;
+    }
+    /// Let the island come out if the time of something has come. It stays there until it is answered.
     pub fn remind(&mut self) {
         let due = remind::waiting(&self.st.own, self.st.now).map(|i| &self.st.own[i]);
         let due = due.and_then(|e| Some((e.title.clone(), remind::due(e)?)));
         if due == self.rang {
             return;
         }
-        self.st.ringing = due.as_ref().map(|_| Instant::now() + RING);
+        self.st.ringing = due.as_ref().map(|_| Instant::now() + RING).or(self.st.notice.as_ref().map(|n| n.until));
         if let Some((title, _)) = &due {
             if !self.quiet() {
                 unsafe {
@@ -1825,7 +1856,8 @@ impl App {
             let _ = windows::Win32::System::Diagnostics::Debug::MessageBeep(MB_ICONASTERISK);
         }
         let len = smooth_core::date::exact(t.total);
-        self.say(if t.focus { tr("Focus is over") } else { tr("Time is up") }, &len);
+        let (icon, title) = if t.focus { (g::FOCUS, tr("Focus is over")) } else { (g::TIMER, tr("Time is up")) };
+        self.notice(IconRef::Glyph(icon), title, &len, Act::Toggle(What::Home));
     }
 
     // Settings and files.
