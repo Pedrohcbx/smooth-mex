@@ -156,20 +156,37 @@ goes, and a screenshot that nobody took flies back into the pill.
 Whoever asks Explorer for something waits for its answer. That is what the thread `taskbar` is for: the interface only ever leaves a
 request there and goes on, even if Explorer never answers. On the way out it waits two seconds, and leaves the rest to the guard.
 
-The bar reserves its strip as an ordinary app bar, so maximised windows end above it. A bar that hides by itself reserves nothing.
+An edge with a group that never hides is reserved as an ordinary app bar, so maximised windows end there. One that hides by itself reserves
+nothing. An app bar is a window: the bottom belongs to the visible one, the top to the input one.
 A second copy of the program (`--strip`, gone at once) says where the strip is: Windows hands the rectangle over in shared memory, but only
 between two processes, and the first `Shell_TrayWnd` it finds is our own.
 
+## Groups
+
+Islands stand in groups, `[[bar.groups]]` in `config.toml`: an edge, a part of it (`align`), a distance from there (`offset`), and the islands in
+order. The group with the apps is the bar itself. It takes its place first; the others move aside to the nearest free one on their edge, and
+one that finds none is left out. `hide` is the group's own rule, without it that of the bar counts. The sums are in `core/layout.rs`.
+
+A dragged island changes places in its row at once. Further from the edge it comes along with the pointer, and an outline shows where it would
+go; the settings change only when it is let go. Apps, clock and pill stay together. The music is there only while something can be played.
+
+## The settings
+
+Panels close when the keyboard goes elsewhere, and there is only one at a time. The settings are not one of them: they have a layer of their own
+under the islands (`Slot::Window`), are dragged by anything in their frame that is not a control, and only their X closes them. Dragging moves the
+glass and paints nothing again. The place is kept until Smooth ends. In front of something full screen they show only while they have the keyboard.
+
 ## Hiding
 
-What a screen shows of the bar is one of four things (`Side` in `shell/overlay.rs`): all of it, only the pill, only a panel in the middle
-of the screen, or nothing. A pure function decides, from whether the bar is unwanted there (a full-screen window, the setting, a window that
+What a screen shows of each group is one of three things (`Side` in `shell/overlay.rs`): all of it, only the pill, or nothing.
+A pure function decides, from whether the group is unwanted there (a full-screen window, the setting, a window that
 reaches it), whether the pointer called it back, whether something of it is open, and whether the pill has something to say.
 
-- The islands are one row in the middle of the screen. A pill that comes out alone takes the middle itself, and slides to its place in the row
+- A pill that comes out alone takes the middle itself, and slides to its place in the row
   if the rest of the bar follows.
 - With nothing to show, the window is hidden too, so the system can hand the screen to a video or a game directly.
-- The input window keeps a thread of two pixels along the edge. Touching it lights up the place at once, and 30 ms later the bar comes out
+- The input window keeps a thread of two pixels along the edge: all of it for the bar, for another group only as wide as that is, so that the
+  buttons of a maximised window stay within reach. Touching it lights up the place at once, and 30 ms later the bar comes out
   from there. It leaves once the pointer is 80 units away.
 - What is full screen has the edge to itself, without the thread. A video has buttons down there, and in many games the pointer wanders about
   unseen while the mouse turns the view.
@@ -276,7 +293,7 @@ Every file is written next to the old one and then swapped in, so a power cut le
 ## Trying things
 
 - `smooth --try` starts beside the taskbar and takes no keys.
-- `smooth --render <view> out.png [light] [pl] [scale=1.5] [wall=picture.jpg]` paints one view with made-up data and no window: `bar`, `home`,
+- `smooth --render <view> out.png [light] [pt] [scale=1.5] [wall=picture.jpg]` paints one view with made-up data and no window: `bar`, `home`,
   `month`, `notes`, `start`, `search`, `clips`, `clips-pictures`, `shot`, `quick`, `wifi`, `sound`, `weather`, `switcher`, `settings-look`, `widget-ai`, `pill-timer`, `menu-clear`…
 - `smooth --render layers <folder> <view>…` takes views apart: the content without the glass, icons on their own, and `layers.json` with where it all goes.
   Views can have a value there, such as `pill-volume:0.4` or `search:timer 10`. Pictures and the film are put together from these.

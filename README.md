@@ -17,7 +17,8 @@ written in Rust, drawn by the compositor that Windows itself uses. No browser en
 ## What it does
 
 **The bar** has one island per thing: apps, date and weather, memory, processor, disks, network, AI plan limits, GitHub
-activity, screen time, wallpaper. Drag islands and apps to reorder them. Icons grow under the pointer, windows show live
+activity, screen time, wallpaper. Drag islands and apps to reorder them, or an island away from the bar to give it a place
+of its own. Icons grow under the pointer, windows show live
 previews that can be dragged to where the window should go, a program that wants you turns amber. It appears on every
 screen, at the bottom or at the top, and always in the middle, whatever is on it. It can hide by itself, always or only
 while a window reaches it: touch the edge of the screen and it comes out from under the pointer, spreading to both
@@ -27,7 +28,9 @@ sides.
 light up from the point of the click, islands rise to meet the pointer. There is a calm style without the bounces, and
 three speeds.
 
-**The pill** in the middle shows what matters now: the music with a live sound wave, a running timer, the next event, a
+**The music** has an island at the top, with the cover and a live sound wave. Click it and it grows into the player.
+
+**The pill** in the middle shows what matters now: a running timer, the next event, a
 notification, a volume change, a microphone or camera in use, a login code to copy. Click it and it becomes the home panel:
 
 - player with seeking, timer and focus mode;
@@ -61,7 +64,7 @@ mode, colour picker, night light, and the icons other programs keep in the notif
 
 ![Light theme: weather, home panel and Start](docs/images/light.jpg)
 
-Colours follow the wallpaper. There is a dark and a light theme, English and Polish, keyboard control everywhere, names
+Colours follow the wallpaper. There is a dark and a light theme, English (the default) and Brazilian Portuguese, keyboard control everywhere, names
 and values for screen readers, and no movement when Windows is told to show no animations.
 
 | Keys | |

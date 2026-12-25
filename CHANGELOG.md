@@ -8,6 +8,12 @@ Written for those who use Smooth: what they will notice, in plain words.
 
 - The first start asks: full mode, or test mode, which lies over the middle of the Windows taskbar and leaves it as it is.
 - `atualizar-smooth.cmd` fetches a new version when you open it, and only then. It keeps the one from before, and `voltar-versao.cmd` brings that back.
+- The music has an island of its own, at the top of the screen. Click it and it grows into the player. Maximized
+  windows end below it. *Settings → Bar* can make it leave while a window is in its place; touch the edge there and it comes back.
+- Drag an island away from the bar to give it a place of its own, at the top or at the bottom. It is drawn to the middle and the
+  corners, and Esc puts it back. *Settings → Bar → Arrangement* puts everything back.
+- The settings are a window now: drag them by their title or their side, also to another screen. They stay open while you work
+  elsewhere, and only their X closes them.
 - `restaurar-barra.cmd` brings the taskbar back even when `smooth.exe` is gone.
 - What you copied is forgotten after seven days. *Settings → Privacy* has 1, 30 and never too. What you keep stays.
 - *Clear everything* is also under Win+V and in the settings, asks first, and clears what you keep as well.
@@ -18,6 +24,10 @@ Written for those who use Smooth: what they will notice, in plain words.
 
 ### Changed
 
+- Brazilian Portuguese takes the place of Polish, also when you write a to-do: *dentista amanhã às 15h30*. The language no longer follows
+  Windows: it is English until you choose another under *Settings → General*.
+- The pill no longer shows the music, unless its island is switched off.
+- `config.toml` has `[[bar.groups]]` instead of `edge` and `order`. Older files are converted.
 - Smooth no longer looks for new versions and never replaces itself.
 - Login codes are still offered in the pill, but no longer end up in the list. Those already in it are removed.
 - The private addresses of calendars are protected for your Windows account.

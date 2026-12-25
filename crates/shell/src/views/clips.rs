@@ -40,7 +40,7 @@ pub fn draw(ui: &mut Ui) {
 
     let mut foot = a.cut_bottom(20.0);
     a.cut_bottom(12.0);
-    let n = plural(st.clips.len() as u64, "item", "items", ["rzecz", "rzeczy", "rzeczy"]);
+    let n = plural(st.clips.len() as u64, "item", "items", ["item", "itens"]);
     if !st.stash.items.is_empty() {
         let b = foot.cut_right(28.0).center(26.0, 26.0);
         ui.icon_button(b, g::DELETE, tr("Clear everything"), Act::Open(What::Menu(Menu::StashClear)));
@@ -200,7 +200,7 @@ pub fn about(i: &StashItem) -> String {
         StashKind::Image(_) => i.picture.map_or(String::new(), |p| format!("{} × {}", p.w, p.h)),
         StashKind::Code { from, .. } => format!("{} {from}", tr("Code from")),
         StashKind::Text(t) => match t.chars().filter(|c| !c.is_whitespace()).count() {
-            n if n > 60 && i.link().is_none() => plural(n as u64, "character", "characters", ["znak", "znaki", "znaków"]),
+            n if n > 60 && i.link().is_none() => plural(n as u64, "character", "characters", ["caractere", "caracteres"]),
             _ => String::new(),
         },
         StashKind::Files(f) => f.first().and_then(|f| f.rsplit_once(['\\', '/'])).map(|(dir, _)| base(dir).to_string()).unwrap_or_default(),

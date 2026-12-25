@@ -22,6 +22,7 @@ mod uia;
 mod views;
 mod win;
 
+use smooth_core::config::{Config, Lang};
 use smooth_platform::{taskbar, util};
 use std::time::{Duration, Instant};
 use windows::Win32::System::Console::{AttachConsole, ATTACH_PARENT_PROCESS};
@@ -54,7 +55,9 @@ fn main() {
         }
     };
     let _ = unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
-    smooth_core::i18n::set_polish(util::system_look().polish);
+    // The question of the first start and the uninstaller speak before there is an `App`.
+    let language = Config::load(&app::file("config.toml")).general.language;
+    smooth_core::i18n::set_portuguese(language == Lang::Pt);
     match first {
         "" | "--try" => run(first == "--try"),
         "--render" => {

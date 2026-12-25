@@ -1,5 +1,6 @@
-//! Where the islands go: side by side, the whole row in the middle of the screen.
+//! Where the islands go: side by side, each group at its place along an edge of the screen.
 
+use crate::config::Align;
 use crate::{rect, Rect};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -25,6 +26,32 @@ pub fn row<K: Copy>(items: &[Item<K>], width: f32, gap: f32) -> Vec<Placed<K>> {
         x += i.w + gap;
     }
     out
+}
+
+/// Where a group that wide starts, if it is alone on its edge.
+pub fn start(align: Align, offset: f32, w: f32, width: f32, margin: f32) -> f32 {
+    let x = match align {
+        Align::Center => (width - w) / 2.0 + offset,
+        Align::Left => margin + offset,
+        Align::Right => width - margin - w - offset,
+    };
+    x.clamp(margin, (width - margin - w).max(margin)).round()
+}
+/// The free place nearest to `x`, next to what has its place already (`from, to`). `None`: there is no room.
+pub fn settle(x: f32, w: f32, taken: &[(f32, f32)], width: f32, gap: f32, margin: f32) -> Option<f32> {
+    let fits = |x: &f32| *x >= margin && x + w <= width - margin && taken.iter().all(|(a, b)| x + w + gap <= *a || *x >= b + gap);
+    let sides = taken.iter().flat_map(|(a, b)| [a - gap - w, b + gap]);
+    [x].into_iter().chain(sides).filter(fits).min_by(|a, b| (a - x).abs().total_cmp(&(b - x).abs()))
+}
+/// Where along the edge something that wide belongs when it is let go around `cx`: it is drawn to the middle and the
+/// corners, and elsewhere stays where it is.
+pub fn snap(cx: f32, w: f32, width: f32, margin: f32, pull: f32) -> (Align, f32) {
+    let at = |a| start(a, 0.0, w, width, margin);
+    let last = at(Align::Right);
+    let x = (cx - w / 2.0).clamp(margin, last.max(margin));
+    let from = [(Align::Center, x - at(Align::Center)), (Align::Left, x - margin), (Align::Right, last - x)];
+    let (align, off) = from.into_iter().min_by(|a, b| a.1.abs().total_cmp(&b.1.abs())).unwrap();
+    (align, if off.abs() < pull { 0.0 } else { off.round() })
 }
 
 /// One island of a row takes a different width and the others make room for it. `hold` says which
@@ -115,6 +142,34 @@ mod tests {
             let last = p.last().unwrap();
             assert!(even(&p) && p.len() == items.len(), "{p:?}");
             assert!((p[0].x - (1920.0 - last.x - last.w)).abs() <= 1.0, "{p:?}");
+        }
+    }
+    #[test]
+    fn groups_keep_to_their_place() {
+        let at = |a, o| start(a, o, 200.0, 1000.0, 8.0);
+        assert_eq!([at(Align::Center, 0.0), at(Align::Left, 0.0), at(Align::Right, 0.0)], [400.0, 8.0, 792.0]);
+        assert_eq!([at(Align::Center, -100.0), at(Align::Left, 30.0), at(Align::Right, 30.0)], [300.0, 38.0, 762.0]);
+        assert_eq!([at(Align::Center, 9000.0), at(Align::Left, -50.0), start(Align::Right, 0.0, 2000.0, 1000.0, 8.0)], [792.0, 8.0, 8.0]);
+    }
+    #[test]
+    fn groups_make_room_for_each_other() {
+        let free = |x, w, t: &[(f32, f32)]| settle(x, w, t, 1000.0, 8.0, 8.0);
+        assert_eq!(free(400.0, 200.0, &[]), Some(400.0));
+        assert_eq!(free(400.0, 200.0, &[(300.0, 600.0)]), Some(608.0));
+        assert_eq!(free(310.0, 200.0, &[(300.0, 600.0)]), Some(92.0));
+        assert_eq!(free(310.0, 200.0, &[(300.0, 600.0), (8.0, 150.0)]), Some(608.0));
+        assert_eq!(free(400.0, 400.0, &[(300.0, 600.0)]), None);
+    }
+    #[test]
+    fn what_is_let_go_is_drawn_to_the_middle_and_the_corners() {
+        let go = |cx| snap(cx, 200.0, 1000.0, 8.0, 40.0);
+        assert_eq!([go(530.0), go(470.0)], [(Align::Center, 0.0); 2]);
+        assert_eq!((go(-20.0), go(140.0), go(990.0)), ((Align::Left, 0.0), (Align::Left, 0.0), (Align::Right, 0.0)));
+        assert_eq!((go(200.0), go(800.0), go(400.0)), ((Align::Left, 92.0), (Align::Right, 92.0), (Align::Center, -100.0)));
+        // It lands where it was let go.
+        for cx in [200.0, 330.0, 400.0, 610.0, 800.0] {
+            let (a, o) = go(cx);
+            assert_eq!(start(a, o, 200.0, 1000.0, 8.0) + 100.0, cx);
         }
     }
     #[test]
