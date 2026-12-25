@@ -128,8 +128,12 @@ pub struct Group {
     pub float: bool,
     /// Only a mark at the edge is left of it. For the music on its own, see `can_tuck`.
     pub tucked: bool,
+    /// The screen it is on: `MAIN`, or one by its `layout::screen_key`. `None`: on every one.
+    pub monitor: Option<String>,
     pub islands: Vec<Island>,
 }
+/// Whichever screen is the main one.
+pub const MAIN: &str = "main";
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -185,7 +189,6 @@ pub struct Look {
 #[serde(default)]
 pub struct Bar {
     pub groups: Vec<Group>,
-    pub all_screens: bool,
     pub hide: Hide,
     /// Only while the bar never hides.
     pub reserve_space: bool,
@@ -316,7 +319,6 @@ impl Default for Bar {
         use Island::*;
         Self {
             groups: vec![Group { islands: vec![Disk, Memory, Cpu, Status, Pill, Apps, Ai], ..Default::default() }, Group::music()],
-            all_screens: true,
             hide: Hide::Never,
             reserve_space: true,
             magnify: true,
@@ -364,9 +366,9 @@ impl Bar {
     pub fn hides(&self, g: &Group) -> Hide {
         g.hide.unwrap_or(self.hide)
     }
-    /// Is there anything at that edge that never hides, and that windows should end at?
-    pub fn stays(&self, e: Edge) -> bool {
-        self.groups.iter().any(|g| g.edge == e && self.hides(g) == Hide::Never && !g.float && !g.tucked)
+    /// Is there anything at that edge that never hides, and that windows should end at? `on` says what counts.
+    pub fn stays(&self, e: Edge, on: impl Fn(&Group) -> bool) -> bool {
+        self.groups.iter().any(|g| on(g) && g.edge == e && self.hides(g) == Hide::Never && !g.float && !g.tucked)
     }
     /// Is only the mark left of that island?
     pub fn tucked(&self, i: Island) -> bool {
@@ -414,7 +416,9 @@ impl Bar {
     pub fn part(&mut self, i: Island, edge: Edge, align: Align, offset: f32) {
         // Alone already, it keeps how it behaves.
         let was = self.home(i).map(|k| self.groups[k].clone()).filter(|g| g.islands.len() == 1);
-        let was = was.unwrap_or_else(|| if i == Island::Music { Group::music() } else { Group::default() });
+        // From a row it only takes along the screen.
+        let monitor = self.home(i).and_then(|k| self.groups[k].monitor.clone());
+        let was = was.unwrap_or_else(|| Group { monitor, ..if i == Island::Music { Group::music() } else { Group::default() } });
         self.take(i);
         self.groups.push(Group { edge, align, offset, islands: vec![i], ..was });
         self.tidy();
@@ -538,6 +542,12 @@ impl Config {
             } else if let Some(g) = Bar::from_row(bar) {
                 c.bar.groups = g;
             }
+            // Before every group had a screen of its own, all were on every one or on the main one.
+            if bar.get("all_screens").and_then(|v| v.as_bool()) == Some(false) {
+                for g in &mut c.bar.groups {
+                    g.monitor.get_or_insert(MAIN.into());
+                }
+            }
         }
         c.repair();
         c
@@ -550,6 +560,7 @@ impl Config {
         }
         self.bar.tidy();
         for g in &mut self.bar.groups {
+            g.monitor = g.monitor.take().filter(|m| !m.trim().is_empty());
             g.tucked &= g.can_tuck();
         }
         // What is missing goes to the others of its kind.
@@ -574,9 +585,17 @@ impl Config {
     }
     pub fn load(path: &Path) -> Config {
         let Some(t) = crate::store::read(path) else { return Config::default() };
-        if t.parse::<toml::Table>().is_err() {
+        match t.parse::<toml::Table>() {
             // A slip made by hand would otherwise be lost for good with the next change.
-            let _ = std::fs::copy(path, path.with_extension("broken.toml"));
+            Err(_) => drop(std::fs::copy(path, path.with_extension("broken.toml"))),
+            Ok(t) => {
+                // The next change writes what an older version does not understand, so there is a way back.
+                let old = |k| t.get("bar").and_then(|b| b.get(k)).is_some();
+                let copy = path.with_extension("before.toml");
+                if ["edge", "order", "all_screens"].into_iter().any(old) && !copy.exists() {
+                    let _ = std::fs::copy(path, copy);
+                }
+            }
         }
         Config::parse(&t)
     }
@@ -635,12 +654,13 @@ mod tests {
         // What is put somewhere stays in sight, as the bar does.
         let mut b = Bar::default();
         b.part(Cpu, Edge::Top, Align::Left, 0.0);
-        assert!(b.groups.iter().all(|g| b.hides(g) == Hide::Never) && b.stays(Edge::Top));
+        assert!(b.groups.iter().all(|g| b.hides(g) == Hide::Never) && b.stays(Edge::Top, |_| true));
     }
     #[test]
     fn the_music_lies_over_the_windows() {
         let b = Bar::default();
-        assert!(b.groups[1].float && b.hides(&b.groups[1]) == Hide::Never && !b.stays(Edge::Top) && b.stays(Edge::Bottom));
+        assert!(b.groups[1].float && b.hides(&b.groups[1]) == Hide::Never && !b.stays(Edge::Top, |_| true) && b.stays(Edge::Bottom, |_| true));
+        assert!(!b.stays(Edge::Bottom, |g| g.can_tuck()), "on a screen with only the music");
         // Files from before that was possible.
         let old = |s: &str| Config::parse(&format!("[bar]\n[[bar.groups]]\nislands = [\"status\", \"pill\", \"apps\"]\n[[bar.groups]]\nedge = \"top\"\n{s}\n")).bar.groups[1].clone();
         for s in ["hide = \"covered\"\nislands = [\"music\"]", "hide = \"never\"\nislands = [\"music\"]", "islands = [\"music\"]"] {
@@ -669,6 +689,42 @@ mod tests {
         assert!(!changed(|b| b.part(Music, Edge::Bottom, Align::Left, 0.0)));
     }
     #[test]
+    fn every_group_has_its_screens() {
+        use Island::*;
+        let of = |s: &str| Config::parse(s).bar.groups.into_iter().map(|g| g.monitor).collect::<Vec<_>>();
+        let main = || Some(MAIN.to_string());
+        assert_eq!(of("[bar]\nall_screens = true\n"), [None, None]);
+        assert_eq!(of("[bar]\nall_screens = false\n"), [main(), main()]);
+        assert_eq!(of("[bar]\nall_screens = false\nedge = \"top\"\n"), [main()]);
+        let two = "[[bar.groups]]\nislands = [\"apps\"]\nmonitor = \"DELA0B1:UID1\"\n[[bar.groups]]\nislands = [\"cpu\"]\nmonitor = 7\n";
+        assert_eq!(of(two), [Some("DELA0B1:UID1".into()), None]);
+        assert_eq!(of(&format!("[bar]\nall_screens = false\n{two}")), [Some("DELA0B1:UID1".into()), main()]);
+        // It is kept, and goes along when an island leaves its row.
+        let mut c = Config::parse(two);
+        c.bar.part(Pill, Edge::Top, Align::Left, 0.0);
+        assert_eq!(c.bar.groups.last().unwrap().monitor.as_deref(), Some("DELA0B1:UID1"));
+        c.bar.part(Cpu, Edge::Top, Align::Left, 0.0);
+        assert_eq!(c.bar.groups.last().unwrap().monitor, None);
+        assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
+    }
+    #[test]
+    fn older_settings_are_kept_once() {
+        let dir = std::env::temp_dir().join(format!("smooth-before-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let (p, copy) = (dir.join("config.toml"), dir.join("config.before.toml"));
+        std::fs::write(&p, toml::to_string_pretty(&Config::default()).unwrap()).unwrap();
+        Config::load(&p);
+        assert!(!copy.exists(), "nothing old in it");
+        let first = "[bar]\nall_screens = false\n";
+        std::fs::write(&p, first).unwrap();
+        Config::load(&p).save(&p).unwrap();
+        assert!(!std::fs::read_to_string(&p).unwrap().contains("all_screens"));
+        std::fs::write(&p, "[bar]\nall_screens = true\n").unwrap();
+        Config::load(&p);
+        assert_eq!(std::fs::read_to_string(&copy).unwrap(), first);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+    #[test]
     fn only_the_music_alone_leaves_a_mark() {
         use Island::*;
         let mut c = Config::default();
@@ -679,9 +735,9 @@ mod tests {
         assert!(c.bar.tucked(Music), "it is still a mark after a restart");
         // Nothing is kept free for a mark, whatever the island itself would get.
         c.bar.groups[1].float = false;
-        assert!(!c.bar.stays(Edge::Top));
+        assert!(!c.bar.stays(Edge::Top, |_| true));
         c.bar.tuck(Music, false);
-        assert!(c.bar.stays(Edge::Top));
+        assert!(c.bar.stays(Edge::Top, |_| true));
         c.bar.tuck(Music, true);
         c.bar.join(Cpu, 1, 0);
         c.repair();
