@@ -9,6 +9,11 @@ Written for those who use Smooth: what they will notice, in plain words.
 - The open player has a volume of its own. It is that of the app that plays, such as Spotify, and leaves the volume of Windows and of every
   other app alone. Drag it, turn the wheel over it, or click the speaker to mute.
 
+### Fixed
+
+- Right after installing, the search finds Smooth and *Atualizar Smooth*. It took ten minutes before.
+- `atualizar-smooth.cmd` from the downloaded files updates the installed Smooth, not the downloaded one.
+
 ## 0.5.0
 
 The first version published by this personal fork. Put this one in place by hand; later ones come with `atualizar-smooth.cmd`.
