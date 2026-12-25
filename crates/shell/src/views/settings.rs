@@ -187,6 +187,29 @@ pub fn island_name(i: Island) -> &'static str {
     }
 }
 
+/// What a group is called: like what is in it.
+pub fn group_name(st: &State, k: usize) -> String {
+    let bar = &st.cfg.bar;
+    if k == bar.main() {
+        return tr("Bar").into();
+    }
+    bar.groups.get(k).map_or(String::new(), |g| g.islands.iter().map(|i| island_name(*i)).collect::<Vec<_>>().join(", "))
+}
+/// The choices for one group, for the panel for arranging the bar.
+pub fn group_rows(ui: &mut Ui, a: &mut Rect, k: usize) {
+    let mut l = List { a: *a, ui, dry: false };
+    screens(&mut l, tr("Screen"), k);
+    sizes(&mut l, tr("Size"), k);
+    *a = l.a;
+}
+pub fn group_rows_height(st: &State, k: usize) -> f32 {
+    if st.displays.len() < 2 && st.cfg.bar.groups[k].monitor.is_none() {
+        62.0
+    } else {
+        124.0
+    }
+}
+
 /// Which screen a group is on. With a single one there is nothing to choose.
 fn screens(l: &mut List, title: &str, k: usize) {
     let st = l.ui.st;
@@ -285,7 +308,7 @@ fn rows(l: &mut List, p: Page) {
             for (k, g) in cfg.bar.groups.iter().enumerate().filter(|(k, _)| *k != cfg.bar.main()) {
                 let now = cfg.bar.hides(g);
                 let to = |s, h: Hide| (s, now == h, Rc::new(move |c: &mut Config| c.bar.groups[k].hide = Some(h)) as Change);
-                let names = g.islands.iter().map(|i| island_name(*i)).collect::<Vec<_>>().join(", ");
+                let names = group_name(st, k);
                 screens(l, &names, k);
                 sizes(l, &names, k);
                 l.pick(&names, tr("Hide by itself"), &[to(tr("Never"), Hide::Never), to(tr("When in the way"), Hide::Covered), to(tr("Always"), Hide::Always)]);
@@ -300,6 +323,7 @@ fn rows(l: &mut List, p: Page) {
             }
             l.section(tr("Islands"));
             l.note(tr("Drag islands along the bar to arrange them, or away from it to give them a place of their own at the top or the bottom."));
+            l.button(tr("Arrange the bar"), tr("Move whole groups on the screen, with lines to guide them"), tr("Start"), Act::Arrange(Arrange::Start));
             l.button(tr("Arrangement"), tr("Every island where it was at first"), tr("Reset"), Act::Set(Rc::new(|c| c.bar.groups = Bar::default().groups)));
             for i in Island::ALL.iter().copied().filter(|i| !i.fixed()) {
                 let on = cfg.bar.has(i);

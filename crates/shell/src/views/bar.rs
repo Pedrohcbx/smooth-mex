@@ -540,7 +540,12 @@ pub fn shot_place(st: &State) -> Option<Rect> {
 /// What plays, as much of it as the settings ask for.
 fn music(f: &mut Flow, st: &State) {
     let c = f.c;
-    let Some(t) = &st.track else { return };
+    let Some(t) = &st.track else {
+        // Only while the bar is arranged.
+        f.gap(18.0);
+        f.text(tr("Music"), 13.5, 600, c.text);
+        return f.gap(18.0);
+    };
     let has = |x: Tune| st.cfg.bar.music.contains(&x);
     f.gap(8.0);
     if has(Tune::Cover) {

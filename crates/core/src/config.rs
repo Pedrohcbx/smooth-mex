@@ -422,6 +422,12 @@ impl Bar {
             g.edge = e;
         }
     }
+    /// Take a whole group to another place.
+    pub fn shift(&mut self, group: usize, edge: Edge, align: Align, offset: f32) {
+        if let Some(g) = self.groups.get_mut(group) {
+            (g.edge, g.align, g.offset) = (edge, align, offset);
+        }
+    }
     /// Switch an island on or off. The music comes back where it is at first, anything else at the end of the bar.
     pub fn switch(&mut self, i: Island, on: bool) {
         self.take(i);

@@ -43,6 +43,8 @@ pub enum What {
     Menu(Menu),
     Tip(String),
     Settings(Page),
+    /// The buttons for arranging the bar.
+    Arrange,
     Welcome(u8),
 }
 
@@ -219,11 +221,36 @@ pub enum Act {
     Copy(String),
     Town(Town),
     Set(Change),
+    Arrange(Arrange),
     Autostart(bool),
     ClaudeSetup,
     ColorPicker,
     Quit,
     RestartExplorer,
+}
+
+/// Arranging the bar on the screen, see `arrange.rs`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Arrange {
+    Start,
+    Save,
+    Cancel,
+    /// Everything where it is at first, as part of the draft.
+    Reset,
+}
+/// While that goes on, `cfg` has the draft.
+pub struct Draft {
+    /// How it was before.
+    pub was: Vec<Group>,
+    /// The group that was clicked last.
+    pub group: usize,
+    /// Where the buttons are.
+    pub monitor: isize,
+}
+impl Draft {
+    pub fn panel(&self) -> crate::overlay::Panel {
+        crate::overlay::Panel { what: What::Arrange, monitor: self.monitor, from: Default::default() }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -392,6 +419,7 @@ pub struct State {
     pub wifi_ask: Option<String>,
     pub switch: Vec<isize>,
     pub monitor: isize,
+    pub edit: Option<Draft>,
     pub claude_ready: bool,
     pub autostart: bool,
 }
@@ -472,6 +500,7 @@ impl State {
             wifi_ask: None,
             switch: vec![],
             monitor: 0,
+            edit: None,
             displays: vec![],
             claude_ready: false,
             autostart: false,
@@ -537,7 +566,6 @@ impl State {
         let i = smooth_core::player::sound_of(app, self.app(app).map_or("", |a| &a.target), &exes)?;
         self.sound.sessions.get(i)
     }
-    /// Has an island anything to show?
     /// Does this group belong on that screen?
     pub fn on(&self, g: &Group, monitor: isize) -> bool {
         let keys: Vec<_> = self.displays.iter().map(|d| d.key.as_str()).collect();
@@ -549,8 +577,9 @@ impl State {
         let bar = &self.cfg.bar;
         bar.groups.get(bar.home(i).unwrap_or(bar.main())).is_none_or(|g| self.on(g, monitor))
     }
+    /// Has an island anything to show? While the bar is arranged, all of them are there.
     pub fn present(&self, i: Island) -> bool {
-        i != Island::Music || self.track.is_some()
+        i != Island::Music || self.track.is_some() || self.edit.is_some()
     }
     pub fn pill(&self) -> Pill {
         // The pill does not repeat what has an island of its own.

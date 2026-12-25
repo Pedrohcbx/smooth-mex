@@ -40,6 +40,14 @@ pub enum Grab {
     App(String, isize),
     /// An island being moved: how things were before, and where it goes when it is let go.
     Island(Island, Vec<Group>, Option<Dest>),
+    /// A whole group being moved while the bar is arranged: where the pointer took it, where it was, and where it goes.
+    Group {
+        k: usize,
+        x: f32,
+        y: f32,
+        from: (f32, f32),
+        to: Option<(Edge, Align, f32)>,
+    },
     /// The settings being moved: the window that has the mouse, and where in them they are held.
     Settings(isize, f32, f32),
     /// A window hanging on the pointer by its picture.
@@ -192,6 +200,12 @@ impl App {
                 let i = *i;
                 self.drag_island(n, i, x, y);
             }
+            Grab::Group { k, x: px, y: py, from, .. } => {
+                let (k, from, by) = (*k, *from, (x - px, y - py));
+                if self.shown.moved.is_some() || by.0.hypot(by.1) > ISLAND_DRAG {
+                    self.drag_group(n, k, from, by, y);
+                }
+            }
             Grab::Settings(_, gx, gy) => self.drag_settings(*gx, *gy),
             Grab::Window => {}
         }
@@ -299,6 +313,9 @@ impl App {
     /// Tooltips, and pictures of an app's windows when pointing at it.
     fn previews(&mut self, hit: Option<(isize, Slot, Option<Place>)>, spot: Option<(Act, Option<String>)>) {
         self.hide_tip();
+        if self.st.edit.is_some() && matches!(hit, Some((_, Slot::Bar(_), _))) {
+            return;
+        }
         // Whoever has just called the bar is still looking for something, not pointing at it.
         let calling = self.revealed.is_some_and(|(m, e)| self.screens.iter().any(|s| s.m.id == m && self.at_edge(s, e)));
         let rest = if calling { 1000 } else { 450 };
@@ -386,6 +403,18 @@ impl App {
             self.close(false);
             self.take_keyboard(self.screens[n].m.id);
         }
+        if let (Some(_), Slot::Bar(i), true) = (&self.st.edit, slot, self.is_island(n, slot)) {
+            // While the bar is arranged a click only chooses, and what is dragged is the whole group.
+            self.leave_panels();
+            self.take_keyboard(self.screens[n].m.id);
+            self.choose_group(i);
+            let k = self.st.cfg.bar.home(i);
+            if let Some((k, from)) = k.and_then(|k| Some((k, self.screens[n].span(&self.st, k, None)?))).filter(|_| button == Button::Left) {
+                win::capture(Some(h));
+                self.grab = Grab::Group { k, x, y, from, to: None };
+            }
+            return;
+        }
         let Some((spot, r)) = place.and_then(|p| self.screens[n].spot(slot, p)).map(|(s, r)| (s.clone(), r)) else {
             // On an empty part of the bar the right button still means the bar's menu.
             if self.is_island(n, slot) && button == Button::Right {
@@ -424,7 +453,7 @@ impl App {
     }
     /// Anywhere but on the list and on what can be pressed, the settings can be dragged.
     fn grab_settings(&mut self, n: usize, slot: Slot, button: Button, x: f32, y: f32) {
-        let Some(s) = self.screens[n].surface(slot).filter(|_| slot == Slot::Window && button == Button::Left) else { return };
+        let Some(s) = self.screens[n].surface(slot).filter(|_| slot == Slot::Window && button == Button::Left && self.st.edit.is_none()) else { return };
         let (gx, gy) = (x - s.rect.x, y - s.rect.y);
         if s.page.out.body.is_none_or(|b| !b.0.contains(gx, gy)) {
             let h = self.screens[n].input;
@@ -443,7 +472,7 @@ impl App {
         });
     }
     /// A panel that has grown out of an island takes its place, but is not the bar.
-    fn is_island(&self, n: usize, slot: Slot) -> bool {
+    pub fn is_island(&self, n: usize, slot: Slot) -> bool {
         matches!(slot, Slot::Bar(_)) && matches!(self.screens[n].surface(slot).map(|s| &s.what), Some(What::Island(_)))
     }
     /// The glass gives way a little under the finger.
@@ -516,6 +545,13 @@ impl App {
                     None => {}
                 }
             }
+            Grab::Group { k, to, .. } => {
+                self.shown.moved = None;
+                self.dirty |= topic::VIEW;
+                if let Some(to) = to {
+                    self.place_group(k, to);
+                }
+            }
             Grab::Window => self.drop_window(),
             Grab::Settings(..) => self.dirty |= topic::VIEW,
             _ => {}
@@ -543,6 +579,10 @@ impl App {
             }
             Grab::Island(..) => {
                 self.shown.held = None;
+                self.dirty |= topic::VIEW;
+            }
+            Grab::Group { .. } => {
+                self.shown.moved = None;
                 self.dirty |= topic::VIEW;
             }
             Grab::Window => {
@@ -691,6 +731,9 @@ impl App {
         let Some(n) = self.index(h) else { return };
         let (x, y) = self.screens[n].point(x, y);
         let Some((slot, place)) = self.screens[n].hit(&self.st, x, y) else { return };
+        if self.st.edit.is_some() && self.is_island(n, slot) {
+            return;
+        }
         let bar = matches!(self.screens[n].surface(slot).map(|s| &s.what), Some(What::Island(Island::Pill | Island::Status)));
         if self.is_island(n, slot) && slot == Slot::Bar(Island::Music) {
             // Towards the edge only a mark is left of it, and away from there it comes back.
@@ -855,9 +898,11 @@ impl App {
     fn key_down(&mut self, k: u16) {
         let k = VIRTUAL_KEY(k);
         let (ctrl, shift) = (win::held(VK_CONTROL), win::held(VK_SHIFT));
-        if self.shown.panel.is_none() && self.shown.menu.is_none() && self.shown.settings.is_none() {
+        if self.shown.panel.is_none() && self.shown.menu.is_none() && self.desk().is_none() {
             return;
         }
+        // The arrows and Enter are for the group, unless a button has the focus.
+        let arranging = self.st.edit.is_some() && self.shown.panel.is_none() && self.shown.menu.is_none();
         let menu = self.shown.menu.is_some();
         let searching = self.panel() == Some(&What::Start) && !self.st.draft(Field::Search).trim().is_empty();
         match k {
@@ -874,7 +919,12 @@ impl App {
                         self.forget_password();
                         self.dirty |= topic::VIEW;
                     }
-                    _ if self.shown.panel.is_some() => self.close(true),
+                    _ if self.shown.panel.is_some() => self.close(self.st.edit.is_none()),
+                    _ if matches!(self.grab, Grab::Group { .. }) => {
+                        win::capture(None);
+                        self.let_go();
+                    }
+                    _ if arranging => self.arranged(false),
                     // The settings are closed by their button only.
                     _ => {
                         self.set_field(None);
@@ -894,6 +944,12 @@ impl App {
                 }
                 return;
             }
+            VK_RETURN if arranging && self.focus.is_none() => return self.arranged(true),
+            VK_LEFT | VK_RIGHT if arranging && self.focus.is_none() => {
+                let far = if shift { 1.0 } else { 10.0 };
+                return self.nudge_group(if k == VK_LEFT { -far } else { far }, None);
+            }
+            VK_UP | VK_DOWN if arranging && self.focus.is_none() => return self.nudge_group(0.0, Some(if k == VK_UP { Edge::Top } else { Edge::Bottom })),
             VK_RETURN if self.focus.is_none() => {
                 if searching {
                     let hit = self.st.results.get(self.st.selected).cloned();
@@ -932,13 +988,13 @@ impl App {
     }
     /// An action started from the keyboard happens on the open panel.
     pub fn keyboard(&self) -> At {
-        let monitor = self.shown.panel.as_ref().or(self.shown.settings.as_ref()).map_or(self.st.monitor, |p| p.monitor);
+        let monitor = self.shown.panel.clone().or(self.desk()).map_or(self.st.monitor, |p| p.monitor);
         let r = self.screens.iter().find(|s| s.m.id == monitor).and_then(|s| s.island(Island::Pill)).unwrap_or_default();
         At { monitor, slot: Slot::Pop, from: r, x: r.cx(), y: r.y }
     }
     /// The surface that has the keyboard.
     pub fn front(&self) -> Option<(usize, Slot)> {
-        let p = self.shown.menu.as_ref().or(self.shown.panel.as_ref()).or(self.shown.settings.as_ref())?;
+        let p = self.shown.menu.clone().or(self.shown.panel.clone()).or(self.desk())?;
         let n = self.screens.iter().position(|s| s.m.id == p.monitor)?;
         let slot = [Slot::Menu, Slot::Sheet, Slot::Pop].into_iter().find(|s| self.screens[n].surface(*s).is_some());
         let slot = slot.or_else(|| crate::overlay::grows_from(&p.what).map(Slot::Bar));

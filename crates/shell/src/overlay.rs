@@ -154,6 +154,19 @@ pub struct Carried {
     pub place: Option<Rect>,
 }
 
+/// A whole group on the pointer, while the bar is arranged.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Moved {
+    pub group: usize,
+    /// How far it has come from its place.
+    pub by: (f32, f32),
+    pub monitor: isize,
+    /// The place it would take now.
+    pub place: Option<Rect>,
+    /// The lines that help, and whether it is drawn to them.
+    pub lines: Vec<(f32, bool)>,
+}
+
 #[derive(Default, Clone)]
 pub struct Shown {
     pub panel: Option<Panel>,
@@ -166,6 +179,7 @@ pub struct Shown {
     /// The colour preview outlives hover and the bar itself.
     pub picker: Option<Panel>,
     pub held: Option<Carried>,
+    pub moved: Option<Moved>,
     pub cargo: Option<Cargo>,
 }
 
@@ -193,6 +207,10 @@ pub struct Overlay {
     /// Under the islands: the settings.
     desk: ContainerVisual,
     panels: ContainerVisual,
+    /// Under the islands while they are arranged: outlines of the groups, and lines.
+    plan: ContainerVisual,
+    rims: Vec<(usize, Frame)>,
+    lines: Vec<Frame>,
     touch: Touch,
     style: GlassStyle,
     wall: Option<Layer>,
@@ -249,11 +267,12 @@ impl Overlay {
         let target = unsafe { c.cast::<ICompositorDesktopInterop>()?.CreateDesktopWindowTarget(smooth_platform::util::hwnd(show), false)? };
         let root = c.CreateContainerVisual()?;
         target.SetRoot(&root)?;
-        let (desk, bars, panels) = (c.CreateContainerVisual()?, c.CreateContainerVisual()?, c.CreateContainerVisual()?);
+        let (plan, desk, bars, panels) = (c.CreateContainerVisual()?, c.CreateContainerVisual()?, c.CreateContainerVisual()?, c.CreateContainerVisual()?);
         let glow = st.pal.accent;
         let touch = Touch::new(gfx, (620.0 * scale, 150.0 * scale), glow.alpha(0.55))?;
         root.Children()?.InsertAtTop(&desk)?;
         root.Children()?.InsertAtTop(&touch.visual)?;
+        root.Children()?.InsertAtTop(&plan)?;
         root.Children()?.InsertAtTop(&bars)?;
         root.Children()?.InsertAtTop(&panels)?;
         let o = Overlay {
@@ -267,6 +286,9 @@ impl Overlay {
             bars,
             desk,
             panels,
+            plan,
+            rims: vec![],
+            lines: vec![],
             touch,
             style: GlassStyle::new(gfx, Backdrop::Solid, scale, Self::shadow(st))?,
             wall: None,
@@ -404,7 +426,14 @@ impl Overlay {
                 p.1.y = h.y.map_or(p.1.y, |y| y - p.1.h / 2.0);
             }
         }
-        self.place = held.and_then(|h| h.place);
+        let moved = shown.moved.as_ref().filter(|m| m.monitor == self.m.id);
+        let along = |i: Island| moved.is_some_and(|m| st.cfg.bar.groups.get(m.group).is_some_and(|g| g.islands.contains(&i)));
+        if let Some(m) = moved {
+            for p in places.iter_mut().filter(|p| along(p.0)) {
+                p.1 = p.1.offset(m.by.0, m.by.1);
+            }
+        }
+        self.place = held.and_then(|h| h.place).or(moved.and_then(|m| m.place));
         let anchor = |e: Edge| if e == Edge::Bottom { (0.5, 1.0) } else { (0.5, 0.0) };
         let edges = [&panel, &menu, &tip].map(|p| p.as_ref().map_or(Edge::Bottom, |p| self.edge_of(st, p)));
         if panel.is_some() {
@@ -425,7 +454,7 @@ impl Overlay {
             match old.iter().position(|b| b.0 == *i) {
                 Some(k) => {
                     let (_, mut s) = old.remove(k);
-                    let held = held.is_some_and(|h| h.island == *i);
+                    let held = held.is_some_and(|h| h.island == *i) || along(*i);
                     // It may have gone to the other edge.
                     s.glass.set_anchor(edge.0, edge.1)?;
                     let opens = matches!(s.what, What::Island(_)) && !matches!(what, What::Island(_));
@@ -485,14 +514,15 @@ impl Overlay {
             let zoom = layout::largest(st, cx.ctx, edge);
             match &p.what {
                 What::Settings(_) => layout::put(cx.ctx, shown.at, s),
-                w if in_the_middle(w) => layout::middle(cx.ctx, s),
+                w if in_the_middle(w) || *w == What::Arrange => layout::middle(cx.ctx, s),
                 What::Menu(_) => layout::at(edge, cx.ctx, zoom, p.from.x, p.from.y, s),
                 // Magnified apps reach above the bar.
                 What::Tip(_) => layout::above(edge, cx.ctx, zoom, p.from, s, if apps.is_some_and(|a| a.contains(p.from.cx(), p.from.cy())) { 19.0 } else { 9.0 }),
                 _ => layout::above(edge, cx.ctx, zoom, p.from, s, 10.0),
             }
         };
-        let settings = mine(&shown.settings).filter(|_| self.sides.window);
+        let desk = st.edit.as_ref().map(|e| e.panel()).or(shown.settings.clone());
+        let settings = mine(&desk).filter(|_| self.sides.window);
         let slots = [
             (&mut self.window, settings, Edge::Bottom, (0.5, 0.5)),
             (&mut self.pop, floating(&panel, false), edges[0], anchor(edges[0])),
@@ -506,13 +536,13 @@ impl Overlay {
                 (Some(s), Some(p)) => {
                     let r = rect_of(&p, edge);
                     s.glass.set_anchor(anchor.0, anchor.1)?;
-                    let jump = matches!(p.what, What::Settings(_)) || matches!(p.what, What::Menu(_)) && s.what != p.what;
+                    let jump = matches!(p.what, What::Settings(_) | What::Arrange) || matches!(p.what, What::Menu(_)) && s.what != p.what;
                     s.update(&cx, &p.what, r, dirty, if jump { None } else { motion.follow().filter(|_| s.what == p.what).or(motion.panel()) })?;
                 }
                 (None, Some(p)) => {
                     let r = rect_of(&p, edge);
                     let s = Surface::new(&cx, &self.style, size, &p.what, r, anchor)?;
-                    let layer = if matches!(p.what, What::Settings(_)) { &self.desk } else { &self.panels };
+                    let layer = if matches!(p.what, What::Settings(_) | What::Arrange) { &self.desk } else { &self.panels };
                     layer.Children()?.InsertAtTop(&s.glass.root)?;
                     let at = match &p.what {
                         What::Menu(_) => (p.from.x, p.from.y),
@@ -535,7 +565,67 @@ impl Overlay {
         if self.cargo.is_none() {
             self.pictures(motion);
         }
+        self.outline(st, motion, moved)?;
         self.mask(st);
+        Ok(())
+    }
+    /// While the bar is arranged, show which islands belong together, and where a group can go.
+    fn outline(&mut self, st: &State, motion: Motion, moved: Option<&Moved>) -> Result<()> {
+        let Some(e) = &st.edit else {
+            if !self.rims.is_empty() || !self.lines.is_empty() {
+                self.plan.Children()?.RemoveAll()?;
+                (self.rims, self.lines) = (vec![], vec![]);
+            }
+            return Ok(());
+        };
+        let (k, size) = (self.scale, (self.m.w as f32, self.m.h as f32));
+        let wide = (2.0 * k).round();
+        for (n, g) in st.cfg.bar.groups.iter().enumerate() {
+            let all = self.bar.iter().filter(|b| g.islands.contains(&b.0)).map(|b| b.1.rect);
+            let around = all.reduce(|a, b| {
+                let (x, y) = (a.x.min(b.x), a.y.min(b.y));
+                rect(x, y, a.right().max(b.right()) - x, a.bottom().max(b.bottom()) - y)
+            });
+            let at = self.rims.iter().position(|r| r.0 == n);
+            let Some(r) = around else {
+                if let Some(at) = at {
+                    self.rims[at].1.hide(motion.popover())?;
+                }
+                continue;
+            };
+            let at = match at {
+                Some(at) => at,
+                None => {
+                    let f = Frame::new(&self.gfx, size, wide, st.pal.dim)?;
+                    self.plan.Children()?.InsertAtTop(&f.visual)?;
+                    self.rims.push((n, f));
+                    self.rims.len() - 1
+                }
+            };
+            let f = &self.rims[at].1;
+            f.color(&self.gfx, if n == e.group { st.pal.accent } else { st.pal.dim.alpha(0.6) })?;
+            let r = rect(r.x - 4.0, r.y - 4.0, r.w + 8.0, r.h + 8.0);
+            f.go(px(r, k), r.h.min(56.0) / 2.0 * k, if moved.is_some_and(|m| m.group == n) { None } else { motion.follow() }, motion.popover())?;
+        }
+        for (_, f) in self.rims.iter().filter(|r| r.0 >= st.cfg.bar.groups.len()) {
+            f.hide(motion.popover())?;
+        }
+        let lines = moved.map_or(&[][..], |m| &m.lines);
+        while self.lines.len() < lines.len() {
+            let f = Frame::new(&self.gfx, size, 0.0, st.pal.accent)?;
+            self.plan.Children()?.InsertAtBottom(&f.visual)?;
+            self.lines.push(f);
+        }
+        for (i, f) in self.lines.iter().enumerate() {
+            match lines.get(i) {
+                Some((x, on)) => {
+                    f.color(&self.gfx, st.pal.accent.alpha(if *on { 1.0 } else { 0.35 }))?;
+                    let w = if *on { wide } else { k.round().max(1.0) };
+                    f.go(rect((x * k - w / 2.0).round(), 0.0, w, size.1), 0.0, None, motion.popover())?;
+                }
+                None => f.hide(motion.popover())?,
+            }
+        }
         Ok(())
     }
 

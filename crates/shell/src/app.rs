@@ -669,7 +669,7 @@ impl App {
                 } else if !on {
                     self.close_menu();
                 }
-                if self.shown.settings.is_some() {
+                if self.desk().is_some() {
                     // The settings stay, without the caret.
                     if !on && self.shown.panel.is_none() {
                         self.set_field(None);
@@ -1091,7 +1091,7 @@ impl App {
     }
     /// The screens that have something of ours.
     fn wanted(&self) -> Vec<util::Monitor> {
-        self.st.displays.iter().filter(|m| self.st.cfg.bar.groups.iter().any(|g| self.st.on(g, m.id))).cloned().collect()
+        self.st.displays.iter().filter(|m| self.st.edit.as_ref().is_some_and(|e| e.monitor == m.id) || self.st.cfg.bar.groups.iter().any(|g| self.st.on(g, m.id))).cloned().collect()
     }
     fn build(&mut self) -> Result<()> {
         self.screens.clear();
@@ -1123,6 +1123,8 @@ impl App {
             // Perhaps one without anything on it, but the settings name them all.
             self.st.displays = now;
             self.dirty |= topic::VIEW;
+            // What was arranged was for the screens as they were.
+            self.arranged(false);
         }
         if self.settled() {
             if self.gfx.recover() {
@@ -1134,7 +1136,7 @@ impl App {
         let _ = self.to.light.send(power::Cmd::Refresh);
     }
     /// Is there a window for each screen that needs one, and for no other?
-    fn settled(&self) -> bool {
+    pub fn settled(&self) -> bool {
         let now = self.wanted();
         now.len() == self.screens.len() && now.iter().zip(&self.screens).all(|(a, b)| *a == b.m)
     }
@@ -1322,6 +1324,7 @@ impl App {
         if game != self.game {
             self.game = game;
             if game {
+                self.arranged(false);
                 self.close(false);
                 keys::stop();
             } else {
@@ -1344,6 +1347,9 @@ impl App {
             }
         }
         self.covered = covered;
+        if self.st.edit.as_ref().is_some_and(|e| self.covered.contains(&e.monitor)) {
+            self.arranged(false);
+        }
         self.aside();
     }
     /// Show as much of the bar on each screen as is wanted there.
@@ -1361,7 +1367,7 @@ impl App {
             let shot = panel == Some(&What::Shot);
             // The window that has the mouse has to stay while the settings are dragged to another screen.
             let dragged = matches!(self.grab, crate::input::Grab::Settings(h, ..) if h == s.input);
-            let window = self.shown.settings.as_ref().is_some_and(|p| p.monitor == id) && (!full || self.active);
+            let window = self.desk().is_some_and(|p| p.monitor == id) && (!full || self.active);
             let mut sides = Sides { groups: vec![], more: middle || cargo || dragged || self.shown.picker.as_ref().is_some_and(|p| p.monitor == id), window };
             let (mut revealed, mut look) = (self.revealed, false);
             for (k, g) in self.st.cfg.bar.groups.iter().enumerate().filter(|(_, g)| self.st.on(g, id) && g.islands.iter().any(|i| self.st.present(*i))) {
@@ -1370,7 +1376,7 @@ impl App {
                 let was = s.sides.of(k);
                 // One that has just come up waits until it is known whether something is in its place.
                 let unknown = hide == Hide::Covered && s.reach(&self.st, k).is_none();
-                let away = full || hide == Hide::Always || unknown || self.reached.contains(&(id, k));
+                let away = full || self.st.edit.is_none() && (hide == Hide::Always || unknown || self.reached.contains(&(id, k)));
                 // It does not leave from under the pointer, except for something that is full screen.
                 if away && !full && was == Side::Here && revealed.is_none() && self.near(s, k) {
                     revealed = Some((id, g.edge));
@@ -1536,9 +1542,11 @@ impl App {
     }
     /// The settings are a window of their own. They stay where they were dragged to, whatever else opens and closes.
     fn open_settings(&mut self, what: What, monitor: Option<isize>) {
-        let before = self.before;
-        self.close(false);
-        self.before = before;
+        // Not over what is being arranged.
+        if self.st.edit.is_some() {
+            return;
+        }
+        self.leave_panels();
         self.cancel(Tick::Unhover);
         let was = self.shown.settings.take();
         let monitor = monitor.filter(|m| self.screen(*m).is_some()).or(was.as_ref().map(|p| p.monitor)).unwrap_or_else(|| self.here());
@@ -1552,6 +1560,12 @@ impl App {
         self.dirty |= topic::VIEW;
         self.take_keyboard(monitor);
     }
+    /// Close what is open, for something else of ours that needs the keyboard.
+    pub fn leave_panels(&mut self) {
+        let before = self.before;
+        self.close(false);
+        self.before = before;
+    }
     pub fn close_settings(&mut self) {
         self.close_menu();
         self.shown.tip = None;
@@ -1562,13 +1576,17 @@ impl App {
         self.focus = None;
         self.dirty |= topic::VIEW;
         self.later(Tick::Trim, 5000);
-        let mine = wins::foreground();
         if self.shown.panel.is_none() {
-            if self.before != 0 && self.screens.iter().any(|s| s.input == mine) && wins::exists(self.before) {
-                wins::activate(self.before);
-            }
-            self.before = 0;
+            self.return_keyboard();
         }
+    }
+    /// Give the keyboard back to whoever had it.
+    pub fn return_keyboard(&mut self) {
+        let mine = wins::foreground();
+        if self.before != 0 && self.screens.iter().any(|s| s.input == mine) && wins::exists(self.before) {
+            wins::activate(self.before);
+        }
+        self.before = 0;
     }
     /// Open by pointing: no keyboard, and it leaves with the pointer.
     pub fn open_soft(&mut self, what: What, monitor: isize, from: Rect) {
@@ -1850,7 +1868,7 @@ impl App {
             self.start_over();
             if let Some(p) = open {
                 self.open(p.what, Some(p.monitor), None);
-            } else if let Some(m) = self.shown.settings.as_ref().map(|p| p.monitor) {
+            } else if let Some(m) = self.desk().map(|p| p.monitor) {
                 // The windows are new ones, and the settings had the keyboard.
                 self.take_keyboard(m);
             }
@@ -1924,7 +1942,12 @@ impl App {
         let st = &self.st;
         let mut ok = true;
         if u.config {
-            ok &= st.cfg.save(&file("config.toml")).is_ok();
+            let mut cfg = st.cfg.clone();
+            if let Some(e) = &st.edit {
+                // A draft is nobody's business yet.
+                cfg.bar.groups = e.was.clone();
+            }
+            ok &= cfg.save(&file("config.toml")).is_ok();
         }
         if u.todos {
             ok &= store::save(&file("todos.json"), &st.todos).is_ok();

@@ -185,6 +185,12 @@ with. A panel is as large as the island it belongs to. Menus, tips and the setti
 The groups and the rule for hiding are a layout. The one in use is `[[bar.groups]]`, so whatever changes the bar changes it and nothing else. The others
 wait in `[[bar.layouts]]`. Using one makes the two change places, so no layout is ever there twice.
 
+The bar can be arranged on the screen itself (`shell/arrange.rs`). Meanwhile `State::edit` has the groups as they were, and the settings in memory are the
+draft, so everything is drawn, measured and moved by the same code as ever. Only `App::save` knows the difference: it writes the groups as they were until
+the user saves. So a crash, or another change that is saved in between, never keeps half of a draft. All groups are shown, their islands only choose their
+group when pressed, and the buttons take the place of the settings window. `layout::aim` has the lines that draw a group. A game, something full screen on
+the screen with the buttons, and a change of screens end it as Cancel does. The keyboard does it too: arrows move the group, Enter saves, Esc cancels.
+
 The volume in the player is that of one app, the same as in the volume mixer of Windows. Windows names what plays by an app id and what sounds by a
 program, and `core/player.rs` puts the two together. If they do not fit there is no slider, rather than one for the wrong app. The mixer does not
 announce changes to us, so it is read every 0.9 seconds, and only while the player, the pill's panel or the sound settings are open. The wheel changes this
