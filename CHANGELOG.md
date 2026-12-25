@@ -13,6 +13,8 @@ Written for those who use Smooth: what they will notice, in plain words.
   moves next to it instead of covering what you write. Its islands say less there if they have to, and none is left out.
   *Settings → Bar → Keep to the page*.
 - The bar can stand at the left or the right of its edge, for when it covers what you write: *Settings → Bar → Along the edge*.
+- The open player has a volume of its own. It is that of the app that plays, such as Spotify, and leaves the volume of Windows and of every
+  other app alone. Drag it, turn the wheel over it, or click the speaker to mute.
 
 ### Fixed
 
