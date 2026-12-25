@@ -89,7 +89,7 @@ Só depois de tudo acima. Salve seu trabalho e deixe o `RECUPERAR.md` aberto no 
 # Atualizador
 
 **Depois de instalar:** rode `.\smooth.exe --install`, espere 20 segundos e procure **smooth** no Iniciar. **Smooth** e **Atualizar Smooth** devem
-aparecer como apps. Abra o `atualizar-smooth.cmd` da pasta Downloads: ele deve passar para o da pasta instalada.
+aparecer como apps. Abra o `atualizar-smooth.cmd` da pasta Downloads: ele deve atualizar o Smooth da pasta instalada.
 
 A atualização de verdade só pode ser testada depois que houver uma versão publicada, mais nova que a sua. **Se o Defender acusar, pare.** Não crie
 exceção; guarde o nome da detecção.
@@ -101,6 +101,9 @@ exceção; guarde o nome da detecção.
 5. Abra o `voltar-versao.cmd`: a versão anterior volta, com as configurações de antes.
 6. Atualize de novo e responda **N**: ele deve voltar na hora.
 7. Desligue a internet e abra o atualizador: ele avisa e nada muda.
+
+**Saindo da 0.5.0, só uma vez:** baixe o `atualizar-smooth.cmd` da versão nova e abra esse, no lugar do atalho. Ele atualiza o Smooth instalado e os
+scripts. Dali em diante, tudo é pelo botão ou pelo atalho.
 
 **Tela de atualização.** Se o Defender acusar em qualquer passo, pare.
 

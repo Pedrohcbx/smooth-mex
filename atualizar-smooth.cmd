@@ -2,7 +2,8 @@
 rem Puts the newest published smooth.exe in place of the one in this folder. Runs only when somebody starts it,
 rem here or with a button in the settings of Smooth.
 rem Uses nothing but what Windows brings, needs no administrator, and never argues with the virus scanner.
-rem A copy in another folder, such as the downloaded one, hands over to the one that is installed.
+rem A copy in another folder, such as the downloaded one, works on the Smooth that is installed, if there is one.
+rem With the newest version come its scripts, this one included, each compared with its published SHA-256.
 rem   /version X.Y.Z  puts that published version in place instead, newer or older, with the settings it had
 rem   /newest         says that this version is also the newest one
 rem   /q              does not wait for a key at the end
@@ -15,7 +16,7 @@ set "PICK="
 set "NEWEST="
 set "PROTO==https"
 set "QUIET="
-set "ARGS=%*"
+set "SELF="
 :args
 if "%~1"=="" goto ready
 if /I "%~1"=="/q" set "QUIET=1"
@@ -49,9 +50,8 @@ cd /d "%~dp0" || goto folder
 set "HOME=%LOCALAPPDATA%\Programs\Smooth"
 if /I "%CD%"=="%HOME%" goto here
 if not exist "%HOME%\smooth.exe" goto here
-if not exist "%HOME%\atualizar-smooth.cmd" goto here
-echo  O Smooth instalado fica em outra pasta. Passando para o atualizador de la.
-"%HOME%\atualizar-smooth.cmd" %ARGS%
+echo  O Smooth instalado fica em outra pasta. Vou atualizar o de la.
+cd /d "%HOME%" || goto folder
 :here
 echo  Pasta: %CD%
 echo.
@@ -116,19 +116,19 @@ if %TRIES% LSS 5 goto ask
 :good
 echo.
 echo  Pronto. Para voltar a versao anterior, abra o voltar-versao.cmd.
-if defined NEWEST for %%f in (atualizar-smooth.cmd voltar-versao.cmd restaurar-barra.cmd) do call :compare %%f
+if defined NEWEST for %%f in (voltar-versao.cmd restaurar-barra.cmd atualizar-smooth.cmd) do call :renew %%f
 set "CODE=0"
 goto end
 
 :back
 echo.
-call "%~dp0voltar-versao.cmd" /q
+call "%CD%\voltar-versao.cmd" /q
 if errorlevel 1 (set "CODE=1") else set "CODE=2"
 goto end
 
 :current
 if defined PICK (echo  Voce ja esta na versao %PICK%.) else echo  Voce ja tem a ultima versao.
-if defined NEWEST for %%f in (atualizar-smooth.cmd voltar-versao.cmd restaurar-barra.cmd) do call :compare %%f
+if defined NEWEST for %%f in (voltar-versao.cmd restaurar-barra.cmd atualizar-smooth.cmd) do call :renew %%f
 set "CODE=0"
 goto end
 :badpick
@@ -177,6 +177,12 @@ set "CODE=1"
 if exist smooth.new.exe del /q smooth.new.exe
 if exist SHA256SUMS.new.txt del /q SHA256SUMS.new.txt
 echo.
+rem One block, read as a whole before it runs: after the move there is another text in this file.
+if defined SELF (
+  move /y atualizar-smooth.cmd.new atualizar-smooth.cmd >nul
+  if not defined QUIET pause
+  exit /b %CODE%
+)
 if not defined QUIET pause
 exit /b %CODE%
 
@@ -206,11 +212,26 @@ for /f "tokens=2" %%v in ('.\smooth.exe --version 2^>nul') do set "NUMBER=%%v"
 if defined NUMBER for /f "eol=0 delims=0123456789." %%c in ("%NUMBER%") do set "NUMBER="
 exit /b 0
 
-rem The scripts are not replaced: this one is running, and the others must stay as somebody has read them.
-:compare
+rem :renew <script>: the published one in place of the one here. This file itself has to wait for the very end.
+:renew
 call :published %1
+if not defined WANT exit /b 0
 call :hash %1
-if defined WANT if /I not "%WANT%"=="%HASH%" echo  Ha um %1 diferente em %PAGE%
+if /I "%HASH%"=="%WANT%" exit /b 0
+call :fetch %1 %1.new || goto notrenewed
+2>nul >"%~1.new:Zone.Identifier" (
+  echo [ZoneTransfer]
+  echo ZoneId=3
+)
+call :hash %1.new
+if not defined HASH goto notrenewed
+if /I not "%HASH%"=="%WANT%" goto notrenewed
+if /I "%~1"=="atualizar-smooth.cmd" (set "SELF=1") else move /y %1.new %1 >nul || goto notrenewed
+echo  %~1 renovado, SHA-256 conferido.
+exit /b 0
+:notrenewed
+if exist %1.new del /q %1.new
+echo  O %~1 ficou como estava: o novo nao chegou, foi bloqueado ou nao confere.
 exit /b 0
 
 rem Ask Smooth to leave, and wait for its guard too: by then the Windows taskbar is back.

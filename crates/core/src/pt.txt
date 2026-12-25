@@ -499,5 +499,5 @@ A window opens that downloads the version, checks it and puts it in place. It as
 Other versions = Outras versões
 Every version gets back the settings it had. One you have not used takes the present ones, and may not understand all of them. = Cada versão recebe de volta as configurações que tinha. Uma que você nunca usou fica com as atuais, e pode não entender todas.
 Use this one = Usar esta
-This needs the scripts of the newest version = Isso precisa dos scripts da versão mais nova
-Download the files of a release and start smooth.exe --install once = Baixe os arquivos de uma versão e abra uma vez smooth.exe --install
+This needs a newer updater = Isso precisa de um atualizador mais novo
+Download atualizar-smooth.cmd from the newest version and open it, only this once = Baixe o atualizar-smooth.cmd da versão mais nova e abra-o, só desta vez

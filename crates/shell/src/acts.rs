@@ -373,7 +373,7 @@ impl App {
                         util::run(&script.to_string_lossy(), &args, false);
                     }),
                     None => {
-                        self.say(tr("This needs the scripts of the newest version"), tr("Download the files of a release and start smooth.exe --install once"));
+                        self.say(tr("This needs a newer updater"), tr("Download atualizar-smooth.cmd from the newest version and open it, only this once"));
                         util::thread("open", || {
                             util::open(smooth_core::release::PAGE);
                         });

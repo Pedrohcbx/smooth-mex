@@ -13,6 +13,7 @@ Written for those who use Smooth: what they will notice, in plain words.
 
 ### Changed
 
+- The updater renews the scripts too. The one of 0.5.0 cannot do that: download `atualizar-smooth.cmd` of this version and open it, only this once.
 - Smooth asks GitHub for new versions, after its start and once a day. Nothing is downloaded until you press the button.
   *Settings → Updates → Look by itself* turns that off.
 

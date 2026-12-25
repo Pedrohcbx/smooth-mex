@@ -93,11 +93,22 @@ function Untouched {
 
 try {
   Fresh 'update'
+  foreach ($f in 'atualizar-smooth.cmd', 'voltar-versao.cmd', 'restaurar-barra.cmd') { Add-Content -Encoding ascii "$from\$f" 'rem newer' }
+  Publish
+  # Its sum is from before this change, so it must not be taken.
+  Add-Content -Encoding ascii "$from\restaurar-barra.cmd" 'rem and changed'
   Check ((Update 'S') -eq 0) 'it ends well'
   Check ((Sum 'smooth.exe') -eq $two) 'version two is in place'
   Check ((Sum 'smooth.anterior.exe') -eq $one) 'version one is kept'
   Check ((Text 'config.anterior.toml') -eq 'settings of one') 'its settings are kept'
   Check ((Get-Content -Raw "$here\smooth.exe:Zone.Identifier") -match 'ZoneId=3') 'Windows is told where it came from'
+  foreach ($f in 'atualizar-smooth.cmd', 'voltar-versao.cmd') {
+    Check ((Sum $f) -eq (Get-FileHash "$from\$f").Hash) "$f is the new one"
+    Check ((Get-Content -Raw "$here\${f}:Zone.Identifier") -match 'ZoneId=3') 'Windows is told where it came from'
+  }
+  Check ((Sum 'restaurar-barra.cmd') -eq (Get-FileHash "$repo\restaurar-barra.cmd").Hash) 'a script with a wrong sum is not taken'
+  Check ($said -match 'restaurar-barra.cmd ficou como estava') 'it says so'
+  Check (-not (Get-ChildItem $here -Filter *.new)) 'no script is left over'
   Check (Runs 'two') 'version two runs'
   Check ((Update) -eq 0) 'a second time there is nothing to do'
   Check ((Sum 'smooth.anterior.exe') -eq $one) 'version one is still kept'
@@ -150,8 +161,11 @@ try {
   $installed = "$env:LOCALAPPDATA\Programs\Smooth"
   New-Item -ItemType Directory $installed | Out-Null
   Copy-Item "$here\*" $installed
+  # The script of an older version, which knows nothing of this.
+  Set-Content -Encoding ascii "$installed\atualizar-smooth.cmd" '@exit /b 9'
   try { Check ((Update 'S') -eq 0) 'it ends well' } finally { $env:LOCALAPPDATA = $local }
   Check ((Get-FileHash "$installed\smooth.exe").Hash -eq $two) 'the installed program is the new one'
+  Check ((Get-FileHash "$installed\atualizar-smooth.cmd").Hash -eq (Get-FileHash "$from\atualizar-smooth.cmd").Hash) 'its script too'
   Check ((Sum 'smooth.exe') -eq $one) 'the other copy is left alone'
   Check (Runs 'two') 'version two runs'
 

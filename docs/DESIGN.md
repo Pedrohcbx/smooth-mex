@@ -259,12 +259,11 @@ and a second unsigned program that downloads others could not.
   taken as the virus scanner's decision: the script stops, and does not try another way.
 - The sum comes from the same place as the program. It finds a broken download, not somebody who can publish in this repository. Publishing is therefore
   only done by hand (`release.yml`), and the job that may write runs nothing from the repository.
-- The scripts do not replace themselves; they say when the release has another one.
-- A copy of the script in another folder hands over to the installed one. Otherwise it would update the downloaded program and then start that.
-
+- A copy of the script in another folder works on the installed Smooth. Otherwise it would update the downloaded program and then start that.
 - `/version X.Y.Z` takes another published version. The settings are kept as `config.X.Y.Z.toml` when a version is left, and a chosen version gets its own back.
-- The scripts are not inside the program: one that carries scripts and writes them to the disk looks like what virus scanners search for. So a script from
-  before `/version` stays until somebody installs again, and the settings say so when another version than the newest is chosen (`install::updater`).
+- The scripts are not inside the program: one that carries scripts and writes them to the disk looks like what virus scanners search for. The updater
+  renews them instead, itself last, each compared with the published sums. The one of 0.5.0 cannot, so a newer one has to be downloaded and opened once;
+  until then the settings say so when another version than the newest is chosen (`install::updater`).
 
 `install::refresh` only corrects the version *Installed apps* shows. `.github/update-test.ps1` tries all of this with a stand-in for the program.
 
