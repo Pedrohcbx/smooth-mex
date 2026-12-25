@@ -5,6 +5,7 @@ use crate::overlay::{grows_from, Slot};
 use crate::state::*;
 use crate::surface::{Poke, STEP};
 use crate::views::topic;
+use smooth_core::config::Agents;
 use smooth_core::edit::TextBox;
 use smooth_core::i18n::tr;
 use smooth_core::removal::Remove;
@@ -119,6 +120,10 @@ impl App {
                 }
             }
             Act::Window(h) => {
+                if self.st.toast.as_ref().is_some_and(|t| t.to == To::Window(h)) {
+                    self.st.toast = None;
+                    self.dirty |= topic::NOTES;
+                }
                 self.close(false);
                 wins::activate(h);
             }
@@ -371,6 +376,15 @@ impl App {
                 }
                 self.st.claude_ready = crate::install::claude_ready();
                 self.dirty |= topic::VIEW | topic::LIMITS;
+            }
+            Act::ClaudeTells(what) => {
+                match crate::install::claude_tell(what) {
+                    Ok(()) if what != Agents::Off => self.say("Claude Code", tr("Connected. It counts from the next session you start.")),
+                    Ok(()) => {}
+                    Err(e) => self.say(tr("That did not work"), &e),
+                }
+                self.st.claude_tells = crate::install::claude_tells();
+                self.dirty |= topic::VIEW;
             }
             Act::ColorPicker => {
                 self.close(false);

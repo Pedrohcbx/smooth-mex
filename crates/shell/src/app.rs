@@ -9,6 +9,7 @@ use crate::views::topic;
 use crate::win::{self, Call, Ev};
 use smooth_compose::{Bitmap, Gfx};
 use smooth_core::agents::{Agent, Phase};
+use smooth_core::claude::Told;
 use smooth_core::color::{Color, Palette};
 use smooth_core::config::{Agents, Config, Edge, Glass, Hide, Island, Lang, MotionSpeed, MotionStyle, Seat, Theme};
 use smooth_core::edit::TextBox;
@@ -109,7 +110,7 @@ pub struct Services {
     pub net: Sender<net::Cmd>,
     pub notes: Sender<notify::Cmd>,
     pub light: Sender<power::Cmd>,
-    pub stats: Sender<Option<bool>>,
+    pub stats: Sender<jobs::Measure>,
     pub clips: Sender<()>,
     pub loader: Loader,
 }
@@ -145,6 +146,8 @@ pub struct App {
     used_up: HashMap<(String, String, i64), f32>,
     /// When T3 Code last wrote something.
     agents_at: Option<(u64, std::time::SystemTime)>,
+    /// Where Claude Code last asked for the user, and when.
+    claude_asked: Option<(String, Instant)>,
     // The pointer and the keyboard.
     pub hover: Option<(isize, Slot, Option<Place>)>,
     /// Where it is, on which input window.
@@ -232,7 +235,7 @@ impl App {
         st.open_calendars();
         st.screen = store::load(&file("screen.json"));
         st.battery = power::battery();
-        st.claude_ready = crate::install::claude_ready();
+        (st.claude_ready, st.claude_tells) = (crate::install::claude_ready(), crate::install::claude_tells());
         st.autostart = crate::install::autostart();
         let to = Services {
             audio: audio::start(link.post(Msg::Sound)),
@@ -262,6 +265,7 @@ impl App {
             walls: HashMap::new(),
             used_up: HashMap::new(),
             agents_at: None,
+            claude_asked: None,
             hover: None,
             pointer: None,
             last: (0, 0),
@@ -449,15 +453,21 @@ impl App {
         crate::uia::publish(self);
     }
 
-    /// Start and stop whatever costs something, depending on what is on show.
-    fn demand(&mut self) {
-        let widget = match self.shown.panel.as_ref().map(|p| &p.what) {
+    /// The island whose panel is open.
+    fn widget(&self) -> Option<Island> {
+        match self.panel() {
             Some(What::Widget(i)) => Some(*i),
             _ => None,
-        };
-        let measured = |i: &Island| matches!(i, Island::Memory | Island::Cpu | Island::Disk | Island::Network);
-        let seen = |i: &Island| self.screens.iter().any(|s| s.sides.shows(*i));
-        let stats = widget.is_some_and(|i| measured(&i)) || self.visible && !self.game && Island::ALL.iter().any(|i| measured(i) && seen(i));
+        }
+    }
+    /// Can anybody see the numbers of that island?
+    fn looked_at(&self, i: Island) -> bool {
+        self.widget() == Some(i) || self.visible && !self.game && self.screens.iter().any(|s| s.sides.shows(i))
+    }
+    /// Start and stop whatever costs something, depending on what is on show.
+    fn demand(&mut self) {
+        let widget = self.widget();
+        let stats = [Island::Memory, Island::Cpu, Island::Gpu, Island::Disk, Island::Network].into_iter().any(|i| self.looked_at(i));
         if stats && !self.waiting(Tick::Stats) {
             // Real numbers as soon as possible: the processor's load needs two looks.
             self.after(
@@ -520,12 +530,12 @@ impl App {
                 self.dirty |= topic::TIMER | if self.shown.panel.as_ref().is_some_and(|p| matches!(p.what, What::Home | What::Music)) { topic::MEDIA } else { 0 };
             }
             Tick::Stats => {
-                let top = match self.shown.panel.as_ref().map(|p| &p.what) {
-                    Some(What::Widget(Island::Memory)) => Some(true),
-                    Some(What::Widget(Island::Cpu)) => Some(false),
+                let top = match self.widget() {
+                    Some(Island::Memory) => Some(true),
+                    Some(Island::Cpu) => Some(false),
                     _ => None,
                 };
-                let _ = self.to.stats.send(top);
+                let _ = self.to.stats.send(jobs::Measure { top, gpu: self.looked_at(Island::Gpu) });
             }
             Tick::Pill => {
                 let now = Instant::now();
@@ -730,6 +740,7 @@ impl App {
             }
             Ev::Call(Call::Quit) => self.quit(),
             Ev::Call(Call::Show) => self.open(What::Settings(Page::General), None, None),
+            Ev::Claude(t) => self.claude(t),
             Ev::Drop(h, files, text) => self.dropped(h, files, text),
             Ev::Drag(h, at) => self.dragged(h, at),
             Ev::Ask(h, n, a) => self.asked(h, n, a),
@@ -901,6 +912,12 @@ impl App {
                 st.traffic.push_back((s.down as f32, s.up as f32));
                 while st.cpu.len() > 60 {
                     st.cpu.pop_front();
+                }
+                if let Some(g) = &s.gpu {
+                    st.gpu.push_back(g.load);
+                }
+                while st.gpu.len() > 60 {
+                    st.gpu.pop_front();
                 }
                 while st.traffic.len() > 60 {
                     st.traffic.pop_front();
@@ -1595,7 +1612,7 @@ impl App {
                 self.st.screen_day = 0;
                 self.screen_time();
             }
-            What::Widget(Island::Memory | Island::Cpu | Island::Disk | Island::Network) => {
+            What::Widget(Island::Memory | Island::Cpu | Island::Gpu | Island::Disk | Island::Network) => {
                 self.st.top.clear();
                 self.later(Tick::Stats, 0);
             }
@@ -1605,7 +1622,7 @@ impl App {
                     self.st.drafts.insert(f, TextBox::new(t));
                 }
                 self.st.autostart = crate::install::autostart();
-                self.st.claude_ready = crate::install::claude_ready();
+                (self.st.claude_ready, self.st.claude_tells) = (crate::install::claude_ready(), crate::install::claude_tells());
             }
             _ => {}
         }
@@ -1788,6 +1805,32 @@ impl App {
         self.say(&a.title, &body);
         if let Some(t) = &mut self.st.toast {
             (t.note.app, t.note.aumid, t.to) = ("T3 Code".into(), app, To::Thread(a.id));
+        }
+    }
+    /// Claude Code is done, or needs the user. Whoever has its window in front sees that it is done, but may be
+    /// looking at another tab when it asks.
+    fn claude(&mut self, t: Told) {
+        if !t.phase.wanted(self.st.claude_tells) || self.quiet() {
+            return;
+        }
+        let front = t.inside.contains(&wins::pid(util::hwnd(self.st.active)));
+        if t.phase.waits() {
+            // A question can be announced a second time as one for permission.
+            let again = self.claude_asked.as_ref().is_some_and(|(p, at)| *p == t.project && at.elapsed() < Duration::from_secs(15));
+            self.claude_asked = Some((t.project.clone(), Instant::now()));
+            if again {
+                return;
+            }
+        } else if front {
+            return;
+        }
+        let window = t.inside.iter().find_map(|p| self.st.wins.iter().map(|w| w.hwnd).find(|h| wins::pid(util::hwnd(*h)) == *p));
+        let title = if t.project.is_empty() { "Claude Code" } else { &t.project };
+        self.say(title, &format!("Claude Code · {}", crate::views::bar::doing(t.phase)));
+        if let (Some(h), Some(toast)) = (window, &mut self.st.toast) {
+            toast.note.app = "Claude Code".into();
+            toast.note.aumid = self.st.owner.get(&h).cloned().unwrap_or_default();
+            toast.to = To::Window(h);
         }
     }
     fn timer_done(&mut self) {

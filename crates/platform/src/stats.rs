@@ -26,6 +26,8 @@ pub struct Stats {
     /// Bytes per second.
     pub down: f64,
     pub up: f64,
+    /// Only when somebody asked for it, and there is one that answers.
+    pub gpu: Option<crate::gpu::Gpu>,
 }
 #[derive(Clone, Debug, PartialEq)]
 pub struct Process {
@@ -72,7 +74,7 @@ impl Sampler {
             (down, up) = (rx.saturating_sub(r0) as f64 / s, tx.saturating_sub(t0) as f64 / s);
         }
         self.net = Some((rx, tx, now));
-        Stats { cpu: if first || dt == 0 { 0.0 } else { 1.0 - di as f32 / dt as f32 }, mem_used: m.ullTotalPhys - m.ullAvailPhys, mem_total: m.ullTotalPhys, disks: disks(), down, up }
+        Stats { cpu: if first || dt == 0 { 0.0 } else { 1.0 - di as f32 / dt as f32 }, mem_used: m.ullTotalPhys - m.ullAvailPhys, mem_total: m.ullTotalPhys, disks: disks(), down, up, gpu: None }
     }
 
     /// The hungriest programs, processes of one program added together.

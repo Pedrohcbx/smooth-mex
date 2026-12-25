@@ -120,11 +120,13 @@ impl List<'_, '_, '_> {
         }
     }
     fn pick(&mut self, title: &str, sub: &str, items: &[Pick]) {
-        let w = items.iter().map(|i| self.ui.p.measure(i.0, 12.5, 600)).fold(0.0, f32::max) + 26.0;
-        let w = (w * items.len() as f32).min((self.a.w - 2.0 * ROW_PAD) * 0.62);
+        self.choose(title, sub, items.iter().map(|(l, on, f)| (l.to_string(), *on, Act::Set(f.clone()))).collect());
+    }
+    fn choose(&mut self, title: &str, sub: &str, v: Vec<(String, bool, Act)>) {
+        let w = v.iter().map(|i| self.ui.p.measure(&i.0, 12.5, 600)).fold(0.0, f32::max) + 26.0;
+        let w = (w * v.len() as f32).min((self.a.w - 2.0 * ROW_PAD) * 0.62);
         let Some(q) = self.row(title, sub, w) else { return };
         let r = rect(q.right() - w, q.cy() - 17.0, w, 34.0);
-        let v: Vec<_> = items.iter().map(|(l, on, f)| (l.to_string(), *on, Act::Set(f.clone()))).collect();
         let from = self.ui.out.spots.len();
         self.ui.segments(r, &v);
         // Whoever cannot see the row hears which one it is.
@@ -170,6 +172,7 @@ pub fn island_name(i: Island) -> &'static str {
         Island::Apps => tr("Apps"),
         Island::Memory => tr("Memory"),
         Island::Cpu => tr("Processor"),
+        Island::Gpu => tr("Graphics card"),
         Island::Disk => tr("Disks"),
         Island::Network => tr("Network"),
         Island::Ai => tr("AI limits"),
@@ -254,7 +257,7 @@ fn rows(l: &mut List, p: Page) {
             l.button(tr("Arrangement"), tr("Every island where it was at first"), tr("Reset"), Act::Set(Rc::new(|c| c.bar.groups = Bar::default().groups)));
             for i in Island::ALL.iter().copied().filter(|i| !i.fixed()) {
                 let on = cfg.bar.has(i);
-                l.switch(island_name(i), "", on, Act::Set(Rc::new(move |c| c.bar.switch(i, !on))));
+                l.switch(island_name(i), if i == Island::Gpu { tr("Load, memory and temperature. NVIDIA cards only") } else { "" }, on, Act::Set(Rc::new(move |c| c.bar.switch(i, !on))));
             }
             l.section(tr("Apps"));
             l.toggle(tr("Magnify icons"), "", cfg.bar.magnify, |c| c.bar.magnify ^= true);
@@ -301,6 +304,13 @@ fn rows(l: &mut List, p: Page) {
                 tr("Agents"),
                 if st.found.t3.is_some() { tr("The pill tells, a click opens the thread") } else { tr("T3 Code is not on this computer") },
                 picks!(cfg.alerts.agents, alerts.agents; tr("Off") => Agents::Off, tr("When needed") => Agents::Needed, tr("Also when done") => Agents::All),
+            );
+            l.section("Claude Code");
+            let to = |s: &str, a: Agents| (s.to_string(), st.claude_tells == a, Act::ClaudeTells(a));
+            l.choose(
+                tr("Tell me"),
+                tr("Adds hooks to its settings, and Off removes them. Never reads a conversation"),
+                vec![to(tr("Off"), Agents::Off), to(tr("When needed"), Agents::Needed), to(tr("Also when done"), Agents::All)],
             );
             l.section(tr("From other programs"));
             for id in &cfg.alerts.muted {

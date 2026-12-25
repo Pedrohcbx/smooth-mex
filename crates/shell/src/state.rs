@@ -214,6 +214,8 @@ pub enum Act {
     Set(Change),
     Autostart(bool),
     ClaudeSetup,
+    /// Which news Claude Code should send.
+    ClaudeTells(Agents),
     ColorPicker,
     Quit,
     RestartExplorer,
@@ -265,6 +267,8 @@ pub enum To {
     Sender,
     /// A thread of T3 Code.
     Thread(String),
+    /// The window Claude Code runs in.
+    Window(isize),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -337,6 +341,7 @@ pub struct State {
 
     pub stats: os::stats::Stats,
     pub cpu: VecDeque<f32>,
+    pub gpu: VecDeque<f32>,
     pub traffic: VecDeque<(f32, f32)>,
     pub top: Vec<os::stats::Process>,
 
@@ -384,6 +389,8 @@ pub struct State {
     pub switch: Vec<isize>,
     pub monitor: isize,
     pub claude_ready: bool,
+    /// Which news Claude Code sends here, as its own settings say.
+    pub claude_tells: Agents,
     pub autostart: bool,
 }
 
@@ -426,6 +433,7 @@ impl State {
             in_use: Default::default(),
             stats: Default::default(),
             cpu: Default::default(),
+            gpu: Default::default(),
             traffic: Default::default(),
             top: vec![],
             notes: vec![],
@@ -464,6 +472,7 @@ impl State {
             switch: vec![],
             monitor: 0,
             claude_ready: false,
+            claude_tells: Agents::Off,
             autostart: false,
         }
     }

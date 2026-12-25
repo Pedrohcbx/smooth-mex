@@ -4,6 +4,12 @@ Written for those who use Smooth: what they will notice, in plain words.
 
 ## Next
 
+### New
+
+- Claude Code can tell you when it is done, asks something, needs your permission or stops with an error. A click brings its window to the front. Switch it
+  on under *Settings → Notifications → Claude Code*; *Off* takes everything out of its settings again.
+- An island for the graphics card, with its load and temperature. A click shows the last minute or two and its memory. NVIDIA only. Switch it on under *Settings → Bar → Islands*.
+
 ### Fixed
 
 - Right after installing, the search finds Smooth and *Atualizar Smooth*. It took ten minutes before.

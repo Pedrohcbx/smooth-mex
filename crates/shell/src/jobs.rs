@@ -14,7 +14,7 @@ use smooth_platform::util::{data_dir, hwnd, thread, to_local};
 use smooth_platform::Post;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::SeqCst};
-use std::sync::mpsc::{channel, Receiver, Sender};
+use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{LPARAM, WPARAM};
@@ -187,18 +187,54 @@ fn keep_picture(p: &Pixels, png: Option<&[u8]>, from: &str) -> Option<Copied> {
     })
 }
 
-/// Measures the computer when asked: `Some(true)` also lists what takes the most memory, `Some(false)` processor.
-pub fn stats(link: &Link) -> Sender<Option<bool>> {
-    let (tx, rx) = channel::<Option<bool>>();
+/// What to measure besides the usual.
+#[derive(Clone, Copy, Default)]
+pub struct Measure {
+    /// `true`: also list what takes the most memory; `false`: the most of the processor.
+    pub top: Option<bool>,
+    pub gpu: bool,
+}
+/// How long the library of the graphics card stays loaded when nobody asks any more, as in a game.
+const GPU_IDLE: Duration = Duration::from_secs(10);
+/// Where there was no card, it is not looked for again at once.
+const GPU_AGAIN: Duration = Duration::from_secs(60);
+
+/// Measures the computer when asked.
+pub fn stats(link: &Link) -> Sender<Measure> {
+    let (tx, rx) = channel::<Measure>();
     let link = link.clone();
     thread("stats", move || {
         let mut s = os::stats::Sampler::default();
-        while let Ok(mut top) = rx.recv() {
-            while let Ok(t) = rx.try_recv() {
-                top = t;
+        let mut card: Option<os::gpu::Card> = None;
+        let (mut wanted, mut failed) = (Instant::now(), None::<Instant>);
+        loop {
+            let next = if card.is_some() { rx.recv_timeout(GPU_IDLE) } else { rx.recv().map_err(|_| RecvTimeoutError::Disconnected) };
+            let mut what = match next {
+                Ok(m) => m,
+                Err(RecvTimeoutError::Timeout) => {
+                    card = None;
+                    continue;
+                }
+                Err(RecvTimeoutError::Disconnected) => return,
+            };
+            while let Ok(m) = rx.try_recv() {
+                what = m;
             }
-            let now = s.sample();
-            link.send(Msg::Stats(now, top.map(|m| s.top(6, m))));
+            let mut now = s.sample();
+            if what.gpu {
+                wanted = Instant::now();
+                if card.is_none() && failed.is_none_or(|t| t.elapsed() > GPU_AGAIN) {
+                    card = os::gpu::Card::open();
+                    failed = card.is_none().then(Instant::now);
+                }
+                now.gpu = card.as_ref().and_then(|c| c.read());
+                if now.gpu.is_none() {
+                    card = None;
+                }
+            } else if wanted.elapsed() > GPU_IDLE {
+                card = None;
+            }
+            link.send(Msg::Stats(now, what.top.map(|m| s.top(6, m))));
         }
     });
     tx

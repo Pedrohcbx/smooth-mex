@@ -230,6 +230,15 @@ database of 1.2 GB), because T3 Code replaces the file when it tidies up, and on
 titles and states, never for messages. `core/agents.rs` decides what they mean, by the rules T3 Code applies itself. A database this does not
 understand is the same as none.
 
+Claude Code tells by itself, through its hooks (`core/claude.rs`). Its own settings file is the only place that says which: there is no second switch in
+`config.toml` that could disagree. A hook starts `smooth.exe --claude-hook <what>`, which sends the running copy one message with that word, the name of the folder and
+the processes it was started from, and ends. One of those processes has the window a click leads to. What Claude Code hands to the hook (the last answer is
+in there) is thrown away unread. The hooks are `async`, so Claude Code never waits for them, and the news of a permission comes some six seconds after the question,
+only if nobody has answered. A task that ends while its window is in front is not told about.
+
+The numbers of the graphics card come from `nvml.dll`, part of NVIDIA's driver, loaded only from the folder of Windows and only while somebody looks at them
+(`platform/gpu.rs`). Ten seconds later, or in a game, it is unloaded again. There is no temperature of the processor: that would take a driver.
+
 Windows gives other programs the words of a notification but not its picture. That is in the original text, which Windows keeps in
 `wpndatabase.db`; it is opened read-only, with the SQLite that comes with Windows, and only when there is a new notification. If that ever stops working, the icon of the app
 is shown instead.

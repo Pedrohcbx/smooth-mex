@@ -1,5 +1,28 @@
 # Roteiros de teste
 
+## Placa de vídeo e aviso do Claude Code
+
+No seu PC, primeiro com `.\smooth.exe --try`. O Sandbox não tem a sua placa. Se o Defender acusar, pare.
+
+**Placa de vídeo**
+
+1. Em *Configurações → Barra → Ilhas*, ligue **Placa de vídeo**. Em alguns segundos a ilha mostra o uso e a temperatura.
+2. Clique nela: aparecem **GeForce RTX 5060**, o gráfico, a memória e a temperatura. Compare com o Gerenciador de Tarefas; diferenças pequenas são normais.
+3. Abra um jogo em tela cheia, com o Smooth em modo completo: a barra some. Ao sair, os números voltam sozinhos.
+4. Abra o VALORANT com o Smooth aberto. Se o Vanguard reclamar de algo, desligue a ilha e me diga o que ele mostrou.
+
+**Claude Code**
+
+1. Em *Configurações → Notificações → Claude Code*, escolha **Também ao concluir**. O Smooth guarda uma cópia em
+   `%USERPROFILE%\.claude\settings.json.before-smooth`, se ainda não houver uma.
+2. Abra uma sessão nova do Claude Code, peça algo curto e vá para outra janela. Ao terminar, aparece um aviso com o nome da pasta e **Concluído**.
+3. Clique no aviso: a janela do Claude Code vem para a frente.
+4. Peça algo que precise de permissão e troque de janela. O aviso vem uns seis segundos depois.
+5. Peça "me faça uma pergunta com opções" e troque de janela: vem um aviso de pergunta, uma vez só.
+6. Fique olhando para a janela do Claude Code até ele terminar: não deve vir aviso.
+7. Ligue **Não perturbe**: não deve vir aviso. Desligue.
+8. Escolha **Desligado** e abra o `settings.json`: não deve sobrar nada com `--claude-hook`, e o resto deve estar como antes.
+
 ## Ilha de música por cima das janelas
 
 Guarde antes uma cópia de `%LOCALAPPDATA%\Smooth\config.toml`. Se o Defender acusar, pare. Faça primeiro no Sandbox, depois no seu PC com
