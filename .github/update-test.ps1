@@ -66,7 +66,7 @@ function Fresh($name) {
 }
 function Publish {
   param($at = $from)
-  Get-ChildItem $at -File -Exclude SHA256SUMS.txt | ForEach-Object { "$((Get-FileHash $_).Hash.ToLower())  $($_.Name)" } | Set-Content -Encoding ascii "$at\SHA256SUMS.txt"
+  Get-ChildItem "$at\*" -File -Exclude SHA256SUMS.txt | ForEach-Object { "$((Get-FileHash $_).Hash.ToLower())  $($_.Name)" } | Set-Content -Encoding ascii "$at\SHA256SUMS.txt"
 }
 # Runs a script with its answer, and gives back the exit code. One that waits for ever is a failure.
 # The program it starts inherits the files, and keeps them open, so every run has its own.
