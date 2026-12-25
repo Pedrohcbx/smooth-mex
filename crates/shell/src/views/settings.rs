@@ -1,4 +1,5 @@
 //! Settings. Each page is a list of rows; every change applies at once.
+use super::bar::degrees;
 use super::bar::{limit, utc};
 use super::welcome::mark;
 use crate::state::*;
@@ -6,6 +7,7 @@ use crate::ui::*;
 use smooth_core::config::*;
 use smooth_core::i18n::{plural, tr};
 use smooth_core::usage::seats;
+use smooth_core::watch::Rule;
 use smooth_core::{rect, Rect};
 use std::rc::Rc;
 
@@ -160,6 +162,9 @@ macro_rules! picks {
     ($cur:expr, $a:ident . $b:ident; $($label:expr => $val:expr),+ $(,)?) => {
         &[$(($label, $cur == $val, Rc::new(|c: &mut Config| c.$a.$b = $val) as Change)),+]
     };
+    ($cur:expr, $a:ident . $b:ident . $d:ident; $($label:expr => $val:expr),+ $(,)?) => {
+        &[$(($label, $cur == $val, Rc::new(|c: &mut Config| c.$a.$b.$d = $val) as Change)),+]
+    };
 }
 
 pub fn island_name(i: Island) -> &'static str {
@@ -177,7 +182,23 @@ pub fn island_name(i: Island) -> &'static str {
         Island::ScreenTime => tr("Screen time"),
         Island::Wallpaper => tr("Wallpaper"),
         Island::Updates => tr("Windows updates"),
+        Island::Gpu => tr("Graphics card"),
+        Island::Weather => tr("Weather"),
     }
+}
+
+/// How long something has to last before it is told, and when it is told again.
+fn when(l: &mut List, r: &Rule, of: fn(&mut Config) -> &mut Rule, lasts: bool) {
+    if r.limit == 0 {
+        return;
+    }
+    let (now, again) = (r.minutes, r.again);
+    if lasts {
+        let to = |s, m: u32| (s, now == m, Rc::new(move |c: &mut Config| of(c).minutes = m) as Change);
+        l.pick(tr("For at least"), "", &[to("2 min", 2), to("5 min", 5), to("10 min", 10), to("20 min", 20)]);
+    }
+    let to = |s, h: u32| (s, again == h, Rc::new(move |c: &mut Config| of(c).again = h) as Change);
+    l.pick(tr("Tell again after"), "", &[to("1 h", 1), to("6 h", 6), to("12 h", 12), to("24 h", 24)]);
 }
 
 fn rows(l: &mut List, p: Page) {
@@ -261,7 +282,12 @@ fn rows(l: &mut List, p: Page) {
             l.button(tr("Arrangement"), tr("Every island where it was at first"), tr("Reset"), Act::Set(Rc::new(|c| c.bar.groups = Bar::default().groups)));
             for i in Island::ALL.iter().copied().filter(|i| !i.fixed()) {
                 let on = cfg.bar.has(i);
-                let sub = if i == Island::Updates { tr("Only there while Windows has one waiting") } else { "" };
+                let sub = match i {
+                    Island::Updates => tr("Only there while Windows has one waiting"),
+                    Island::Gpu => tr("Temperature and load, from NVIDIA only"),
+                    Island::Weather => tr("Without it, the weather is next to the clock"),
+                    _ => "",
+                };
                 l.switch(island_name(i), sub, on, Act::Set(Rc::new(move |c| c.bar.switch(i, !on))));
             }
             l.section(tr("Apps"));
@@ -304,6 +330,18 @@ fn rows(l: &mut List, p: Page) {
             l.pick(tr("For how long"), "", picks!(cfg.alerts.seconds, alerts.seconds; "4 s" => 4, "6 s" => 6, "10 s" => 10, "20 s" => 20));
             l.toggle(tr("Offer login codes"), tr("A code from a message is one click from the clipboard"), cfg.alerts.codes, |c| c.alerts.codes ^= true);
             l.toggle(tr("Screenshots"), tr("They wait in the pill for a moment, to be dragged where you need them"), cfg.alerts.shots, |c| c.alerts.shots ^= true);
+            l.section(tr("This computer"));
+            l.note(tr("Told in the pill once it has lasted, and not during a game."));
+            let off = tr("Off");
+            let r = cfg.watch;
+            l.pick(tr("Graphics card hotter than"), "", picks!(r.gpu.limit, watch.gpu.limit; off => 0, &degrees(st, 80.0) => 80, &degrees(st, 85.0) => 85, &degrees(st, 90.0) => 90));
+            when(l, &r.gpu, |c| &mut c.watch.gpu, true);
+            l.pick(tr("Disk with less free than"), "", picks!(r.disk.limit, watch.disk.limit; off => 0, "15%" => 85, "10%" => 90, "5%" => 95));
+            when(l, &r.disk, |c| &mut c.watch.disk, false);
+            l.pick(tr("Memory in use above"), "", picks!(r.memory.limit, watch.memory.limit; off => 0, "80%" => 80, "90%" => 90, "95%" => 95));
+            when(l, &r.memory, |c| &mut c.watch.memory, true);
+            l.pick(tr("A program busy in the background"), tr("Share of one core of the processor"), picks!(r.process.limit, watch.process.limit; off => 0, "50%" => 50, "70%" => 70, "90%" => 90));
+            when(l, &r.process, |c| &mut c.watch.process, true);
             l.section("T3 Code");
             l.pick(
                 tr("Agents"),

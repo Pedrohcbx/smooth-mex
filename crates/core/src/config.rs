@@ -104,6 +104,8 @@ pub enum Island {
     ScreenTime,
     Wallpaper,
     Updates,
+    Gpu,
+    Weather,
 }
 
 impl Island {
@@ -121,6 +123,8 @@ impl Island {
         Island::ScreenTime,
         Island::Wallpaper,
         Island::Updates,
+        Island::Gpu,
+        Island::Weather,
     ];
     /// The pill and the apps are the bar itself; the rest can be switched off.
     pub fn fixed(self) -> bool {
@@ -155,6 +159,7 @@ pub struct Config {
     pub weather: WeatherCfg,
     pub search: SearchCfg,
     pub alerts: Alerts,
+    pub watch: crate::watch::Rules,
     pub games: Games,
     pub feeds: Feeds,
     pub ai: Ai,
@@ -327,7 +332,7 @@ impl Default for Bar {
     fn default() -> Self {
         use Island::*;
         Self {
-            groups: vec![Group { islands: vec![Disk, Memory, Cpu, Status, Pill, Apps, Ai, Updates], ..Default::default() }, Group::music()],
+            groups: vec![Group { islands: vec![Disk, Memory, Cpu, Gpu, Weather, Status, Pill, Apps, Ai, Updates], ..Default::default() }, Group::music()],
             all_screens: true,
             hide: Hide::Never,
             reserve_space: true,
@@ -544,6 +549,7 @@ impl Config {
             weather: section(&t, "weather"),
             search: section(&t, "search"),
             alerts: section(&t, "alerts"),
+            watch: section(&t, "watch"),
             games: section(&t, "games"),
             feeds: section(&t, "feeds"),
             ai: section(&t, "ai"),
@@ -584,6 +590,7 @@ impl Config {
         if !self.look.accent.is_empty() && Color::parse(&self.look.accent).is_none() {
             self.look.accent.clear();
         }
+        self.watch.repair();
         self.alerts.seconds = self.alerts.seconds.clamp(2, 60);
         self.feeds.clipboard_days = self.feeds.clipboard_days.min(3650);
         self.home.focus_minutes = self.home.focus_minutes.clamp(1, 240);

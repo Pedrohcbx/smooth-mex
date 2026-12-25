@@ -13,6 +13,12 @@ Written for those who use Smooth: what they will notice, in plain words.
   moves next to it instead of covering what you write. Its islands say less there if they have to, and none is left out.
   *Settings → Bar → Keep to the page*.
 - The bar can stand at the left or the right of its edge, for when it covers what you write: *Settings → Bar → Along the edge*.
+- The weather can have an island of its own, to be put anywhere: the temperature now, and the days to come when you click it. The clock no
+  longer shows it then. *Settings → Bar → Weather*, once a town is chosen.
+- An island for the graphics card, with its temperature and load. It comes from NVIDIA's driver; without one the island is not there.
+  *Settings → Bar → Graphics card*.
+- The pill tells when the graphics card stays hot, a disk is nearly full, memory runs short, or a program in the background keeps the
+  processor busy. Limits, how long it has to last and when it is told again are under *Settings → Notifications → This computer*.
 - The open player has a volume of its own. It is that of the app that plays, such as Spotify, and leaves the volume of Windows and of every
   other app alone. Drag it, turn the wheel over it, or click the speaker to mute.
 

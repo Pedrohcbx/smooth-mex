@@ -112,6 +112,8 @@ fn detail(st: &State, i: Island) -> String {
     match i {
         Island::Memory if s.mem_total > 0 => format!("{}, {}", percent(s.mem_used as f32 / s.mem_total as f32), bytes(s.mem_used)),
         Island::Cpu => percent(s.cpu),
+        Island::Gpu => s.gpu.as_ref().map_or(String::new(), |g| format!("{}, {}", degrees(st, g.temp), percent(g.load))),
+        Island::Weather => st.weather.as_ref().map_or(String::new(), |w| degrees(st, w.temp)),
         Island::Disk => s.disks.first().map_or(String::new(), |d| format!("{}: {} {}", d.letter, bytes(d.free), tr("free"))),
         Island::Network => format!("{} {}, {} {}", tr("Download"), speed(s.down), tr("Upload"), speed(s.up)),
         Island::Ai => {
@@ -161,6 +163,8 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
         Island::ScreenTime => w("Screen time"),
         Island::Wallpaper => w("Wallpaper"),
         Island::Updates => w("Windows updates"),
+        Island::Gpu => w("Graphics card"),
+        Island::Weather => w("Weather"),
         Island::Status | Island::Apps => None,
     }
 }
@@ -262,6 +266,17 @@ pub fn battery_glyph(b: &smooth_platform::power::Battery) -> char {
     }
 }
 
+/// The colour of a graphics card's temperature.
+pub fn heat(c: &Palette, t: f32) -> Color {
+    if t >= 92.0 {
+        c.bad
+    } else if t >= 84.0 {
+        c.warn
+    } else {
+        c.text
+    }
+}
+
 /// How little an island says. Only those of the bar itself make room for each other that way.
 fn tight(st: &State, ctx: Ctx, i: Island) -> u8 {
     if st.cfg.bar.home(i) == Some(st.cfg.bar.main()) {
@@ -302,7 +317,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                     s.detail = detail;
                 }
             };
-            if let Some(w) = &st.weather {
+            if let Some(w) = st.weather.as_ref().filter(|_| !st.cfg.bar.has(Island::Weather)) {
                 chunk(f, tr("Weather"), degrees(st, w.temp), Act::Toggle(What::Weather), &mut |f| {
                     f.text(sky_glyph(w.sky, w.day), 14.0, 400, c.text);
                     f.gap(5.0);
@@ -351,6 +366,15 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             f.gap(round);
             return;
         }
+        Island::Weather => {
+            let Some(w) = &st.weather else { return };
+            f.gap(13.0);
+            f.text(sky_glyph(w.sky, w.day), 15.0, 400, c.text);
+            f.gap(6.0);
+            f.text(&degrees(st, w.temp), 13.0, 600, c.text);
+            f.gap(15.0);
+            return;
+        }
         _ => {}
     }
     f.gap(10.0);
@@ -380,6 +404,16 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                     }
                     ui.p.chart(rect(r.x, 11.0, r.w, r.h - 22.0), &h[h.len() - 30..], 1.6, load_color(&c, v), true);
                 });
+            }
+        }
+        Island::Gpu => {
+            let Some(p) = &st.stats.gpu else { return };
+            gauge(f, p.load, g::SCREEN);
+            f.gap(8.0);
+            f.sized(&degrees(st, p.temp), &degrees(st, 88.0), 13.0, 600, heat(&c, p.temp));
+            if tight == 0 {
+                f.gap(6.0);
+                f.sized(&percent(p.load), "88%", 12.5, 400, c.dim);
             }
         }
         Island::Disk => {

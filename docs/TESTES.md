@@ -1,5 +1,19 @@
 # Roteiros de teste
 
+## Fase 3: clima, placa de vídeo e avisos
+
+O Windows Sandbox não vê a placa NVIDIA: lá, a ilha dela não deve aparecer, e isso não é erro. O clima e o aviso de disco funcionam nele.
+
+1. Em *Settings → Weather and accounts*, escolha a cidade. Em *Settings → Bar*, ligue **Weather**: surge uma ilha com a temperatura, e o clima
+   sai de perto do relógio. Clique nela: abre a previsão. Arraste-a para outro lugar.
+2. No seu PC, ligue **Graphics card**: a ilha mostra temperatura e uso. Compare com o Gerenciador de Tarefas, em *Desempenho → GPU*.
+3. Clique na ilha: aparecem o nome da placa, o gráfico de uso, a temperatura e a memória de vídeo.
+4. Em *Settings → Notifications → This computer*, ponha **Memory in use above** em 80% e **For at least** em 2 min. Só avisa se a memória passar
+   disso por 2 minutos, e depois só de novo após o intervalo escolhido.
+5. Abra o VALORANT com a ilha da placa ligada: o jogo deve abrir normalmente, sem reclamação do Vanguard. Nenhum aviso deve aparecer durante a
+   partida; o que houver aparece depois.
+6. Ponha todos em **Off**: nada mais é medido para os avisos.
+
 ## Ilha de atualização do Windows
 
 O Sandbox não recebe atualizações, então lá só dá para ver que a ilha **não** aparece. No PC, em modo completo:

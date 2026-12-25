@@ -203,6 +203,20 @@ not count. It looks 45 seconds after the start, every three hours, every half ho
 comes, goes or says something else. No interface gives the expected time to programs. That icon tells it to people in its tooltip, so its words are shown
 as they are; without the icon, as in test mode, the panel points to the page of Windows Update.
 
+## This computer
+
+`platform/gpu.rs` reads the graphics card through `nvml.dll`, which comes with NVIDIA's driver. It is loaded when first needed and from the
+system's folder only, and only functions that read are called. Without the library, or after an error, it is not tried again for ten minutes.
+Smooth never shows the temperature of the processor: that takes a kernel driver, which anti-cheat programs do not like.
+
+The islands of the weather and the graphics card are there only while there is something to show (`State::present`). So that the one of the
+graphics card can come, `App::demand` asks for one measurement every ten minutes while there is no answer.
+
+`core/watch.rs` decides what is worth a word: a rule has a limit, a time it has to stay beyond it, and a time before it is told again. A break
+between two looks, sleep for example, starts the time again. `Tick::Watch` measures once a minute, and not at all when every rule is off. The
+list of processes is read only when the rule for them is on and no game runs. The program in front is never told about. What is found during
+a game, in full screen or while it should be quiet waits until that is over. Nothing of this is written down or sent.
+
 ## Hiding
 
 What a screen shows of each group is one of three things (`Side` in `shell/overlay.rs`): all of it, only the pill, or nothing.

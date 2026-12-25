@@ -26,6 +26,8 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
         }
         What::Widget(i) => match i {
             Island::Memory | Island::Cpu => (340.0, PAD * 2.0 + 30.0 + 92.0 + 34.0 + TOP as f32 * 38.0),
+            Island::Weather => size(st, ctx, &What::Weather),
+            Island::Gpu => (340.0, PAD * 2.0 + 30.0 + 92.0 + 66.0),
             Island::Network => (340.0, PAD * 2.0 + 30.0 + 150.0 + 66.0),
             Island::Disk => (330.0, PAD * 2.0 + 34.0 + st.stats.disks.len().max(1) as f32 * 72.0 + 40.0),
             Island::Ai => (404.0, (PAD * 2.0 + 34.0 + if plans(st).next().is_none() { 210.0 } else { plans_height(st) - 10.0 }).min(max).min(620.0)),
@@ -58,7 +60,7 @@ pub fn draw(ui: &mut Ui, w: &What) {
     let (st, c) = (ui.st, ui.c);
     let mut a = ui.p.area().inset(PAD, PAD);
     let i = match w {
-        What::Weather => return weather(ui, a),
+        What::Weather | What::Widget(Island::Weather) => return weather(ui, a),
         What::Windows(id) => return app_windows(ui, id),
         What::Carried(h) => {
             if let Some(w) = st.wins.iter().find(|w| w.hwnd == *h) {
@@ -90,6 +92,26 @@ pub fn draw(ui: &mut Ui, w: &What) {
             }
             ui.p.chart(r, &h, 2.0, load_color(&c, st.stats.cpu), true);
             top(ui, a, false);
+        }
+        Island::Gpu => {
+            let Some(p) = &st.stats.gpu else { return };
+            title(ui, &mut a, tr("Graphics card"), p.name.strip_prefix("NVIDIA ").unwrap_or(&p.name));
+            let mut r = a.cut_top(80.0);
+            a.cut_top(12.0);
+            ui.card(r);
+            r = r.inset(14.0, 12.0);
+            ui.text(&percent(p.load), r.cut_left(86.0), 26.0, 600, c.text);
+            let mut h: Vec<f32> = st.gpu.iter().copied().collect();
+            while h.len() < 60 {
+                h.insert(0, 0.0);
+            }
+            ui.p.chart(r, &h, 2.0, load_color(&c, p.load), true);
+            let memory = format!("{} / {}", bytes(p.mem_used), bytes(p.mem_total));
+            for (r, (l, v, col)) in a.columns(2, 10.0).into_iter().zip([(tr("Temperature"), degrees(st, p.temp), heat(&c, p.temp)), (tr("Memory"), memory, c.text)]) {
+                ui.card(r);
+                ui.text(l, rect(r.x + 14.0, r.y + 11.0, r.w - 20.0, 18.0), 12.0, 400, c.dim);
+                ui.text(&v, rect(r.x + 14.0, r.y + 31.0, r.w - 20.0, 22.0), 15.0, 600, col);
+            }
         }
         Island::Network => {
             title(ui, &mut a, tr("Network"), if st.net.name.is_empty() { tr("Not connected") } else { &st.net.name });
