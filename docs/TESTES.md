@@ -119,3 +119,17 @@ exceção; guarde o nome da detecção.
 4. Passe pelo painel inicial, pelas configurações rápidas e por todas as páginas das configurações. Anote textos cortados ou estranhos.
 5. Em **Tarefas**, escreva `dentista amanhã às 15h30`: deve entrar no dia e na hora certos.
 6. No Iniciar, escreva `temporizador 10`: deve oferecer um temporizador de 10 minutos.
+
+# Prateleira de arquivos
+
+Use cópias de arquivos sem importância. Se o Defender acusar, pare.
+
+1. Sem música tocando, comece a arrastar um arquivo do Explorer. A ilha aparece no topo. Leve o arquivo até ela: a prateleira abre. Solte.
+2. O arquivo original continua na pasta de onde saiu. A ilha fica no topo com o número de arquivos.
+3. Clique na ilha e arraste o arquivo para outra pasta, para um chat e para o navegador. Ele é copiado, e continua na prateleira.
+4. Solte três arquivos de uma vez e use **Arrastar todos**: os três vão juntos. Um clique nesse botão copia todos, para colar com `Ctrl+V`.
+5. Apague ou mude de pasta um dos originais e abra a prateleira: ele aparece como **Não está mais lá**, e **Arrastar todos** leva só os outros.
+6. Tire um pelo **X** e depois esvazie pela lixeira. Os arquivos originais continuam no lugar.
+7. Deixe um arquivo na prateleira, saia do Smooth e abra de novo: ele continua lá.
+8. Com música tocando, solte um arquivo na ilha da música: ele vai para a prateleira, e a música continua.
+9. Arraste um arquivo e aperte `Esc`: a ilha volta ao que era. Com um vídeo em tela cheia, ela não aparece.
