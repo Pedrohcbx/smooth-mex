@@ -49,15 +49,23 @@ pub fn stand(align: Align, offset: f32, w: f32, (from, to): (f32, f32), width: f
 
 /// Left, top, right and bottom, in pixels.
 pub type Sides = (i32, i32, i32, i32);
-/// The part of the strip along the edge of the screen that belongs to the page itself, when something stands beside it in the
-/// same window: a messenger at the side of the browser, for example. `None`: all of the strip.
+/// The widest part of the strip along the edge of the screen that lies over one page only, when a window shows several: a
+/// messenger at the side of the browser, for example, next to the page or on top of it. `None`: all of the strip.
 pub fn beside(pages: &[Sides], strip: Sides) -> Option<(i32, i32)> {
     let (l, t, r, b) = strip;
     let width = r - l;
-    let page = pages.iter().filter(|p| p.1 <= t && p.3 >= (t + b) / 2 && p.0 < r && p.2 > l).max_by_key(|p| p.2.min(r) - p.0.max(l))?;
+    let mut cuts = vec![l, r];
+    for p in pages.iter().filter(|p| p.1 <= t && p.3 >= (t + b) / 2) {
+        let (from, to) = (p.0.clamp(l, r), p.2.clamp(l, r));
+        if (to - from) * 100 > width * 15 {
+            cuts.extend([from, to]);
+        }
+    }
+    cuts.sort();
+    let (from, to) = cuts.windows(2).map(|c| (c[0], c[1])).max_by_key(|c| c.1 - c.0)?;
     // A narrow row of buttons, or a scroll bar, is no reason to leave the middle.
-    let far = |gap: i32| if gap * 100 > width * 8 { gap } else { 0 };
-    let (from, to) = (l + far(page.0 - l), r - far(r - page.2));
+    let near = |gap: i32| gap * 100 <= width * 8;
+    let (from, to) = (if near(from - l) { l } else { from }, if near(r - to) { r } else { to });
     ((from, to) != (l, r) && (to - from) * 100 > width * 30).then_some((from, to))
 }
 
@@ -191,7 +199,10 @@ mod tests {
         assert_eq!(beside(&[page(50, 2560)], strip), None, "only the buttons of the browser");
         assert_eq!(beside(&[page(50, 1060), page(1064, 2560)], strip), Some((1064, 2560)));
         assert_eq!(beside(&[page(1064, 2560)], strip), Some((1064, 2560)), "the panel may not be known");
-        assert_eq!(beside(&[page(50, 1700), page(1704, 2560)], strip), Some((0, 1704 - 4)), "tools at the right");
+        assert_eq!(beside(&[page(50, 1700), page(1704, 2560)], strip), Some((0, 1700)), "tools at the right");
+        assert_eq!(beside(&[page(50, 2560), page(50, 1060)], strip), Some((1060, 2560)), "a panel on top of the page");
+        // What Edge says of a page with its tools at the side.
+        assert_eq!(beside(&[(4, 80, 465, 716), (4, 80, 1020, 716)], (0, 670, 1024, 720)), Some((465, 1024)));
         // Tools below the page reach the edge, the page does not.
         assert_eq!(beside(&[(50, 80, 2560, 900), (50, 904, 2560, 1440)], strip), None);
         assert_eq!(beside(&[(1064, 80, 2560, 1360)], strip), None, "the window ends above the bar");
