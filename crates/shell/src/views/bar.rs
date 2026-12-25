@@ -10,6 +10,7 @@ use smooth_core::date::{countdown, minutes, span, Date};
 use smooth_core::feeds::Sky;
 use smooth_core::i18n::{plural, tr, weekday_short};
 use smooth_core::{rect, Rect};
+use std::rc::Rc;
 
 pub const H: f32 = 40.0;
 pub const PILL_H: f32 = 46.0;
@@ -22,6 +23,9 @@ const SHOT_H: f32 = 34.0;
 const SHOT_GAP: f32 = 6.0;
 pub const SHOT_ROUND: f32 = 10.0;
 pub const CODE_SIZE: (f32, f32) = (400.0, 196.0);
+/// What is left of an island that was tucked away, and how far from the edge it lies.
+pub const MARK: (f32, f32) = (64.0, 5.0);
+pub const MARK_GAP: f32 = 3.0;
 
 /// Lays things out from left to right. Without a painter it only measures.
 struct Flow<'u, 'a, 'p> {
@@ -56,6 +60,9 @@ impl<'a, 'p> Flow<'_, 'a, 'p> {
 }
 
 pub fn size(st: &State, sh: &Shared, ctx: Ctx, i: Island) -> (f32, f32) {
+    if st.cfg.bar.tucked(i) {
+        return MARK;
+    }
     let h = if i == Island::Pill { pill_height(st) } else { rest(i) };
     let mut f = Flow { ui: None, sh, c: st.pal, x: 0.0, h };
     island(&mut f, st, ctx, i);
@@ -78,10 +85,18 @@ fn pill_height(st: &State) -> f32 {
 pub fn draw(ui: &mut Ui, i: Island) {
     let (st, ctx, c, h) = (ui.st, ui.ctx, ui.c, ui.p.area().h);
     let sh = ui.p.shared();
+    if st.cfg.bar.tucked(i) {
+        let a = ui.p.area();
+        ui.p.fill(a, a.h / 2.0, music_color(st));
+        let s = ui.spot(a, tr("Show the island"), a.h / 2.0, Act::Set(Rc::new(move |c| c.bar.tuck(i, false))));
+        s.alt = Act::Open(What::Menu(Menu::Island(i)));
+        s.detail = song(st).unwrap_or_default();
+        return;
+    }
     if let Some(whole) = whole(st, i) {
         let a = ui.p.area();
         let s = ui.spot(a, &whole.0, a.h / 2.0, whole.1);
-        s.alt = Act::Open(What::Menu(Menu::Bar));
+        s.alt = Act::Open(What::Menu(if i == Island::Music { Menu::Island(i) } else { Menu::Bar }));
         s.detail = detail(st, i);
         s.take = st.shot.map(|s| s.id).filter(|_| i == Island::Pill && st.pill() == Pill::Shot);
         // Without words on it, it says them when pointed at.

@@ -84,9 +84,20 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
                 Some((i, s)) if i == p.kind => s.1,
                 _ => bar::size(st, sh, *ctx, p.kind).1,
             };
-            let y = shelf(*ctx, g.edge, p.kind);
-            // Panels grow away from the edge.
-            all.push((p.kind, rect(p.x, if g.edge == Edge::Bottom { y + bar::rest(p.kind) - h } else { y }, p.w, h)));
+            // A mark lies right at the edge, unless its island is open.
+            let y = match shelf(*ctx, g.edge, p.kind) {
+                _ if g.tucked && h == bar::MARK.1 => {
+                    if g.edge == Edge::Bottom {
+                        ctx.h - bar::MARK_GAP - h
+                    } else {
+                        bar::MARK_GAP
+                    }
+                }
+                // Panels grow away from the edge.
+                y if g.edge == Edge::Bottom => y + bar::rest(p.kind) - h,
+                y => y,
+            };
+            all.push((p.kind, rect(p.x, y, p.w, h)));
         }
     }
     all
@@ -192,6 +203,14 @@ mod tests {
         let g = find(&w, Island::Music).unwrap();
         assert_eq!((g.y, g.w, g.h), (MARGIN, 400.0, 136.0));
         assert_eq!(find(&v, Island::Apps), find(&w, Island::Apps));
+        // Tucked away, only a mark is left, right at the edge.
+        st.cfg.bar.tuck(Island::Music, true);
+        let r = find(&islands(&st, &sh, &mut ctx, None), Island::Music).unwrap();
+        assert!((r.w, r.h) == bar::MARK && r.bottom() < 10.0 && (r.cx() - 960.0).abs() <= 1.0, "{r:?}");
+        st.cfg.bar.groups[1].edge = Edge::Bottom;
+        let r = find(&islands(&st, &sh, &mut ctx, None), Island::Music).unwrap();
+        assert!(r.y > 1070.0 && r.bottom() < 1080.0, "{r:?}");
+        st.cfg.bar.tuck(Island::Music, false);
         // On the edge of the bar it goes next to it, not over it.
         st.cfg.bar.part(Island::Music, Edge::Bottom, smooth_core::config::Align::Center, 0.0);
         let v = islands(&st, &sh, &mut ctx, None);
