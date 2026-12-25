@@ -238,6 +238,9 @@ fn rows(l: &mut List, p: Page) {
                 Hide::Covered => l.note(tr("The bar leaves while a window reaches it. The pill still comes out for notifications, codes and the volume.")),
                 Hide::Always => l.note(tr("The pill still comes out for notifications, codes and the volume.")),
             }
+            if !cfg.bar.reserve_space || cfg.bar.hide != Hide::Never {
+                l.toggle(tr("Keep to the page"), tr("When a panel opens at the side of the browser, the bar moves next to it"), cfg.bar.follow_page, |c| c.bar.follow_page ^= true);
+            }
             // Islands with a place of their own may stay, or go, on their own.
             for (k, g) in cfg.bar.groups.iter().enumerate().filter(|(k, _)| *k != cfg.bar.main()) {
                 let now = cfg.bar.hides(g);

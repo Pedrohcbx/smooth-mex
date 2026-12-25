@@ -84,6 +84,15 @@ jobs:
           name: smooth-x64
           path: out
           if-no-files-found: error
+      # Does a browser say where its pages are? The tools at its side stand in for a panel.
+      - name: Pages of a browser
+        continue-on-error: true
+        timeout-minutes: 2
+        run: |
+          $edge = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
+          Start-Process $edge -ArgumentList '--no-first-run', '--start-maximized', '--auto-open-devtools-for-tabs', "--user-data-dir=$env:RUNNER_TEMP\edge", 'about:blank'
+          Start-Sleep 20
+          out\smooth.exe --pages | Out-String
       # What the changed views look like, with made-up data. A runner has no graphics card, so this may fail.
       - name: Pictures of the interface
         continue-on-error: true

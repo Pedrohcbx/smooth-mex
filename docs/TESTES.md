@@ -10,6 +10,19 @@ O Sandbox não recebe atualizações, então lá só dá para ver que a ilha **n
 4. Clique em **Open Windows Update**: abre a tela do Windows. O Smooth não baixa nem instala nada.
 5. Depois de instalar e reiniciar, a ilha some.
 
+## Barra que acompanha a página
+
+O Sandbox não tem o Opera; lá dá para ver só com o painel de ferramentas (F12) do Edge, encaixado à direita.
+
+1. Em *Settings → Bar*, deixe **Keep space for the bar** desligado e **Keep to the page** ligado, com **Along the edge** em **Middle**.
+2. Com o Opera maximizado, abra o WhatsApp na lateral: a barra desliza para o meio da página e não cobre o campo de texto.
+3. Troque para o X, mude a largura do painel e feche-o: a barra acompanha e volta ao meio.
+4. Alargue bastante o painel: as ilhas encolhem, mas nenhuma some. Aponte para uma delas para ver o texto que saiu.
+5. Abra uma janela pequena por cima do Opera: a barra não se mexe. Com duas janelas lado a lado, clique numa e na outra: também não.
+6. Ponha um vídeo em tela cheia e volte: tudo como antes.
+
+Se a barra não se mexer, rode `.\smooth.exe --pages | Out-String` com o painel aberto e me mande o resultado. Ele só tem posições, sem títulos.
+
 ## Barra num canto
 
 1. Em *Settings → Bar*, com **Keep space for the bar** desligado, escolha **Along the edge → Right side**. A barra vai para a direita, com todas as ilhas.

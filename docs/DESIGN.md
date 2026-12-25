@@ -180,6 +180,16 @@ Panels close when the keyboard goes elsewhere, and there is only one at a time. 
 under the islands (`Slot::Window`), are dragged by anything in their frame that is not a control, and only their X closes them. Dragging moves the
 glass and paints nothing again. The place is kept until Smooth ends. In front of something full screen they show only while they have the keyboard.
 
+## Beside a panel
+
+A bar that lies over the windows covers what is at their lower edge, and a messenger at the side of the browser has its text box there. Browsers made
+from Chromium keep an empty child window over each page (`Chrome_RenderWidgetHostHWND`), so `wins::pages` can read where the pages are, without
+their content and without going into the browser. Nobody promises that this window stays; without it the bar is in the middle, as ever.
+`layout::beside` picks the widest page that reaches the edge, in the first window from the front that is as wide as the screen, and `Ctx::room` is the part of the edge the
+bar gets. With two windows side by side the bar does not follow the active one: it would jump with every click.
+The islands of the bar have three sizes (`Ctx::tight`). They say less before any of them is left out.
+It is looked at when a window or a page of the front window changes its place (`wins::FOLLOW`), and every two seconds with everything else.
+
 ## Updates of Windows
 
 The island is there only while something waits (`State::present`). `platform/updates.rs` asks the Windows Update Agent with `Online` off, so the

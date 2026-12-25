@@ -203,6 +203,8 @@ pub struct Bar {
     pub hide: Hide,
     /// Only while the bar never hides.
     pub reserve_space: bool,
+    /// Keep to the page while a panel stands beside it in the browser; only where the bar lies over the windows.
+    pub follow_page: bool,
     pub magnify: bool,
     pub labels: bool,
     /// App ids. `None` until the first change: then the taskbar's own pins are used.
@@ -329,6 +331,7 @@ impl Default for Bar {
             all_screens: true,
             hide: Hide::Never,
             reserve_space: true,
+            follow_page: true,
             magnify: true,
             labels: true,
             pins: None,

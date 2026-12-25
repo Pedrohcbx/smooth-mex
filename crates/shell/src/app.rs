@@ -1207,10 +1207,23 @@ impl App {
             s.reserve(|e| on && c.bar.stays(e));
         }
     }
+    /// Does the bar lie over the windows, and look for a place where it is not in the way of what is in them?
+    fn beside(&self) -> bool {
+        let c = &self.st.cfg;
+        c.bar.follow_page && !(c.bar.reserve_space && c.general.replace_taskbar && !self.run.trial)
+    }
+    /// The part of the edge the bar keeps to: next to a panel of the browser, not over it. The first window from the front that
+    /// is as wide as the screen counts, so that a small one on top of it changes nothing.
+    fn part(&self, s: &Overlay) -> Option<(i32, i32)> {
+        let strip = s.area(&self.st, self.st.cfg.bar.main()).filter(|_| self.beside())?;
+        let wide = |w: &&wins::Win| wins::frame(w.hwnd).is_some_and(|f| f.0 <= strip.0 && f.2 >= strip.2 && f.1 < strip.1 && f.3 > strip.1);
+        let w = self.st.wins.iter().filter(|w| w.monitor == s.m.id && !w.minimized).find(wide)?;
+        smooth_core::layout::beside(&wins::pages(w.hwnd), strip)
+    }
     /// Moving windows matter only while there is something they could be in the way of.
     fn follow(&self) {
         let st = &self.st;
-        let on = st.cfg.bar.groups.iter().any(|g| !g.tucked && st.cfg.bar.hides(g) == Hide::Covered && g.islands.iter().any(|i| st.present(*i)));
+        let on = self.beside() || st.cfg.bar.groups.iter().any(|g| !g.tucked && st.cfg.bar.hides(g) == Hide::Covered && g.islands.iter().any(|i| st.present(*i)));
         wins::FOLLOW.store(on, Relaxed);
     }
 
@@ -1343,6 +1356,15 @@ impl App {
             }
         }
         self.covered = covered;
+        // Not from under the pointer that drags something along it.
+        if matches!(self.grab, crate::input::Grab::None) {
+            for n in 0..self.screens.len() {
+                let part = self.part(&self.screens[n]);
+                if self.screens[n].keep_to(part) {
+                    self.dirty |= topic::CLOCK;
+                }
+            }
+        }
         self.aside();
     }
     /// Show as much of the bar on each screen as is wanted there.
@@ -1889,6 +1911,10 @@ impl App {
         }
         if !was.bar.has(Island::Updates) && now.bar.has(Island::Updates) {
             self.later(Tick::Updates, 0);
+        }
+        if was.bar.follow_page != now.bar.follow_page || was.bar.reserve_space != now.bar.reserve_space {
+            self.follow();
+            self.after(Tick::Look, 60);
         }
         if was.bar.groups != now.bar.groups {
             if [Edge::Bottom, Edge::Top].iter().any(|e| was.bar.stays(*e) != now.bar.stays(*e)) {
