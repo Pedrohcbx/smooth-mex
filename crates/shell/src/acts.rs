@@ -162,6 +162,15 @@ impl App {
             }
             Act::Paste(id) => self.paste(id),
             Act::StashCopy(id) => self.copy_item(id),
+            Act::ShelfCopy(id) => self.copy_shelved(id),
+            Act::ShelfRemove(id) => {
+                self.st.shelf.remove(id);
+                self.shelf_changed();
+            }
+            Act::ShelfClear => {
+                self.st.shelf.clear();
+                self.shelf_changed();
+            }
             Act::Sort(s) => self.sort_clips(s),
             Act::Edit(p) => self.draw_on(p),
             Act::StashPin(id) => {

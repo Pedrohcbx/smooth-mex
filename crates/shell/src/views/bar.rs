@@ -98,7 +98,7 @@ pub fn draw(ui: &mut Ui, i: Island) {
         let s = ui.spot(a, &whole.0, a.h / 2.0, whole.1);
         s.alt = Act::Open(What::Menu(if i == Island::Music { Menu::Island(i) } else { Menu::Bar }));
         s.detail = detail(st, i);
-        s.take = st.shot.map(|s| s.id).filter(|_| i == Island::Pill && st.pill() == Pill::Shot);
+        s.take = st.shot.map(|s| Take::Stash(s.id)).filter(|_| i == Island::Pill && st.pill() == Pill::Shot);
         // Without words on it, it says them when pointed at.
         s.tip = (i == Island::Ai && st.cfg.ai.detail == Detail::Rings).then(|| s.detail.clone());
     }
@@ -261,7 +261,10 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
     let c = f.c;
     let day = Date::of(st.now);
     match i {
-        Island::Pill => return pill(f, st),
+        Island::Pill => {
+            pill(f, st);
+            return shelf(f, st);
+        }
         Island::Music => return music(f, st),
         Island::Apps => return apps(f, st, ctx),
         Island::Status => {
@@ -568,6 +571,28 @@ fn music(f: &mut Flow, st: &State) {
     f.gap(14.0);
     f.add(26.0, |ui, r| ui.out.wave = Some((r.center(26.0, 20.0), music_color(st))));
     f.gap(16.0);
+}
+/// How many files wait on the shelf, unless the pill has something to say for a moment.
+fn shelf(f: &mut Flow, st: &State) {
+    let n = st.shelf.items.len();
+    if n == 0 || !matches!(st.pill(), Pill::Idle | Pill::Agents | Pill::Media | Pill::Timer | Pill::Next(_)) {
+        return;
+    }
+    let (c, count) = (f.c, n.to_string());
+    let w = f.sh.measure(&count, 12.5, 600, None).0.ceil() + 1.0;
+    f.add(w + 36.0, |ui, r| {
+        let mut r = r.center(r.w, 30.0);
+        ui.p.fill(r, 15.0, c.track);
+        let files = plural(n as u64, "file", "files", ["arquivo", "arquivos"]);
+        let s = ui.spot(r, &format!("{}: {files}", tr("Shelf")), 15.0, Act::Toggle(What::Shelf(Island::Pill)));
+        s.alt = Act::Open(What::Menu(Menu::Bar));
+        s.tip = Some(tr("Shelf").into());
+        r.cut_left(10.0);
+        ui.p.icon(g::FILE, r.cut_left(14.0), 13.0, c.dim);
+        r.cut_left(3.0);
+        ui.text(&count, r, 12.5, 600, c.text);
+    });
+    f.gap(8.0);
 }
 fn pill(f: &mut Flow, st: &State) {
     let c = f.c;

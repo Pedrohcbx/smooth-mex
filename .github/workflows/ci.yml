@@ -106,7 +106,7 @@ jobs:
         continue-on-error: true
         run: |
           New-Item -ItemType Directory pictures | Out-Null
-          foreach ($v in 'bar', 'music', 'island-music', 'menu-music', 'settings-bar', 'home', 'clips', 'settings-privacy') {
+          foreach ($v in 'bar', 'music', 'island-music', 'menu-music', 'settings-bar', 'home', 'clips', 'shelf', 'shelf-empty', 'settings-privacy') {
             foreach ($look in 'dark', 'light', 'pt') {
               Start-Process out\smooth.exe -Wait -ArgumentList '--render', $v, "pictures\$v-$look.png", $look
             }

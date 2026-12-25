@@ -410,7 +410,12 @@ pub enum Change {
     Moved,
     /// A taskbar window of Explorer was shown.
     Taskbar,
+    /// Another program began to drag something that can be dropped elsewhere, or let go of it.
+    Drag(bool),
 }
+
+/// The hidden window of OLE. It holds the mouse for as long as something is dragged, whichever program it comes from.
+const DRAGS: &str = "CLIPBRDWNDCLASS";
 
 /// Report `Change::Moved` as well.
 pub static FOLLOW: AtomicBool = AtomicBool::new(false);
@@ -454,6 +459,8 @@ pub fn watch(post: Post<Change>) {
                 SHOWN.set(Some(now));
                 Change::Taskbar
             }
+            EVENT_SYSTEM_CAPTURESTART | EVENT_SYSTEM_CAPTUREEND if class(h) != DRAGS => return,
+            EVENT_SYSTEM_CAPTURESTART | EVENT_SYSTEM_CAPTUREEND => Change::Drag(ev == EVENT_SYSTEM_CAPTURESTART),
             _ => Change::List,
         };
         POST.with_borrow(|p| {
@@ -485,6 +492,7 @@ pub fn watch(post: Post<Change>) {
             (EVENT_SYSTEM_MOVESIZEEND, EVENT_SYSTEM_MOVESIZEEND),
             (EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND),
             (EVENT_OBJECT_SHOW, EVENT_OBJECT_SHOW),
+            (EVENT_SYSTEM_CAPTURESTART, EVENT_SYSTEM_CAPTUREEND),
         ] {
             SetWinEventHook(a, b, None, Some(hook), 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
         }
@@ -538,6 +546,46 @@ mod tests {
         assert!(!is_fullscreen_window("Chrome_WidgetWin_1", WS_THICKFRAME, false, screen, screen));
         assert!(!is_fullscreen_window("IslandWindow", WS_POPUP, false, screen, screen));
         assert!(!is_fullscreen_window("Windows.UI.Core.CoreWindow", WS_POPUP, false, screen, screen));
+    }
+    /// Windows does not document which window holds the mouse during a drag, so ask it.
+    #[test]
+    fn a_drag_is_noticed() {
+        use windows::Win32::System::Com::*;
+        use windows::Win32::System::Ole::*;
+        use windows::Win32::System::SystemServices::MODIFIERKEYS_FLAGS;
+        #[implement(IDropSource)]
+        struct Never;
+        impl IDropSource_Impl for Never_Impl {
+            fn QueryContinueDrag(&self, _: BOOL, _: MODIFIERKEYS_FLAGS) -> HRESULT {
+                DRAGDROP_S_CANCEL
+            }
+            fn GiveFeedback(&self, _: DROPEFFECT) -> HRESULT {
+                DRAGDROP_S_USEDEFAULTCURSORS
+            }
+        }
+        thread_local!(static SEEN: RefCell<Vec<(u32, String)>> = const { RefCell::new(vec![]) });
+        unsafe extern "system" fn hook(_: HWINEVENTHOOK, ev: u32, h: HWND, _: i32, _: i32, _: u32, _: u32) {
+            SEEN.with_borrow_mut(|s| s.push((ev, class(h))));
+        }
+        unsafe {
+            OleInitialize(None).unwrap();
+            let pid = GetCurrentProcessId();
+            let on = SetWinEventHook(EVENT_SYSTEM_CAPTURESTART, EVENT_SYSTEM_CAPTUREEND, None, Some(hook), pid, 0, WINEVENT_OUTOFCONTEXT);
+            let data: IDataObject = SHCreateDataObject(None, None, None).unwrap();
+            let mut effect = DROPEFFECT_NONE;
+            let r = DoDragDrop(&data, &IDropSource::from(Never), DROPEFFECT_COPY, &mut effect);
+            assert_eq!(r, DRAGDROP_S_CANCEL);
+            let since = Instant::now();
+            let mut m = MSG::default();
+            while since.elapsed() < Duration::from_secs(2) && SEEN.with_borrow(|s| s.len() < 2) {
+                while PeekMessageW(&mut m, None, 0, 0, PM_REMOVE).as_bool() {
+                    DispatchMessageW(&m);
+                }
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            let _ = UnhookWinEvent(on);
+            SEEN.with_borrow(|s| assert_eq!(*s, [(EVENT_SYSTEM_CAPTURESTART, DRAGS.to_string()), (EVENT_SYSTEM_CAPTUREEND, DRAGS.to_string())]));
+        }
     }
     #[test]
     fn click_through_and_overlay_styles() {

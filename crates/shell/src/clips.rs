@@ -8,7 +8,7 @@ use crate::state::*;
 use crate::surface::Place;
 use crate::take::{self, Load};
 use crate::ui::Ui;
-use crate::views::{clips, topic};
+use crate::views::{clips, shelf, topic};
 use crate::win;
 use smooth_compose::Bitmap;
 use smooth_core::config::Island;
@@ -244,7 +244,7 @@ impl App {
     // Using it.
 
     /// Put it on the clipboard, if it is still there.
-    fn put(&mut self, k: &StashKind) -> bool {
+    pub fn put(&mut self, k: &StashKind) -> bool {
         // Automatic checks leave the user's clipboard alone.
         if self.run.hands_off {
             return true;
@@ -401,8 +401,13 @@ impl App {
 
     // Dragging it into another program.
 
-    pub fn take_out(&mut self, id: u64, scale: f32) {
-        let Some(item) = self.st.stash.get(id).cloned() else { return };
+    pub fn take_out(&mut self, what: Take, scale: f32) {
+        let item = match what {
+            Take::Stash(id) => self.st.stash.get(id).cloned(),
+            Take::Shelf(id) => Some(self.st.shelf.take(id)).filter(|f| !f.is_empty()).map(shelf::as_item),
+        };
+        let Some(item) = item else { return };
+        let id = item.id;
         let load = match &item.kind {
             StashKind::Text(t) | StashKind::Code { code: t, .. } => Load::Text(t.clone()),
             StashKind::Files(f) => Load::Files(f.clone()),

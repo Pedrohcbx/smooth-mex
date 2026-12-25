@@ -7,6 +7,7 @@ use smooth_core::date::Date;
 use smooth_core::edit::TextBox;
 use smooth_core::feeds::{Town, Weather};
 use smooth_core::ics::Event;
+use smooth_core::shelf::Shelf;
 use smooth_core::stash::{Sort, Stash};
 use smooth_core::store::{OwnEvent, ScreenTime, Todo};
 use smooth_core::tasks::Task;
@@ -32,6 +33,8 @@ pub enum What {
     Clips,
     /// The screenshot that was just taken.
     Shot,
+    /// Files that were put aside, and the island they grow out of.
+    Shelf(Island),
     Switcher,
     Quick(Quick),
     Widget(Island),
@@ -69,6 +72,8 @@ pub enum Menu {
     Stash(u64),
     /// Asks before the whole list goes.
     StashClear,
+    /// A file on the shelf.
+    Shelved(u64),
     /// A program that may have nothing but its icon in the notification area.
     Tray(u32),
 }
@@ -136,6 +141,14 @@ pub enum Session {
     ShutDown,
 }
 
+/// Something that can be dragged into other programs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Take {
+    Stash(u64),
+    /// A file on the shelf, or all of them.
+    Shelf(Option<u64>),
+}
+
 /// A change to the settings.
 pub type Change = Rc<dyn Fn(&mut Config)>;
 
@@ -175,6 +188,10 @@ pub enum Act {
     StashPin(u64),
     StashDelete(u64),
     StashClear,
+    /// Copy a file on the shelf, or all of them.
+    ShelfCopy(Option<u64>),
+    ShelfRemove(u64),
+    ShelfClear,
     Sort(Sort),
     /// Draw on a picture.
     Edit(String),
@@ -356,6 +373,9 @@ pub struct State {
     pub own: Vec<OwnEvent>,
     pub todos: Vec<Todo>,
     pub stash: Stash,
+    pub shelf: Shelf,
+    /// Another program is dragging something that could be dropped here.
+    pub dragging: bool,
     /// The addresses of the calendars in the settings, where this account can read them.
     pub calendars: Vec<Option<String>>,
     pub screen: ScreenTime,
@@ -441,6 +461,8 @@ impl State {
             own: vec![],
             todos: vec![],
             stash: Default::default(),
+            shelf: Default::default(),
+            dragging: false,
             calendars: vec![],
             screen: Default::default(),
             accounts: vec![],

@@ -50,6 +50,7 @@ pub fn grows_from(w: &What) -> Option<Island> {
         What::Home | What::Start | What::Code | What::Clips | What::Shot => Some(Island::Pill),
         What::Quick(_) => Some(Island::Status),
         What::Music => Some(Island::Music),
+        What::Shelf(i) => Some(*i),
         _ => None,
     }
 }
@@ -64,6 +65,7 @@ pub fn belongs_to(w: &What) -> Island {
         What::Weather | What::Quick(_) => Island::Status,
         What::Windows(_) => Island::Apps,
         What::Music => Island::Music,
+        What::Shelf(i) => *i,
         _ => Island::Pill,
     }
 }

@@ -125,6 +125,20 @@ fn items(st: &State, m: &Menu) -> Vec<Option<Item>> {
             let first = Item { glyph: QUESTION, label: clear().into(), act: Act::None, bad: false };
             vec![Some(first), None, bad(g::DELETE, tr("Clear everything"), Act::StashClear), i(g::CLOSE, tr("Cancel"), Act::None)]
         }
+        Menu::Shelved(id) => {
+            let Some(f) = st.shelf.get(*id) else { return vec![] };
+            let mut v = vec![];
+            if !f.gone {
+                v.push(i(g::COPY, tr("Copy"), Act::ShelfCopy(Some(*id))));
+                v.push(i(g::WINDOW, tr("Open"), Act::Url(f.path.clone())));
+                v.push(i(g::FOLDER, tr("Show in folder"), Act::Reveal(f.path.clone())));
+            }
+            v.push(i(g::LINK, tr("Copy the path"), Act::Copy(f.path.clone())));
+            v.push(None);
+            // The file itself stays, so this is not the red one.
+            v.push(i(g::CLOSE, tr("Take off the shelf"), Act::ShelfRemove(*id)));
+            v
+        }
         Menu::Stash(id) => {
             let Some(x) = st.stash.items.iter().find(|i| i.id == *id) else { return vec![] };
             let mut v = vec![

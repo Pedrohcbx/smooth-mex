@@ -133,6 +133,12 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                 _ => What::Clips,
             }
         }
+        "shelf" | "shelf-empty" => {
+            if name == "shelf" {
+                shelve(st);
+            }
+            What::Shelf(Island::Pill)
+        }
         "about" => What::Settings(Page::About),
         "switcher" => What::Switcher,
         "windows" => What::Windows("Notes".into()),
@@ -164,6 +170,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                     "agent" => st.agents = Some(vec![agent("Dark theme for the settings", Phase::Question)]),
                     "agents" => st.agents = Some(vec![agent("Dark theme for the settings", Phase::Working), agent("Release notes", Phase::Working)]),
                     "code" => {}
+                    "shelf" => shelve(st),
                     "volume" => st.volume_until = Some(soon),
                     "timer" => st.timer = Some(Timer { total: 1500, ends: Instant::now() + Duration::from_secs(1112), paused: None, focus: true }),
                     _ => {}
@@ -180,6 +187,13 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             _ => return None,
         },
     }])
+}
+
+/// Files put aside, one of which is gone.
+fn shelve(st: &mut State) {
+    let files = [r"C:\Windows\Web\Screen\img105.jpg", r"C:\Windows\notepad.exe", r"C:\Windows\win.ini", r"C:\Windows\Fonts", r"D:\Photos\Harbour at night.jpg"].map(String::from);
+    st.shelf.add(&files);
+    st.shelf.looked(&files, &files[4..]);
 }
 
 /// Somebody has been copying for a while; the pictures are the ones Windows comes with.

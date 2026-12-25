@@ -6,6 +6,8 @@ Written for those who use Smooth: what they will notice, in plain words.
 
 ### New
 
+- A shelf for files: drop them on the island, and drag them into another program later, one by one or all at once. The files stay where
+  they are, only their places are remembered, and one that has gone since is shown as such.
 - The open player has a volume of its own. It is that of the app that plays, such as Spotify, and leaves the volume of Windows and of every
   other app alone. Drag it, turn the wheel over it, or click the speaker to mute.
 
