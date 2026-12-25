@@ -29,7 +29,7 @@ use windows::Win32::UI::HiDpi::*;
 
 const HELP: &str = "smooth [option]
   (nothing)     start, or open the settings of the running copy; the first time it asks how
-  --try         start beside the Windows taskbar: nothing is hidden, no keys are taken
+  --try         start over the middle of the Windows taskbar, which stays; no keys are taken
   --quit        end the running copy
   --restore     bring the Windows taskbar back
   --install     copy to your programs, with a shortcut

@@ -6,7 +6,7 @@ Written for those who use Smooth: what they will notice, in plain words.
 
 ### New
 
-- The first start asks: full mode, or test mode beside the Windows taskbar.
+- The first start asks: full mode, or test mode, which lies over the middle of the Windows taskbar and leaves it as it is.
 - `restaurar-barra.cmd` brings the taskbar back even when `smooth.exe` is gone.
 - What you copied is forgotten after seven days. *Settings → Privacy* has 1, 30 and never too. What you keep stays.
 - *Clear everything* is also under Win+V and in the settings, asks first, and clears what you keep as well.

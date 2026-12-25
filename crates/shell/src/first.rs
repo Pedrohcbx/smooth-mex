@@ -35,7 +35,7 @@ pub fn ask() -> Start {
     const TRIAL: i32 = 102;
     // The second line of a choice is smaller.
     let full = format!("{}\n{}", tr("Full mode"), tr("Replaces the Windows taskbar, and Start, Alt+Tab and Win+V open Smooth"));
-    let trial = format!("{}\n{}", tr("Test mode"), tr("Starts beside the Windows taskbar. Nothing is hidden and no keys are taken"));
+    let trial = format!("{}\n{}", tr("Test mode"), tr("Lies over the middle of the Windows taskbar, which stays. No keys are taken"));
     match dialog(&[(FULL, &full), (TRIAL, &trial)], TRIAL) {
         Some(FULL) => {
             cfg.general.full_mode = true;

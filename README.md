@@ -12,7 +12,7 @@ written in Rust, drawn by the compositor that Windows itself uses. No browser en
 > What the code reaches is written down in [docs/AUDITORIA.md](docs/AUDITORIA.md) (in Portuguese).
 
 > **State: 0.4, early.** It runs, and it is careful with your taskbar, but it has been used on very few computers so
-> far. `smooth --try` starts it next to the normal taskbar and changes nothing.
+> far. `smooth --try` starts it over the middle of the normal taskbar, which stays as it is.
 
 ## What it does
 
@@ -98,7 +98,7 @@ This fork publishes no releases. Every build is the artifact `smooth-x64` of a r
 their SHA-256 sums. Keep the first two in the same folder.
 
 ```
-smooth.exe --try        beside the Windows taskbar, no keys taken
+smooth.exe --try        over the middle of the Windows taskbar, which stays; no keys taken
 smooth.exe              the real thing; the first time it asks whether to run in full or in test mode
 smooth.exe --install    copies it to your programs, with a shortcut
 ```

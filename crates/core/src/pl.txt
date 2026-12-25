@@ -469,6 +469,6 @@ How should Smooth start? = Jak uruchomić Smooth?
 Full mode = Tryb pełny
 Replaces the Windows taskbar, and Start, Alt+Tab and Win+V open Smooth = Zastępuje pasek zadań Windows, a Start, Alt+Tab i Win+V otwierają Smooth
 Test mode = Tryb próbny
-Starts beside the Windows taskbar. Nothing is hidden and no keys are taken = Działa obok paska zadań Windows. Niczego nie ukrywa i nie przejmuje klawiszy
+Lies over the middle of the Windows taskbar, which stays. No keys are taken = Leży na środku paska zadań Windows, który zostaje. Nie przejmuje klawiszy
 If the taskbar is ever missing, press Ctrl+Shift+Esc, choose Run new task and start this file: = Gdyby pasek zadań zniknął, naciśnij Ctrl+Shift+Esc, wybierz Uruchom nowe zadanie i uruchom ten plik:
 It is not there yet. Put it next to smooth.exe before you choose the full mode. = Jeszcze go tam nie ma. Umieść go obok smooth.exe, zanim wybierzesz tryb pełny.
