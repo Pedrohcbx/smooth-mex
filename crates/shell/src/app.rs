@@ -326,6 +326,9 @@ impl App {
         // It takes a while, and nobody waits for it.
         a.after(Tick::Updates, 45_000);
         crate::install::refresh();
+        if crate::install::fresh() {
+            a.apps_changed(4000);
+        }
         if !a.st.cfg.general.welcomed && !run.hands_off {
             a.open(What::Welcome(0), None, None);
         }
