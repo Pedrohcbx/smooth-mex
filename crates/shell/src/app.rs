@@ -1190,7 +1190,7 @@ impl App {
     /// Moving windows matter only while there is something they could be in the way of.
     fn follow(&self) {
         let st = &self.st;
-        let on = st.cfg.bar.groups.iter().any(|g| st.cfg.bar.hides(g) == Hide::Covered && g.islands.iter().any(|i| st.present(*i)));
+        let on = st.cfg.bar.groups.iter().any(|g| !g.tucked && st.cfg.bar.hides(g) == Hide::Covered && g.islands.iter().any(|i| st.present(*i)));
         wins::FOLLOW.store(on, Relaxed);
     }
 
@@ -1283,7 +1283,7 @@ impl App {
         self.reached.clear();
         for s in &self.screens {
             for (k, g) in self.st.cfg.bar.groups.iter().enumerate() {
-                let Some(area) = Some(g).filter(|g| self.st.cfg.bar.hides(g) == Hide::Covered).and_then(|_| s.area(&self.st, k)) else { continue };
+                let Some(area) = Some(g).filter(|g| !g.tucked && self.st.cfg.bar.hides(g) == Hide::Covered).and_then(|_| s.area(&self.st, k)) else { continue };
                 if self.st.wins.iter().any(|w| !w.minimized && wins::reaches(w.hwnd, s.m.id, area)) {
                     self.reached.push((s.m.id, k));
                 }
@@ -1344,7 +1344,8 @@ impl App {
             let mut sides = Sides { groups: vec![], more: middle || cargo || dragged || self.shown.picker.as_ref().is_some_and(|p| p.monitor == id), window };
             let (mut revealed, mut look) = (self.revealed, false);
             for (k, g) in self.st.cfg.bar.groups.iter().enumerate().filter(|(_, g)| g.islands.iter().any(|i| self.st.present(*i))) {
-                let hide = self.st.cfg.bar.hides(g);
+                // A mark is in nobody's way, except for something that is full screen.
+                let hide = if g.tucked { Hide::Never } else { self.st.cfg.bar.hides(g) };
                 let was = s.sides.of(k);
                 // One that has just come up waits until it is known whether something is in its place.
                 let unknown = hide == Hide::Covered && s.reach(&self.st, k).is_none();

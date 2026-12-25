@@ -141,6 +141,14 @@ impl App {
                         self.grab = Grab::App(key, h);
                         self.drag_app(n, x);
                     }
+                    // A mark is pulled out, and the island is there again.
+                    (Slot::Bar(i), None) if far > ISLAND_DRAG && self.st.cfg.bar.tucked(*i) => {
+                        let (i, place) = (*i, *place);
+                        self.grab = Grab::None;
+                        self.squeeze(n, Slot::Bar(i), false);
+                        self.feel(n, Slot::Bar(i), place, None);
+                        self.set(|c| c.bar.tuck(i, false));
+                    }
                     (Slot::Bar(i), None) if far > ISLAND_DRAG && *i != Island::Pill && self.shown.panel.is_none() => {
                         let i = *i;
                         let place = *place;
@@ -680,6 +688,17 @@ impl App {
         let (x, y) = self.screens[n].point(x, y);
         let Some((slot, _)) = self.screens[n].hit(&self.st, x, y) else { return };
         let bar = matches!(self.screens[n].surface(slot).map(|s| &s.what), Some(What::Island(Island::Pill | Island::Status)));
+        if self.is_island(n, slot) && slot == Slot::Bar(Island::Music) {
+            // Towards the edge only a mark is left of it, and away from there it comes back.
+            self.turned += delta;
+            if self.turned.abs() >= 120 {
+                let up = std::mem::take(&mut self.turned) > 0;
+                let on = up == (self.st.cfg.bar.edge(Island::Music) == Edge::Top);
+                self.hide_tip();
+                self.set(|c| c.bar.tuck(Island::Music, on));
+            }
+            return;
+        }
         if bar {
             // Fine wheels send many small steps.
             self.turned += delta;

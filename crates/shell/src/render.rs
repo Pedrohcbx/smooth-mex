@@ -93,6 +93,15 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         }
         "music" => What::Music,
         "island-music" => What::Island(Island::Music),
+        "menu-music" | "settings-bar" => {
+            // The music where it is at first.
+            st.cfg.bar.switch(Island::Music, true);
+            if name == "menu-music" {
+                What::Menu(Menu::Island(Island::Music))
+            } else {
+                What::Settings(Page::Bar)
+            }
+        }
         "start" => What::Start,
         "search" => {
             st.drafts.insert(Field::Search, TextBox::new("no"));
