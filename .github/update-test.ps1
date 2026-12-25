@@ -46,6 +46,7 @@ function Fresh($name) {
   Write-Host "--- $name"
   Get-Process smooth -ErrorAction SilentlyContinue | Stop-Process -Force
   $script:here = "$root\$name\my programs"
+  # Not here, though: it becomes an address.
   $script:from = "$root\$name\from"
   $env:SMOOTH_HOME = "$root\$name\home"
   New-Item -ItemType Directory $here, $from, $env:SMOOTH_HOME | Out-Null
@@ -71,7 +72,8 @@ function Script($name, $arguments, $answer = '') {
   $p = Start-Process "$env:SystemRoot\System32\cmd.exe" "/d /c `"`"$here\$name`" $arguments`"" -PassThru -NoNewWindow -RedirectStandardInput "$io-answer.txt" -RedirectStandardOutput "$io-out.txt" -RedirectStandardError "$io-err.txt"
   $null = $p.Handle
   $ended = $p.WaitForExit(120000)
-  Get-Content "$io-out.txt", "$io-err.txt" | Write-Host
+  $script:said = Get-Content "$io-out.txt", "$io-err.txt" | Out-String
+  Write-Host $said
   if (-not $ended) { throw "$name did not end" }
   $p.ExitCode
 }
@@ -105,26 +107,31 @@ try {
   Untouched
   Check (Runs 'one') 'version one runs again'
 
-  Fresh 'wrong sum'
+  Fresh 'wrong-sum'
   Add-Content "$from\smooth.exe" 'x'
   Check ((Update) -eq 1) 'it stops'
+  Check ($said -match 'nao e o que foi publicado') 'it says why'
   Untouched
   Check (Runs 'one') 'version one was left alone'
 
-  Fresh 'not all there'
+  Fresh 'not-all-there'
   Remove-Item "$from\smooth.exe"
   Check ((Update) -eq 1) 'it stops'
+  Check ($said -match 'Nao consegui baixar') 'it says why'
+  Check ($said -match 'Baixando') 'it got as far as the program'
   Untouched
   Check (Runs 'one') 'version one was left alone'
 
-  Fresh 'nothing published'
+  Fresh 'nothing-published'
   Remove-Item "$from\*"
   Check ((Update) -eq 1) 'it stops'
+  Check ($said -match 'Nao consegui baixar') 'it says why'
   Untouched
 
-  Fresh 'does not close'
+  Fresh 'does-not-close'
   Set-Content "$env:SMOOTH_HOME\deaf" ''
   Check ((Update) -eq 1) 'it stops'
+  Check ($said -match 'O Smooth nao fechou') 'it says why'
   Untouched
   Check (Runs 'one') 'version one was left alone'
 } finally {
