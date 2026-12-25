@@ -11,7 +11,7 @@ written in Rust, drawn by the compositor that Windows itself uses. No browser en
 > the taskbar for the first time, and comes with a way back that does not need the program: [`restaurar-barra.cmd`](docs/RECUPERAR.md).
 > What the code reaches is written down in [docs/AUDITORIA.md](docs/AUDITORIA.md) (in Portuguese).
 
-> **State: 0.4, early.** It runs, and it is careful with your taskbar, but it has been used on very few computers so
+> **State: 0.5, early.** It runs, and it is careful with your taskbar, but it has been used on very few computers so
 > far. `smooth --try` starts it over the middle of the normal taskbar, which stays as it is.
 
 ## What it does
