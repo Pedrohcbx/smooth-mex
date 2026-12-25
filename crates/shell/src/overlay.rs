@@ -112,8 +112,8 @@ pub struct Sides {
     pub window: bool,
 }
 impl Sides {
-    pub fn all(st: &State) -> Sides {
-        Sides { groups: st.cfg.bar.groups.iter().enumerate().map(|(k, g)| (k, g.islands.clone(), Side::Here)).collect(), more: false, window: false }
+    pub fn all(st: &State, monitor: isize) -> Sides {
+        Sides { groups: st.cfg.bar.groups.iter().enumerate().filter(|(_, g)| st.on(g, monitor)).map(|(k, g)| (k, g.islands.clone(), Side::Here)).collect(), more: false, window: false }
     }
     pub fn of(&self, group: usize) -> Side {
         self.groups.iter().find(|g| g.0 == group).map_or(Side::Gone, |g| g.2)
@@ -275,7 +275,7 @@ impl Overlay {
             place: None,
             held: None,
             region: vec![],
-            sides: Sides::all(st),
+            sides: Sides::all(st, m.id),
             alone: false,
             unseen: false,
             kept_off: false,

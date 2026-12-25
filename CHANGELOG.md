@@ -19,6 +19,8 @@ Written for those who use Smooth: what they will notice, in plain words.
   *Settings → Bar → Graphics card*.
 - The pill tells when the graphics card stays hot, a disk is nearly full, memory runs short, or a program in the background keeps the
   processor busy. Limits, how long it has to last and when it is told again are under *Settings → Notifications → This computer*.
+- With more than one screen, *Settings → Bar* says where the bar and every group of islands is: on every screen, on the main one, or on one of
+  them. While a screen is not connected, its islands are on the main one.
 - The open player has a volume of its own. It is that of the app that plays, such as Spotify, and leaves the volume of Windows and of every
   other app alone. Drag it, turn the wheel over it, or click the speaker to mute.
 
@@ -26,6 +28,11 @@ Written for those who use Smooth: what they will notice, in plain words.
 
 - Right after installing, the search finds Smooth and *Atualizar Smooth*. It took ten minutes before.
 - `atualizar-smooth.cmd` from the downloaded files updates the installed Smooth, not the downloaded one.
+
+### Changed
+
+- `config.toml` has a `monitor` for each of `[[bar.groups]]` instead of `all_screens`. Older files are converted, and the one from before is kept
+  as `config.before.toml`.
 
 ## 0.5.0
 

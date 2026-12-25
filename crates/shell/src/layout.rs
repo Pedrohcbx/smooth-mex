@@ -74,6 +74,9 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
     // The bar itself comes first, the others take what is left of its edge.
     for k in std::iter::once(main).chain((0..bar.groups.len()).filter(|k| *k != main)) {
         let g = &bar.groups[k];
+        if !st.on(g, ctx.monitor) {
+            continue;
+        }
         let order: Vec<_> = g.islands.iter().copied().filter(|i| st.present(*i)).collect();
         let items = if k == main { fitting_bar(st, sh, ctx, &order) } else { fitting(st, sh, ctx, &order, ctx.w) };
         let mut placed = row(&items, ctx.w, GAP);
@@ -296,6 +299,28 @@ mod tests {
         }
         // Too large for the screen, it starts where it can be read.
         assert_eq!(put(screen(800.0, 600.0).0, Some((300.0, 300.0)), s).x, MARGIN);
+    }
+    #[test]
+    fn every_screen_shows_its_own_groups() {
+        let sh = shared();
+        let (mut ctx, mut st) = screen(1920.0, 1080.0);
+        let display =
+            |id: isize, key: &str| smooth_platform::util::Monitor { id, name: String::new(), x: 0, y: 0, w: 1920, h: 1080, scale: 1.0, primary: id == 1, key: key.into(), label: String::new() };
+        st.displays = vec![display(1, "A:1"), display(2, "B:2")];
+        st.cfg.bar.part(Island::Cpu, Edge::Top, smooth_core::config::Align::Left, 0.0);
+        let k = st.cfg.bar.home(Island::Cpu).unwrap();
+        st.cfg.bar.groups[k].monitor = Some("B:2".into());
+        let mut on = |st: &State, m: isize| {
+            ctx.monitor = m;
+            islands(st, &sh, &mut ctx, None).into_iter().map(|i| i.0).collect::<Vec<_>>()
+        };
+        assert!(!on(&st, 1).contains(&Island::Cpu) && on(&st, 2).contains(&Island::Cpu) && on(&st, 2).contains(&Island::Apps));
+        let main = st.cfg.bar.main();
+        st.cfg.bar.groups[main].monitor = Some(smooth_core::config::MAIN.into());
+        assert_eq!(on(&st, 2), [Island::Cpu]);
+        // Unplugged, what was there comes to the main one.
+        st.displays.pop();
+        assert!(on(&st, 1).contains(&Island::Cpu) && on(&st, 1).contains(&Island::Apps));
     }
     #[test]
     fn panels_and_menus_stay_on_the_screen() {

@@ -201,6 +201,34 @@ fn when(l: &mut List, r: &Rule, of: fn(&mut Config) -> &mut Rule, lasts: bool) {
     l.pick(tr("Tell again after"), "", &[to("1 h", 1), to("6 h", 6), to("12 h", 12), to("24 h", 24)]);
 }
 
+/// Which screen a group is on. With a single one there is nothing to choose.
+fn screens(l: &mut List, title: &str, k: usize) {
+    let st = l.ui.st;
+    let now = &st.cfg.bar.groups[k].monitor;
+    let all = &st.displays;
+    if all.len() < 2 && now.is_none() {
+        return;
+    }
+    let to = |on: bool, m: Option<&str>| {
+        let m = m.map(String::from);
+        (on, Rc::new(move |c: &mut Config| c.bar.groups[k].monitor = m.clone()) as Change)
+    };
+    let keys: Vec<_> = all.iter().map(|d| d.key.as_str()).collect();
+    let at = now.as_deref().filter(|m| *m != MAIN).and_then(|m| Some((m, smooth_core::layout::screen_of(Some(m), &keys)?)));
+    // The main one also stands in for one that is not there.
+    let away = at.is_some_and(|(m, n)| n == 0 && keys.first().is_none_or(|k| k.split(':').next() != m.split(':').next()));
+    let numbers: Vec<_> = (1..=all.len()).map(|n| n.to_string()).collect();
+    let mut items = vec![("", to(now.is_none(), None)), ("", to(now.as_deref() == Some(MAIN), Some(MAIN)))];
+    (items[0].0, items[1].0) = (tr("Every"), tr("Main"));
+    for (n, d) in all.iter().enumerate().filter(|(_, d)| all.len() > 1 && !d.key.is_empty()) {
+        items.push((&numbers[n], to(!away && at.is_some_and(|a| a.1 == n), Some(&d.key))));
+    }
+    let names = all.iter().enumerate().map(|(n, d)| format!("{}: {}", n + 1, if d.label.is_empty() { tr("Screen") } else { &d.label })).collect::<Vec<_>>().join(", ");
+    let sub = if away { tr("Its screen is not connected, so it is on the main one").to_string() } else { names };
+    let items: Vec<_> = items.into_iter().map(|(s, (on, f))| (s, on, f)).collect();
+    l.pick(title, &sub, &items);
+}
+
 fn rows(l: &mut List, p: Page) {
     let st = l.ui.st;
     let cfg = &st.cfg;
@@ -248,7 +276,10 @@ fn rows(l: &mut List, p: Page) {
             let a = cfg.bar.groups.get(cfg.bar.main()).map_or(Align::Center, |g| g.align);
             let to = |s, x: Align| (s, a == x, Rc::new(move |c: &mut Config| c.bar.set_align(x)) as Change);
             l.pick(tr("Along the edge"), tr("Away from what you write in, for example"), &[to(tr("Left side"), Align::Left), to(tr("Middle"), Align::Center), to(tr("Right side"), Align::Right)]);
-            l.toggle(tr("On every screen"), "", cfg.bar.all_screens, |c| c.bar.all_screens ^= true);
+            screens(l, tr("Screen"), cfg.bar.main());
+            if cfg.bar.groups[cfg.bar.main()].monitor.is_some() && st.displays.len() > 1 {
+                l.note(tr("The other screens have no bar. The Windows taskbar stays hidden there too."));
+            }
             l.pick(
                 tr("Hide by itself"),
                 tr("Touch the edge of the screen to bring it back"),
@@ -266,8 +297,9 @@ fn rows(l: &mut List, p: Page) {
             for (k, g) in cfg.bar.groups.iter().enumerate().filter(|(k, _)| *k != cfg.bar.main()) {
                 let now = cfg.bar.hides(g);
                 let to = |s, h: Hide| (s, now == h, Rc::new(move |c: &mut Config| c.bar.groups[k].hide = Some(h)) as Change);
-                let names: Vec<_> = g.islands.iter().map(|i| island_name(*i)).collect();
-                l.pick(&names.join(", "), tr("Hide by itself"), &[to(tr("Never"), Hide::Never), to(tr("When in the way"), Hide::Covered), to(tr("Always"), Hide::Always)]);
+                let names = g.islands.iter().map(|i| island_name(*i)).collect::<Vec<_>>().join(", ");
+                screens(l, &names, k);
+                l.pick(&names, tr("Hide by itself"), &[to(tr("Never"), Hide::Never), to(tr("When in the way"), Hide::Covered), to(tr("Always"), Hide::Always)]);
                 if now == Hide::Never && cfg.bar.reserve_space {
                     let on = g.float;
                     l.switch(tr("Lie over the windows"), tr("Otherwise maximised windows end next to it"), on, Act::Set(Rc::new(move |c| c.bar.groups[k].float = !on)));

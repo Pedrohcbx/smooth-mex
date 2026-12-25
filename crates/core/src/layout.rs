@@ -1,6 +1,6 @@
 //! Where the islands go: side by side, each group at its place along an edge of the screen.
 
-use crate::config::Align;
+use crate::config::{Align, MAIN};
 use crate::{rect, Rect};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -26,6 +26,27 @@ pub fn row<K: Copy>(items: &[Item<K>], width: f32, gap: f32) -> Vec<Placed<K>> {
         x += i.w + gap;
     }
     out
+}
+
+/// What a screen is called in the settings: its model and where it is plugged in. The path is what Windows calls it, such as
+/// `\\?\DISPLAY#DELA0B1#5&2e1c1f5&0&UID4352#{…}`. The number of a screen would be another one after the next start.
+pub fn screen_key(path: &str) -> Option<String> {
+    let mut parts = path.split('#').skip(1);
+    let (model, place) = (parts.next()?, parts.next()?);
+    let place = place.rsplit('&').next()?;
+    (!model.is_empty() && !place.is_empty()).then(|| format!("{model}:{place}"))
+}
+/// Which of these screens, the main one first, a group belongs to; `None`: every one. A screen that is plugged in elsewhere is
+/// known by its model, if there is only one like it. One that is not there is stood in for by the main one.
+pub fn screen_of(monitor: Option<&str>, keys: &[&str]) -> Option<usize> {
+    let m = monitor?;
+    if m == MAIN {
+        return Some(0);
+    }
+    let model = |k: &str| k.split(':').next().unwrap_or("").to_lowercase();
+    let mut like = keys.iter().enumerate().filter(|(_, k)| !model(k).is_empty() && model(k) == model(m)).map(|k| k.0);
+    let one = like.next().filter(|_| like.next().is_none());
+    Some(keys.iter().position(|k| k.eq_ignore_ascii_case(m)).or(one).unwrap_or(0))
 }
 
 /// Where a group that wide starts, if it is alone on its edge.
@@ -208,6 +229,17 @@ mod tests {
         assert_eq!(beside(&[(1064, 80, 2560, 1360)], strip), None, "the window ends above the bar");
         // On a screen to the left of the main one.
         assert_eq!(beside(&[(-1900, 0, -1200, 1080), (-1200, 0, 0, 1080)], (-1920, 1020, 0, 1080)), Some((-1200, 0)));
+    }
+    #[test]
+    fn screens_are_known_again() {
+        assert_eq!(screen_key(r"\\?\DISPLAY#DELA0B1#5&2e1c1f5&0&UID4352#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}").as_deref(), Some("DELA0B1:UID4352"));
+        assert_eq!([screen_key(""), screen_key("DISPLAY1"), screen_key("a#b"), screen_key("a##c")], [None, None, None, None]);
+        let keys = ["DELA0B1:UID1", "GSM5B09:UID2", "GSM5B09:UID3", ""];
+        let of = |m| screen_of(m, &keys);
+        assert_eq!([of(None), of(Some(MAIN)), of(Some("GSM5B09:UID3")), of(Some("gsm5b09:uid2"))], [None, Some(0), Some(2), Some(1)]);
+        // In another socket; which of two alike it was, nobody knows; and one that is not there.
+        assert_eq!([screen_of(Some("GSM5B09:UID9"), &keys[..2]), of(Some("GSM5B09:UID9")), of(Some("ACR0001:UID1")), of(Some(":"))], [Some(1), Some(0), Some(0), Some(0)]);
+        assert_eq!(screen_of(Some("x"), &[]), Some(0));
     }
     #[test]
     fn groups_make_room_for_each_other() {
