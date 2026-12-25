@@ -41,6 +41,11 @@ pub fn draw(ui: &mut Ui) {
     let mut foot = a.cut_bottom(20.0);
     a.cut_bottom(12.0);
     let n = plural(st.clips.len() as u64, "item", "items", ["rzecz", "rzeczy", "rzeczy"]);
+    if !st.stash.items.is_empty() {
+        let b = foot.cut_right(28.0).center(26.0, 26.0);
+        ui.icon_button(b, g::DELETE, tr("Clear everything"), Act::Open(What::Menu(Menu::StashClear)));
+        foot.cut_right(6.0);
+    }
     let w = ui.p.measure(&n, 11.5, 400) + 4.0;
     ui.right(&n, foot.cut_right(w), 11.5, 400, c.faint);
     for (key, what) in [("Enter", tr("Paste")), ("Ctrl + Enter", tr("Only copy")), ("Ctrl + P", tr("Keep")), ("Del", tr("Delete")), ("Esc", tr("Close"))] {

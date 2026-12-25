@@ -184,6 +184,8 @@ pub struct Stash {
     next: u64,
 }
 
+const DAY: i64 = 86400;
+
 impl Stash {
     /// How many are kept, not counting pinned ones: pictures, and everything else.
     pub const PICTURES: usize = 60;
@@ -230,11 +232,36 @@ impl Stash {
         self.items = keep;
         images(&gone)
     }
-    /// Pinned things survive.
+    /// Everything, also what is pinned.
     pub fn clear(&mut self) -> Vec<String> {
-        let (keep, gone) = std::mem::take(&mut self.items).into_iter().partition(|i| i.pinned);
+        images(&std::mem::take(&mut self.items))
+    }
+    /// Codes from messages are not kept. Earlier versions did, so there may be some in the file.
+    pub fn drop_codes(&mut self) {
+        self.items.retain(|i| !matches!(i.kind, StashKind::Code { .. }));
+    }
+    /// Pin it, or let it go again. Its days start over then, or an old one would be gone at once.
+    pub fn pin(&mut self, id: u64, now: i64) {
+        if let Some(i) = self.items.iter_mut().find(|i| i.id == id) {
+            i.pinned ^= true;
+            if !i.pinned {
+                i.at = now;
+            }
+        }
+    }
+    /// Forget what is older than so many days and not pinned. With 0 nothing gets too old.
+    pub fn expire(&mut self, now: i64, days: u32) -> Vec<String> {
+        if days == 0 {
+            return vec![];
+        }
+        let (gone, keep) = std::mem::take(&mut self.items).into_iter().partition(|i| !i.pinned && i.at + days as i64 * DAY <= now);
         self.items = keep;
         images(&gone)
+    }
+    /// Seconds until the next one is too old.
+    pub fn next_to_expire(&self, now: i64, days: u32) -> Option<i64> {
+        let oldest = self.items.iter().filter(|i| !i.pinned && days > 0).map(|i| i.at).min()?;
+        Some((oldest + days as i64 * DAY - now).max(0))
     }
     /// What fits a query, pinned ones first, then the newest. Every word has to be in there somewhere.
     pub fn find(&self, query: &str, sort: Sort) -> Vec<u64> {
@@ -300,8 +327,37 @@ mod tests {
         s.push(text("one more"), 4, None);
         assert_eq!((s.items.len(), s.items.iter().any(|i| i.kind == text("0"))), (Stash::OTHERS, false));
         s.items[0].pinned = true;
-        s.clear();
-        assert_eq!(s.items.len(), 1);
+        s.push(image("a"), 5, Some(SHOT));
+        assert_eq!(s.clear(), ["a.png"]);
+        assert!(s.items.is_empty(), "also what is pinned");
+    }
+    #[test]
+    fn gets_too_old() {
+        let mut s = Stash::default();
+        s.push(text("pinned"), 0, None);
+        s.push(image("old"), 10, Some(SHOT));
+        s.push(text("new"), 2 * DAY, None);
+        let pinned = s.items[2].id;
+        s.pin(pinned, 1);
+        assert_eq!((s.next_to_expire(20, 7), s.next_to_expire(9 * DAY, 7), s.next_to_expire(20, 0)), (Some(7 * DAY - 10), Some(0), None));
+        assert!(s.expire(7 * DAY + 9, 7).is_empty() && s.expire(99 * DAY, 0).is_empty());
+        assert_eq!(s.items.len(), 3);
+        assert_eq!(s.expire(7 * DAY + 10, 7), ["old.png"]);
+        assert_eq!(s.next_to_expire(7 * DAY + 10, 7), Some(2 * DAY - 10));
+        s.expire(99 * DAY, 7);
+        assert_eq!(s.items.iter().map(|i| i.id).collect::<Vec<_>>(), [pinned]);
+        assert_eq!(s.next_to_expire(99 * DAY, 7), None);
+        s.pin(pinned, 99 * DAY);
+        assert!(s.expire(99 * DAY, 7).is_empty() && s.items.len() == 1, "its days have started over");
+    }
+    #[test]
+    fn codes_of_earlier_versions_go() {
+        let mut s = Stash::default();
+        s.push(StashKind::Code { code: "482913".into(), from: "Bank".into() }, 1, None);
+        s.items[0].pinned = true;
+        s.push(text("a"), 2, None);
+        s.drop_codes();
+        assert_eq!(s.items.iter().map(|i| &i.kind).collect::<Vec<_>>(), [&text("a")]);
     }
     #[test]
     fn texts_do_not_push_pictures_out() {

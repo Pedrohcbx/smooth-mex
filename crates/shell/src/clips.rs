@@ -97,6 +97,23 @@ impl App {
         let gone = self.st.stash.push(k, util::now(), p);
         self.forget_pictures(gone);
     }
+    /// Let go of what has become too old.
+    pub fn expire(&mut self) {
+        let (n, days) = (self.st.stash.items.len(), self.st.cfg.feeds.clipboard_days);
+        let gone = self.st.stash.expire(util::now(), days);
+        if self.st.stash.items.len() != n {
+            self.forget_pictures(gone);
+        } else {
+            self.wait_to_expire();
+        }
+    }
+    /// Sleep until the next one is too old, but look at the clock once a day: it may have been changed.
+    fn wait_to_expire(&mut self) {
+        match self.st.stash.next_to_expire(util::now(), self.st.cfg.feeds.clipboard_days) {
+            Some(s) => self.later(Tick::Expire, (s as u64 + 1).min(86400) * 1000),
+            None => self.cancel(Tick::Expire),
+        }
+    }
     /// The list has changed, and these pictures are no longer in it.
     pub fn forget_pictures(&mut self, gone: Vec<String>) {
         let ours = file("stash");
@@ -121,6 +138,7 @@ impl App {
         }
         self.unsaved.stash = true;
         self.after(Tick::Save, 500);
+        self.wait_to_expire();
         self.dirty |= topic::LISTS;
     }
     /// Large pictures come in one by one while somebody goes through the list.

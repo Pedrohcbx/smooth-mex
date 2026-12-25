@@ -19,8 +19,9 @@ O que merece atenção:
 | 4 | Endereços privados de agenda (`.ics`) em texto puro no `config.toml` | Quem tem o endereço lê a sua agenda | Protegidos com DPAPI, com migração |
 | 5 | O histórico do que você copia fica em texto puro em `stash.json` e na pasta `stash` | Idem ao item 3 | Continua em texto puro; ganha limite de idade e "apagar tudo" |
 | 6 | As cópias das agendas em `calendars\*.ics` ficam em texto puro | Mostram os compromissos, não o endereço | Não muda |
-| 7 | Um `config.broken.toml` antigo pode ter endereços de agenda em texto puro (`core/src/config.rs:400`) | Idem ao item 4 | Apague-o à mão se existir |
-| 8 | A interface é visível para leitores de tela (`shell/src/uia.rs`) | Um programa do seu usuário pode ler os textos dos painéis. A senha do Wi-Fi não é exposta | Não muda; é acessibilidade |
+| 7 | Um `config.broken.toml` antigo pode ter endereços de agenda em texto puro (`core/src/config.rs:400`) | Idem ao item 4 | Apague-o à mão, se existir |
+| 8 | Um endereço `https` que você adicionar em "Limites de IA" fica em texto puro no `config.toml` | Se o endereço tiver uma chave dentro dele, ela fica exposta | Não muda; não use endereços com chave |
+| 9 | A interface é visível para leitores de tela (`shell/src/uia.rs`) | Um programa do seu usuário pode ler os textos dos painéis. A senha do Wi-Fi não é exposta | Não muda; é acessibilidade |
 
 `cargo audit` 0.23.0, base de avisos de 24/12/2026 (1691 avisos): 44 dependências, **0 vulnerabilidades, 0 avisos**.
 O resultado vale para aquela data; o comando pode ser repetido a qualquer momento.

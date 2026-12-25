@@ -1,7 +1,21 @@
 # Changes
 
-What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
-those who use Smooth: what they will notice, in plain words.
+Written for those who use Smooth: what they will notice, in plain words.
+
+## Personal fork
+
+### New
+
+- The first start asks: full mode, or test mode beside the Windows taskbar.
+- `restaurar-barra.cmd` brings the taskbar back even when `smooth.exe` is gone.
+- What you copied is forgotten after seven days. *Settings → Privacy* has 1, 30 and never too. What you keep stays.
+- *Clear everything* is also under Win+V and in the settings, asks first, and clears what you keep as well.
+
+### Changed
+
+- Smooth no longer looks for new versions and never replaces itself.
+- Login codes are still offered in the pill, but no longer end up in the list. Those already in it are removed.
+- The private addresses of calendars are protected for your Windows account.
 
 ## 0.4.1
 

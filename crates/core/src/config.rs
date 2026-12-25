@@ -136,8 +136,8 @@ pub struct General {
     pub clock: Clock,
     pub week_starts_monday: bool,
     pub welcomed: bool,
-    /// Ask GitHub for new versions.
-    pub updates: bool,
+    /// The user has chosen to run instead of the Windows taskbar. Until then a start asks first.
+    pub full_mode: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -227,8 +227,11 @@ pub struct Games {
 #[serde(default)]
 pub struct Feeds {
     pub github: String,
+    /// Addresses as `secret::seal` writes them: whoever has one can read the calendar.
     pub calendars: Vec<String>,
     pub clipboard: bool,
+    /// After how many days a copied thing is forgotten, unless it is pinned. 0: never.
+    pub clipboard_days: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -261,7 +264,7 @@ impl Default for General {
             clock: Clock::Auto,
             week_starts_monday: true,
             welcomed: false,
-            updates: true,
+            full_mode: false,
         }
     }
 }
@@ -325,7 +328,7 @@ impl Default for Games {
 }
 impl Default for Feeds {
     fn default() -> Self {
-        Self { github: String::new(), calendars: vec![], clipboard: true }
+        Self { github: String::new(), calendars: vec![], clipboard: true, clipboard_days: 7 }
     }
 }
 
@@ -391,6 +394,7 @@ impl Config {
             self.look.accent.clear();
         }
         self.alerts.seconds = self.alerts.seconds.clamp(2, 60);
+        self.feeds.clipboard_days = self.feeds.clipboard_days.min(3650);
         self.home.focus_minutes = self.home.focus_minutes.clamp(1, 240);
     }
     pub fn load(path: &Path) -> Config {
@@ -417,6 +421,13 @@ mod tests {
         c.weather.town = Some(Town { name: "Łódź".into(), region: "PL".into(), lat: 51.7, lon: 19.4 });
         c.bar.pins = Some(vec!["a".into()]);
         assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
+    }
+    #[test]
+    fn older_files_get_the_careful_defaults() {
+        // `updates` is from the time when the program updated itself.
+        let c = Config::parse("[general]\nupdates = true\nwelcomed = true\n[feeds]\nclipboard = true\n");
+        assert_eq!((c.general.welcomed, c.general.full_mode, c.feeds.clipboard, c.feeds.clipboard_days), (true, false, true, 7));
+        assert_eq!(Config::parse("[feeds]\nclipboard_days = 4000000000\n").feeds.clipboard_days, 3650);
     }
     #[test]
     fn one_bad_value_costs_one_value() {
