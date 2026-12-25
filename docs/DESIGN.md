@@ -179,6 +179,10 @@ program, and `core/player.rs` puts the two together. If they do not fit there is
 announce changes to us, so it is read every 0.9 seconds, and only while the player, the pill's panel or the sound settings are open. The wheel changes this
 volume only over the slider, because over the closed island it tucks the music away.
 
+The words of a song come from LRCLIB (`core/lyrics.rs`), if the user wants them. A song is asked for once it has stayed for a moment, only while the island
+or the player can be seen, and once: also “nobody knows it” is remembered, until Smooth ends. Browsers are left out, because what plays there may be any page.
+One timer waits for the next line, so between two lines nothing runs.
+
 ## The settings
 
 Panels close when the keyboard goes elsewhere, and there is only one at a time. The settings are not one of them: they have a layer of their own

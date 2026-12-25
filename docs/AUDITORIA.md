@@ -51,6 +51,10 @@ você clica.
 **Depois da fase 1:** o `atualizar-smooth.cmd` acessa `github.com` e `release-assets.githubusercontent.com`, só quando você o abre, para
 baixar a última versão deste fork. O `smooth.exe` continua sem procurar nem baixar versões.
 
+**Letra da música:** só depois de ligada em *Configurações → Clima e contas*, `shell/src/jobs.rs` pergunta a `lrclib.net` por título, artista e
+duração, uma ou duas vezes por música. O que toca em navegador fica de fora (`core/src/player.rs`, `is_browser`). Nada é gravado em disco. O
+`platform/src/web.rs` continua fazendo só `GET` por `https`.
+
 ## Arquivos
 
 Os dados ficam em `%LOCALAPPDATA%\Smooth` (`platform/src/util.rs:39`; `SMOOTH_HOME` muda o lugar).

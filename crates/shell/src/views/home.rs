@@ -131,8 +131,10 @@ pub fn player(ui: &mut Ui) {
 
 /// The line with the volume, there only if the sound of the player is known.
 const LOUDNESS: f32 = 34.0;
+/// Three lines of the words, there only if they are known.
+const WORDS: f32 = 74.0;
 fn media_height(st: &State) -> f32 {
-    116.0 + if st.player_sound().is_some() { LOUDNESS } else { 0.0 }
+    116.0 + if st.player_sound().is_some() { LOUDNESS } else { 0.0 } + if st.words().is_empty() { 0.0 } else { WORDS }
 }
 fn media(ui: &mut Ui, r: Rect) {
     let (st, c) = (ui.st, ui.c);
@@ -144,6 +146,11 @@ fn media(ui: &mut Ui, r: Rect) {
         let mut line = a.cut_bottom(LOUDNESS);
         line.cut_top(LOUDNESS - 26.0);
         loudness(ui, line, s, tint);
+    }
+    if !st.words().is_empty() {
+        let mut lines = a.cut_bottom(WORDS);
+        lines.cut_top(8.0);
+        words(ui, lines, t.now());
     }
     let cover = a.cut_left(92.0);
     match &st.cover {
@@ -193,6 +200,17 @@ fn media(ui: &mut Ui, r: Rect) {
     if t.can_next {
         ui.icon_button(n, g::NEXT, tr("Next"), Act::Media(Cmd::Next));
     }
+}
+
+/// What is being sung, between the line before and the next one.
+fn words(ui: &Ui, mut r: Rect, now: f64) {
+    let (v, c) = (ui.st.words(), ui.c);
+    let i = smooth_core::lyrics::current(v, now);
+    let line = |i: Option<usize>| i.and_then(|i| v.get(i)).map_or("", |l| l.text.as_str());
+    ui.center(line(i.and_then(|i| i.checked_sub(1))), r.cut_top(20.0), 12.0, 400, c.faint);
+    let on = line(i);
+    ui.center(if on.is_empty() { "♪" } else { on }, r.cut_top(26.0), 14.0, 600, c.text);
+    ui.center(line(Some(i.map_or(0, |i| i + 1))), r.cut_top(20.0), 12.0, 400, c.dim);
 }
 
 /// The volume of the player alone, as in the volume mixer of Windows.

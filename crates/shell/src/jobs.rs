@@ -5,6 +5,7 @@ use smooth_core::date::{self, Date};
 use smooth_core::feeds::{self, Town, Weather};
 use smooth_core::i18n::tr;
 use smooth_core::ics::{self, Event};
+use smooth_core::lyrics::{self, Line, Song};
 use smooth_core::removal::Remove;
 use smooth_core::stash::{is_shot, Picture, StashKind};
 use smooth_core::usage::{self, Plan};
@@ -53,6 +54,8 @@ pub enum Msg {
     Towns(Vec<Town>),
     Events(Vec<Event>),
     Github(Vec<(Date, u8, u32)>),
+    /// The words of a song, none if nobody knows them. `None`: the service could not be asked.
+    Lyrics(Song, Option<Vec<Line>>),
     Limits(Vec<Plan>, Found),
     /// The threads of T3 Code, if they could be read.
     Agents(Option<Vec<Agent>>),
@@ -332,6 +335,36 @@ pub fn github(link: &Link, user: &str) {
         if let Ok(t) = os::web::get(&url) {
             link.send(Msg::Github(feeds::contributions(&t)));
         }
+    });
+}
+
+/// The words of a song. After an exact question comes at most one for its plain name.
+pub fn lyrics(link: &Link, song: Song) {
+    static QUIET: Mutex<Option<Instant>> = Mutex::new(None);
+    let link = link.clone();
+    thread("lyrics", move || {
+        let look = || {
+            for url in song.addresses() {
+                if QUIET.lock().unwrap().is_some_and(|t| t > Instant::now()) {
+                    return None;
+                }
+                let a = os::web::ask(&url).ok()?;
+                match a.code {
+                    200 => return Some(lyrics::answer(&a.text)),
+                    404 => {}
+                    code => {
+                        // It is too much for them, or they are in trouble.
+                        if code == 429 || a.wait.is_some() {
+                            *QUIET.lock().unwrap() = Some(Instant::now() + Duration::from_secs(a.wait.unwrap_or(60).clamp(1, 86400) as u64));
+                        }
+                        return None;
+                    }
+                }
+            }
+            Some(vec![])
+        };
+        let found = look();
+        link.send(Msg::Lyrics(song, found));
     });
 }
 

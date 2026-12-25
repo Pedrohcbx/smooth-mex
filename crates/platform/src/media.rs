@@ -48,7 +48,7 @@ impl PartialEq for Track {
         same_cover
             && (&self.app, &self.title, &self.artist, self.playing, self.duration, self.can_next, self.can_prev, self.can_seek, self.sources)
                 == (&o.app, &o.title, &o.artist, o.playing, o.duration, o.can_next, o.can_prev, o.can_seek, o.sources)
-            && (self.now() - o.now()).abs() < 1.5
+            && (self.now() - o.now()).abs() < 0.5
     }
 }
 

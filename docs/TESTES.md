@@ -119,3 +119,15 @@ exceção; guarde o nome da detecção.
 4. Passe pelo painel inicial, pelas configurações rápidas e por todas as páginas das configurações. Anote textos cortados ou estranhos.
 5. Em **Tarefas**, escreva `dentista amanhã às 15h30`: deve entrar no dia e na hora certos.
 6. No Iniciar, escreva `temporizador 10`: deve oferecer um temporizador de 10 minutos.
+
+# Letra da música
+
+1. Com tudo como veio, toque algo no Spotify: não aparece letra. Em *Configurações → Clima e contas → Música*, **Letra da música** deve estar desligado,
+   com o aviso de que título, artista e duração vão para o `lrclib.net`.
+2. Ligue e toque uma música conhecida. Em alguns segundos o verso cantado aparece no lugar do artista, na ilha. Abra o player: três versos, o do meio
+   em destaque.
+3. Confira se o verso troca na hora certa. Pause, avance pela barra e volte: a letra acompanha.
+4. Pule várias músicas depressa e pare em uma: só a última ganha letra.
+5. Toque algo instrumental ou pouco conhecido: fica o artista, sem espaço vazio no player.
+6. Toque um vídeo no navegador: não aparece letra.
+7. Desligue a internet e troque de música: tudo segue normal, sem letra. Desligue a opção: a letra some na hora.

@@ -7,6 +7,7 @@ use smooth_core::date::Date;
 use smooth_core::edit::TextBox;
 use smooth_core::feeds::{Town, Weather};
 use smooth_core::ics::Event;
+use smooth_core::lyrics::{self, Line, Song};
 use smooth_core::stash::{Sort, Stash};
 use smooth_core::store::{OwnEvent, ScreenTime, Todo};
 use smooth_core::tasks::Task;
@@ -326,6 +327,8 @@ pub struct State {
 
     pub track: Option<os::media::Track>,
     pub cover: Option<(Arc<Pixels>, Rc<Bitmap>, Option<Color>)>,
+    /// The words of the last songs, the newest last. Songs without any are there too, so that nobody asks again.
+    pub lyrics: Vec<(Song, Vec<Line>)>,
     pub levels: [f32; os::audio::BANDS],
     pub sound: os::audio::Sound,
     pub net: os::net::Net,
@@ -416,6 +419,7 @@ impl State {
             wanted: Default::default(),
             track: None,
             cover: None,
+            lyrics: vec![],
             levels: Default::default(),
             sound: Default::default(),
             net: Default::default(),
@@ -527,6 +531,22 @@ impl State {
         let i = smooth_core::player::sound_of(app, self.app(app).map_or("", |a| &a.target), &exes)?;
         self.sound.sessions.get(i)
     }
+    /// The song whose words may be looked up: only if the user wants that, and never what a browser shows.
+    pub fn song(&self) -> Option<Song> {
+        let t = self.track.as_ref().filter(|_| self.cfg.feeds.lyrics)?;
+        let browser = smooth_core::player::is_browser(&t.app, self.app(&t.app).map_or("", |a| &a.target));
+        Song::new(&t.title, &t.artist, t.duration).filter(|_| !browser)
+    }
+    /// The words of what plays, if there are any.
+    pub fn words(&self) -> &[Line] {
+        let s = self.song();
+        s.and_then(|s| self.lyrics.iter().find(|l| l.0 == s)).map_or(&[], |l| &l.1)
+    }
+    /// What is being sung; empty while nobody sings.
+    pub fn sung(&self) -> &str {
+        let (v, now) = (self.words(), self.track.as_ref().map_or(0.0, |t| t.now()));
+        lyrics::current(v, now).map_or("", |i| &v[i].text)
+    }
     /// Has an island anything to show?
     pub fn present(&self, i: Island) -> bool {
         i != Island::Music || self.track.is_some()
@@ -603,6 +623,20 @@ impl State {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_songs_are_looked_up_and_only_if_wanted() {
+        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true });
+        let track = crate::render::track;
+        st.track = Some(os::media::Track { app: "Spotify.exe".into(), ..track(None) });
+        assert!(st.song().is_none(), "it is off at first");
+        st.cfg.feeds.lyrics = true;
+        let song = st.song().unwrap();
+        assert!(st.words().is_empty() && st.sung().is_empty());
+        st.lyrics.push((song, lyrics::lines("[00:01.00] First\n[59:00.00] Last")));
+        assert_eq!((st.words().len(), st.sung()), (2, "First"));
+        st.track = Some(os::media::Track { app: "MSEdge".into(), ..track(None) });
+        assert!(st.song().is_none() && st.words().is_empty(), "a page in a browser stays there");
+    }
     #[test]
     fn a_holiday_lasts_all_day() {
         let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true });

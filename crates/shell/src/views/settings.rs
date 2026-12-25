@@ -432,6 +432,9 @@ fn rows(l: &mut List, p: Page) {
             l.field(tr("Add a calendar"), tr("Private .ics address from Google, Outlook or Apple"), Field::Calendar, "https://…");
             l.section(tr("Accounts"));
             l.field("GitHub", tr("Shows public contributions of this user"), Field::Github, tr("User name"));
+            l.section(tr("Music"));
+            l.toggle(tr("Lyrics"), tr("Sends the title, artist and length of each song to lrclib.net"), cfg.feeds.lyrics, |c| c.feeds.lyrics ^= true);
+            l.note(tr("The line being sung appears in the music island, and in the player with those around it. Not every song is known there. What plays in a browser is never sent."));
         }
         Page::Privacy => {
             l.section(tr("What stays here"));
@@ -446,7 +449,9 @@ fn rows(l: &mut List, p: Page) {
                 l.button(tr("What you copied"), "", tr("Clear everything"), Act::Open(What::Menu(Menu::StashClear)));
             }
             l.section(tr("What goes online"));
-            l.note(tr("Nothing, unless you switch it on: weather (Open-Meteo), calendars at the addresses you add, public contributions from GitHub. Web searches open in your browser."));
+            l.note(tr(
+                "Nothing, unless you switch it on: weather (Open-Meteo), calendars at the addresses you add, public contributions from GitHub, lyrics (LRCLIB). Web searches open in your browser.",
+            ));
             l.button(tr("Your data"), "", tr("Open folder"), Act::Url(smooth_platform::util::data_dir().to_string_lossy().into_owned()));
         }
         Page::About => {

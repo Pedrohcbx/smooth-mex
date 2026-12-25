@@ -29,6 +29,7 @@ light up from the point of the click, islands rise to meet the pointer. There is
 three speeds.
 
 **The music** has an island at the top, with the cover and a live sound wave. Click it and it grows into the player, which also has the volume of the app that plays.
+If you switch it on, the line being sung is there too.
 
 **The pill** in the middle shows what matters now: a running timer, the next event, a
 notification, a volume change, a microphone or camera in use, a login code to copy. Click it and it becomes the home panel:
@@ -145,6 +146,7 @@ There is no telemetry and no account. Nothing goes over the network until you sw
 |---|---|
 | Weather | what you type to find your town, to `geocoding-api.open-meteo.com`, then its coordinates, to `api.open-meteo.com` |
 | GitHub activity | the user name you enter, to `github.com`, for its public contributions page |
+| Lyrics | title, artist and length of each song that stays for a moment while the island or the player is in sight, to `lrclib.net`, which is where the words are; never what plays in a browser |
 | Calendars | a request to each `.ics` address you add |
 | AI plan limits | a request to each `https://` address you add, if any |
 | Updating, only when you open `atualizar-smooth.cmd` | a request for the last release of this fork to `github.com`, which sends it on to `release-assets.githubusercontent.com` for the files |

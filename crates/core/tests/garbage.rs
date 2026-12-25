@@ -57,6 +57,13 @@ fn calendars() {
 }
 
 #[test]
+fn words_of_songs() {
+    let ok = |v: Vec<lyrics::Line>| assert!(v.iter().all(|l| l.at.is_finite() && l.at >= 0.0) && v.is_sorted_by(|a, b| a.at <= b.at));
+    feed(&["[ar:A]\n[offset:-250]\n[00:01.50][01:02.25] One <00:02.00>two\n[00:04.00]\n[00:05] Three"], |t| ok(lyrics::lines(t)));
+    feed(&[r#"{"instrumental":false,"plainLyrics":"One","syncedLyrics":"[00:01.50] One\n[00:04.00] Two"}"#], |t| ok(lyrics::answer(t)));
+}
+
+#[test]
 fn network_answers() {
     feed(&[r#"{"results":[{"name":"London","latitude":51.5,"longitude":-0.1,"country":"UK","admin1":"England"}]}"#], |t| drop(feeds::towns(t)));
     feed(

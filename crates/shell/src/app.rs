@@ -65,6 +65,10 @@ pub enum Tick {
     Weather,
     Calendars,
     Github,
+    /// The song has stayed for a moment: look for its words.
+    Lyrics,
+    /// Another line is sung.
+    Line,
     Limits,
     Agents,
     /// Something that was copied may be too old now.
@@ -143,6 +147,8 @@ pub struct App {
     walls: HashMap<isize, Rc<Bitmap>>,
     /// How full each limit was at the last look: account, limit, length.
     used_up: HashMap<(String, String, i64), f32>,
+    /// The song whose words were asked for last, also in vain.
+    asked: Option<smooth_core::lyrics::Song>,
     /// When T3 Code last wrote something.
     agents_at: Option<(u64, std::time::SystemTime)>,
     // The pointer and the keyboard.
@@ -261,6 +267,7 @@ impl App {
             lister: wins::Lister::default(),
             walls: HashMap::new(),
             used_up: HashMap::new(),
+            asked: None,
             agents_at: None,
             hover: None,
             pointer: None,
@@ -483,6 +490,7 @@ impl App {
         } else if player && playing {
             self.after(Tick::Second, 1000);
         }
+        self.sing();
         // When does what the pill shows run out?
         let now = Instant::now();
         let ends = [self.st.volume_until, self.st.toast.as_ref().map(|t| t.until), self.st.code.as_ref().map(|c| c.until), self.st.shot.map(|s| s.until)];
@@ -501,6 +509,32 @@ impl App {
                     s.levels(&[0.0; 5], Duration::from_millis(250));
                 }
             }
+        }
+    }
+
+    /// Can the words of what plays be seen anywhere?
+    fn singing(&self) -> bool {
+        let bar = &self.st.cfg.bar;
+        let seen = |i| self.screens.iter().any(|s| s.sides.shows(i));
+        let island = seen(Island::Music) && !bar.tucked(Island::Music) || seen(Island::Pill) && self.st.pill() == Pill::Media;
+        let player = self.shown.panel.as_ref().is_some_and(|p| matches!(p.what, What::Home | What::Music));
+        self.visible && !self.game && self.st.track.as_ref().is_some_and(|t| t.playing) && (island || player)
+    }
+    /// Wait for the next line, or find out about the song if nothing is known yet.
+    fn sing(&mut self) {
+        self.cancel(Tick::Line);
+        let Some(song) = self.st.song().filter(|_| self.singing()) else { return };
+        if !self.st.lyrics.iter().any(|l| l.0 == song) {
+            if self.asked.as_ref() != Some(&song) {
+                self.asked = Some(song);
+                // Whoever skips through a list wants to hear none of these.
+                self.later(Tick::Lyrics, 1500);
+            }
+            return;
+        }
+        let now = self.st.track.as_ref().map_or(0.0, |t| t.now());
+        if let Some(s) = smooth_core::lyrics::next(self.st.words(), now) {
+            self.after(Tick::Line, (s * 1000.0) as u64 + 10);
         }
     }
 
@@ -623,6 +657,12 @@ impl App {
                     self.after(Tick::Github, 60 * 60_000);
                 }
             }
+            Tick::Lyrics => match self.st.song().filter(|s| self.singing() && self.asked.as_ref() == Some(s)) {
+                Some(s) => jobs::lyrics(&self.link, s),
+                // Out of sight by now. When it is back, so is the question.
+                None => self.asked = None,
+            },
+            Tick::Line => self.dirty |= topic::MEDIA,
             Tick::Limits => {
                 jobs::limits(&self.link, &self.st.cfg.ai);
                 self.after(Tick::Limits, if self.st.cfg.bar.has(Island::Ai) { 60_000 } else { 600_000 });
@@ -1005,6 +1045,16 @@ impl App {
             Msg::Github(v) => {
                 st.github = v;
                 self.dirty |= topic::GITHUB;
+            }
+            Msg::Lyrics(song, found) => {
+                if let Some(v) = found.filter(|_| st.cfg.feeds.lyrics) {
+                    st.lyrics.retain(|l| l.0 != song);
+                    if st.lyrics.len() >= 30 {
+                        st.lyrics.remove(0);
+                    }
+                    st.lyrics.push((song, v));
+                    self.dirty |= topic::MEDIA;
+                }
             }
             Msg::Limits(accounts, found) => {
                 if st.accounts != accounts || st.found != found {
@@ -1871,6 +1921,10 @@ impl App {
         }
         if was.ai != now.ai {
             self.after(Tick::Limits, 0);
+        }
+        if was.feeds.lyrics != now.feeds.lyrics {
+            self.st.lyrics.clear();
+            self.asked = None;
         }
         if was.feeds.github != now.feeds.github {
             self.st.github.clear();

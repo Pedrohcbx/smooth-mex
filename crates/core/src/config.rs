@@ -256,6 +256,8 @@ pub struct Feeds {
     pub clipboard: bool,
     /// After how many days a copied thing is forgotten, unless it is pinned. 0: never.
     pub clipboard_days: u32,
+    /// Look up the words of what plays. That tells the service which song it is, so it is off at first.
+    pub lyrics: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -487,7 +489,7 @@ impl Default for Games {
 }
 impl Default for Feeds {
     fn default() -> Self {
-        Self { github: String::new(), calendars: vec![], clipboard: true, clipboard_days: 7 }
+        Self { github: String::new(), calendars: vec![], clipboard: true, clipboard_days: 7, lyrics: false }
     }
 }
 
@@ -595,6 +597,7 @@ mod tests {
         let c = Config::parse("[general]\nupdates = true\nwelcomed = true\n[feeds]\nclipboard = true\n");
         assert_eq!((c.general.welcomed, c.general.full_mode, c.feeds.clipboard, c.feeds.clipboard_days), (true, false, true, 7));
         assert_eq!(Config::parse("[feeds]\nclipboard_days = 4000000000\n").feeds.clipboard_days, 3650);
+        assert!(!c.feeds.lyrics && Config::parse("[feeds]\nlyrics = true\n").feeds.lyrics, "songs are only looked up when somebody wants that");
     }
     #[test]
     fn one_bad_value_costs_one_value() {
