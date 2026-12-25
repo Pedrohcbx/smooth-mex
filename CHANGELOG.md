@@ -11,6 +11,10 @@ Written for those who use Smooth: what they will notice, in plain words.
 - What you copied is forgotten after seven days. *Settings → Privacy* has 1, 30 and never too. What you keep stays.
 - *Clear everything* is also under Win+V and in the settings, asks first, and clears what you keep as well.
 
+### Fixed
+
+- Smooth starts on a fresh Windows too, without the Visual C++ runtime installed.
+
 ### Changed
 
 - Smooth no longer looks for new versions and never replaces itself.

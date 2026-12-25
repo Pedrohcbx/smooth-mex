@@ -1,0 +1,4 @@
+# The C runtime goes into the program. A fresh Windows does not have Microsoft's, and one file should be all it takes.
+# RUSTFLAGS in the environment replaces this, so the workflow says it again.
+[target.'cfg(all(windows, target_env = "msvc"))']
+rustflags = ["-Ctarget-feature=+crt-static"]

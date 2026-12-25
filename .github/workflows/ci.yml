@@ -12,7 +12,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  RUSTFLAGS: -Dwarnings
+  # The second one is from .cargo/config.toml, which this replaces.
+  RUSTFLAGS: -Dwarnings -Ctarget-feature=+crt-static
 
 # Actions are pinned by commit: a tag can be moved to other code, a commit cannot.
 jobs:
@@ -44,6 +45,12 @@ jobs:
       - run: rustup update stable --no-self-update && rustup default stable
       - run: cargo build --release --locked -p smooth-shell
       - run: target\release\smooth.exe --version
+      # The runner has Microsoft's C runtime, a fresh Windows does not. So look, instead of only starting it.
+      - name: It needs no C runtime beside it
+        run: |
+          $text = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes("$PWD\target\release\smooth.exe"))
+          $found = [regex]::Matches($text, '(?i)(vcruntime|msvcp|api-ms-win-crt)[\w-]*\.dll').Value | Sort-Object -Unique
+          if ($found) { throw "It needs $found" }
       - name: Put it together, with its SHA-256
         run: |
           New-Item -ItemType Directory out | Out-Null
