@@ -174,6 +174,11 @@ A group that never hides has the windows end next to it, or lies over them (`flo
 island shrinks to a mark at the edge, which stays whatever `hide` says and goes only when something is full screen. The mark is the island itself, painted
 as a line, so the same springs take it there and back.
 
+The volume in the player is that of one app, the same as in the volume mixer of Windows. Windows names what plays by an app id and what sounds by a
+program, and `core/player.rs` puts the two together. If they do not fit there is no slider, rather than one for the wrong app. The mixer does not
+announce changes to us, so it is read every 0.9 seconds, and only while the player, the pill's panel or the sound settings are open. The wheel changes this
+volume only over the slider, because over the closed island it tucks the music away.
+
 ## The settings
 
 Panels close when the keyboard goes elsewhere, and there is only one at a time. The settings are not one of them: they have a layer of their own

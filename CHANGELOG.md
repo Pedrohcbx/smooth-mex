@@ -10,6 +10,8 @@ Written for those who use Smooth: what they will notice, in plain words.
   and a button that puts it in place.
 - *Settings → Updates* lists the other published versions too. Each one gets back the settings it had when you used it last.
 - The side of the settings always shows which version is running.
+- The open player has a volume of its own. It is that of the app that plays, such as Spotify, and leaves the volume of Windows and of every
+  other app alone. Drag it, turn the wheel over it, or click the speaker to mute.
 
 ### Changed
 
