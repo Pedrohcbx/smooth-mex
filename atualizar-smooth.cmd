@@ -205,11 +205,12 @@ if not exist "%~1" exit /b 0
 for /f %%h in ('%SYS%\certutil.exe -hashfile "%~1" SHA256 ^| %SYS%\findstr.exe /r /x /c:"[0-9a-fA-F][0-9a-fA-F]*"') do set "HASH=%%h"
 exit /b 0
 
-rem :number: the version of the program here, in NUMBER, or nothing if it does not say one.
+rem :number: the version of the program here, in NUMBER. 0.5.0 is the only published one that cannot say it to a script.
 :number
 set "NUMBER="
 for /f "tokens=2" %%v in ('.\smooth.exe --version 2^>nul') do set "NUMBER=%%v"
 if defined NUMBER for /f "eol=0 delims=0123456789." %%c in ("%NUMBER%") do set "NUMBER="
+if not defined NUMBER set "NUMBER=0.5.0"
 exit /b 0
 
 rem :renew <script>: the published one in place of the one here. This file itself has to wait for the very end.
