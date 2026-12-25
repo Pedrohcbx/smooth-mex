@@ -86,9 +86,13 @@ jobs:
         run: |
           New-Item -ItemType Directory pictures | Out-Null
           foreach ($v in 'home', 'clips', 'menu-clear', 'settings-privacy', 'about') {
-            foreach ($look in 'dark', 'light', 'pl') {
+            foreach ($look in 'dark', 'light', 'pt') {
               Start-Process out\smooth.exe -Wait -ArgumentList '--render', $v, "pictures\$v-$look.png", $look
             }
+          }
+          # Portuguese texts are longer, so more of them are looked at.
+          foreach ($v in 'bar', 'month', 'notes', 'start', 'clips-pictures', 'quick', 'wifi', 'sound', 'power', 'weather', 'menu', 'menu-start', 'welcome0', 'welcome1', 'welcome2', 'widget-ai', 'widget-memory', 'pill-timer', 'settings-general', 'settings-look', 'settings-bar', 'settings-home', 'settings-search', 'settings-alerts', 'settings-keys', 'settings-accounts', 'settings-ai') {
+            Start-Process out\smooth.exe -Wait -ArgumentList '--render', $v, "pictures\$v-pt.png", 'pt'
           }
           if (-not (Get-ChildItem pictures)) { throw 'No pictures' }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

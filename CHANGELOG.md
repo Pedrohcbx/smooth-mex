@@ -17,6 +17,8 @@ Written for those who use Smooth: what they will notice, in plain words.
 
 ### Changed
 
+- Brazilian Portuguese takes the place of Polish, also when you write a to-do: *dentista amanhã às 15h30*. The language no longer follows
+  Windows: it is English until you choose another under *Settings → General*.
 - Smooth no longer looks for new versions and never replaces itself.
 - Login codes are still offered in the pill, but no longer end up in the list. Those already in it are removed.
 - The private addresses of calendars are protected for your Windows account.
