@@ -15,9 +15,10 @@ if /I "%~1"=="/q" set "QUIET=1"
 if /I "%~1"=="/from" (
   set "FROM=file:///%~f2"
   set "PROTO==file"
-  shift
+  shift /1
 )
-shift
+rem From 1 on: a plain shift would move the path of this file, %%0, as well.
+shift /1
 goto args
 :ready
 set "FROM=%FROM:\=/%"
