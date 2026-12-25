@@ -70,3 +70,12 @@ Só depois de tudo acima. Salve seu trabalho e deixe o `RECUPERAR.md` aberto no 
 1. Teste barra, menu Iniciar, `Alt+Tab`, `Win+V`, um print e uma notificação.
 2. Rode o `restaurar-barra.cmd` uma vez com o Smooth aberto, para saber que funciona aqui.
 3. Use por um dia antes de ligar **Start with Windows**.
+
+# Idioma
+
+1. Abra o Smooth. Mesmo com o Windows em português, tudo deve estar em inglês.
+2. Em *Settings → General*, **Language** deve ter só **English** e **Português**. Escolha **Português**: os textos mudam na hora.
+3. Saia e abra de novo: continua em português, até a pergunta do início.
+4. Passe pelo painel inicial, pelas configurações rápidas e por todas as páginas das configurações. Anote textos cortados ou estranhos.
+5. Em **Tarefas**, escreva `dentista amanhã às 15h30`: deve entrar no dia e na hora certos.
+6. No Iniciar, escreva `temporizador 10`: deve oferecer um temporizador de 10 minutos.

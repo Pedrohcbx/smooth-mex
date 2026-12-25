@@ -50,7 +50,10 @@ choice!(MotionStyle { Springy, Calm });
 choice!(MotionSpeed { Normal, Relaxed, Snappy });
 choice!(Clock { Auto, H24, H12 });
 choice!(Units { Celsius, Fahrenheit });
-choice!(Lang { Auto, En, Pl });
+choice!(
+    /// Not taken from Windows: English until the user chooses.
+    Lang { En, Pt }
+);
 choice!(Size { Normal, Small, Large, Larger });
 choice!(Engine { Google, DuckDuckGo, Bing, Brave });
 
@@ -270,7 +273,7 @@ pub struct Ai {
 impl Default for General {
     fn default() -> Self {
         Self {
-            language: Lang::Auto,
+            language: Lang::En,
             name: String::new(),
             size: Size::Normal,
             replace_taskbar: true,
@@ -571,6 +574,15 @@ mod tests {
             assert_eq!(c.bar.groups.iter().flat_map(|g| &g.islands).filter(|i| **i == must).count(), 1);
         }
         assert_eq!(Config::parse("not toml ["), Config::default());
+    }
+    #[test]
+    fn english_until_told_otherwise() {
+        let lang = |s: &str| Config::parse(&format!("[general]\nlanguage = \"{s}\"\nname = \"Ana\"\n")).general;
+        // `auto` and `pl` are from the time when there was Polish.
+        for old in ["auto", "pl", "en"] {
+            assert_eq!((lang(old).language, lang(old).name.as_str()), (Lang::En, "Ana"), "{old}");
+        }
+        assert_eq!((lang("pt").language, Config::default().general.language), (Lang::Pt, Lang::En));
     }
     #[test]
     fn one_row_becomes_groups() {

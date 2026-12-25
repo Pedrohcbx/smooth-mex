@@ -23,6 +23,8 @@ Written for those who use Smooth: what they will notice, in plain words.
 
 ### Changed
 
+- Brazilian Portuguese takes the place of Polish, also when you write a to-do: *dentista amanhã às 15h30*. The language no longer follows
+  Windows: it is English until you choose another under *Settings → General*.
 - The pill no longer shows the music, unless its island is switched off.
 - `config.toml` has `[[bar.groups]]` instead of `edge` and `order`. Older files are converted.
 - Smooth no longer looks for new versions and never replaces itself.

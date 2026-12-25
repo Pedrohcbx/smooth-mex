@@ -1,4 +1,4 @@
-//! "Dentist tomorrow 3pm" / "Dentysta jutro 15:30" → a title, a day and maybe a time.
+//! "Dentist tomorrow 3pm" / "Dentista amanhã 15:30" → a title, a day and maybe a time.
 use crate::date::Date;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -9,14 +9,15 @@ pub struct Entry {
     pub minutes: Option<i64>,
 }
 
+/// Short Portuguese names are left out: "ter" and "dom" are words of their own.
 const DAYS: [&[&str]; 7] = [
-    &["monday", "mon", "poniedziałek", "poniedzialek", "pon"],
-    &["tuesday", "tue", "wtorek", "wt"],
-    &["wednesday", "wed", "środa", "środę", "sroda", "srode", "śr"],
-    &["thursday", "thu", "czwartek", "czw"],
-    &["friday", "fri", "piątek", "piatek", "pt"],
-    &["saturday", "sat", "sobota", "sobotę", "sobote", "sob"],
-    &["sunday", "sun", "niedziela", "niedzielę", "niedziele", "nd"],
+    &["monday", "mon", "segunda", "segunda-feira"],
+    &["tuesday", "tue", "terça", "terca", "terça-feira", "terca-feira"],
+    &["wednesday", "wed", "quarta", "quarta-feira"],
+    &["thursday", "thu", "quinta", "quinta-feira"],
+    &["friday", "fri", "sexta", "sexta-feira"],
+    &["saturday", "sat", "sábado", "sabado"],
+    &["sunday", "sun", "domingo"],
 ];
 
 fn time(tok: &str) -> Option<i64> {
@@ -39,7 +40,13 @@ fn time(tok: &str) -> Option<i64> {
         Some(_) => return None,
         None => h,
     };
-    ((0..24).contains(&h) && (0..60).contains(&m)).then_some(h * 60 + m)
+    ((0..24).contains(&h) && (0..60).contains(&m)).then(|| h * 60 + m)
+}
+
+/// `15h` and `15h30`. Only after "às", or "study 2h" would be an appointment.
+fn hour(tok: &str) -> Option<i64> {
+    let (h, m) = tok.split_once('h')?;
+    time(&format!("{h}:{}", if m.is_empty() { "00" } else { m }))
 }
 
 pub fn parse(text: &str, today: Date) -> Option<Entry> {
@@ -62,7 +69,8 @@ pub fn parse(text: &str, today: Date) -> Option<Entry> {
                     continue;
                 }
             }
-            if let Some(m) = time(&low) {
+            let after = words.last().is_some_and(|w| ["às", "as"].contains(&w.to_lowercase().as_str()));
+            if let Some(m) = time(&low).or_else(|| hour(&low).filter(|_| after)) {
                 minutes = Some(m);
                 drop_joiner(&mut words);
                 continue;
@@ -70,9 +78,13 @@ pub fn parse(text: &str, today: Date) -> Option<Entry> {
         }
         if day == today {
             let hit = match low.as_str() {
-                "today" | "dzisiaj" | "dziś" | "dzis" => Some(today),
-                "tomorrow" | "jutro" => Some(today.add(1)),
-                "pojutrze" => Some(today.add(2)),
+                "today" | "hoje" => Some(today),
+                "tomorrow" => Some(today.add(1)),
+                "amanhã" | "amanha" => {
+                    let after = words.len() >= 2 && words[words.len() - 2..].join(" ").to_lowercase() == "depois de";
+                    words.truncate(words.len() - if after { 2 } else { 0 });
+                    Some(today.add(if after { 2 } else { 1 }))
+                }
                 _ => DAYS.iter().position(|n| n.contains(&low.as_str())).map(|wd| {
                     let ahead = (wd as i64 - today.weekday() as i64).rem_euclid(7);
                     today.add(if ahead == 0 { 7 } else { ahead })
@@ -91,7 +103,7 @@ pub fn parse(text: &str, today: Date) -> Option<Entry> {
 }
 
 fn drop_joiner(words: &mut Vec<&str>) {
-    if words.last().is_some_and(|w| ["at", "on", "o", "w", "we", "na", "@"].contains(&w.to_lowercase().as_str())) {
+    if words.last().is_some_and(|w| ["at", "on", "às", "as", "em", "no", "na", "@"].contains(&w.to_lowercase().as_str())) {
         words.pop();
     }
 }
@@ -113,9 +125,9 @@ pub fn duration(text: &str) -> Option<i64> {
             return Some(());
         }
         let k = match unit.as_str() {
-            "h" | "hr" | "hour" | "hours" | "godz" | "g" => 3600,
-            "m" | "min" | "mins" | "minutes" | "minut" => 60,
-            "s" | "sec" | "secs" | "sek" => 1,
+            "h" | "hr" | "hour" | "hours" | "hora" | "horas" => 3600,
+            "m" | "min" | "mins" | "minutes" | "minuto" | "minutos" => 60,
+            "s" | "sec" | "secs" | "seg" | "segundo" | "segundos" => 1,
             _ => return None,
         };
         total = total.checked_add(num.parse::<i64>().ok()?.checked_mul(k)?)?;
@@ -147,16 +159,20 @@ mod tests {
         let p = |s: &str| parse(s, t).map(|e| (e.title, e.day, e.minutes));
         assert_eq!(p("Dentist 3pm"), Some(("Dentist".into(), t, Some(900))));
         assert_eq!(p("Dentist at 3 pm tomorrow"), Some(("Dentist".into(), t.add(1), Some(900))));
-        assert_eq!(p("Dentysta jutro o 15:30"), Some(("Dentysta".into(), t.add(1), Some(930))));
+        assert_eq!(p("Dentista amanhã às 15:30"), Some(("Dentista".into(), t.add(1), Some(930))));
         assert_eq!(p("Call Sam on Friday"), Some(("Call Sam".into(), t.add(1), None)));
-        assert_eq!(p("Obiad w czwartek 12.00"), Some(("Obiad".into(), t.add(7), Some(720))));
+        assert_eq!(p("Almoço na quinta-feira 12.00"), Some(("Almoço".into(), t.add(7), Some(720))));
+        assert_eq!(p("Reunião depois de amanhã às 15h30"), Some(("Reunião".into(), t.add(2), Some(930))));
+        assert_eq!(p("Academia no sábado às 9h"), Some(("Academia".into(), t.add(2), Some(540))));
+        assert_eq!(p("Study 2h"), Some(("Study 2h".into(), t, None)));
         assert_eq!(p("Buy 2 tickets"), Some(("Buy 2 tickets".into(), t, None)));
+        assert_eq!(p("Lunch 999999999999999999:00"), Some(("Lunch 999999999999999999:00".into(), t, None)));
         assert_eq!(p("15:00"), None);
         assert_eq!(p("  "), None);
     }
     #[test]
     fn durations() {
-        for (s, v) in [("25", 1500), ("10m", 600), ("1h 30m", 5400), ("1h30", 0), ("90s", 90), ("1:30", 90), ("5 min", 300), ("0", 0), ("abc", 0), ("99999999999999999999h", 0)] {
+        for (s, v) in [("25", 1500), ("10m", 600), ("1h 30m", 5400), ("1h30", 0), ("90s", 90), ("1:30", 90), ("5 min", 300), ("2 horas", 7200), ("0", 0), ("abc", 0), ("99999999999999999999h", 0)] {
             assert_eq!(duration(s).unwrap_or(0), v, "{s}");
         }
     }
