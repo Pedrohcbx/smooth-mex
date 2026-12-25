@@ -107,6 +107,18 @@ try {
   Untouched
   Check (Runs 'one') 'version one runs again'
 
+  Fresh 'another-copy'
+  # As if version one were installed, and the script beside the downloaded files were started.
+  $local = $env:LOCALAPPDATA
+  $env:LOCALAPPDATA = "$root\another-copy\local"
+  $installed = "$env:LOCALAPPDATA\Programs\Smooth"
+  New-Item -ItemType Directory $installed | Out-Null
+  Copy-Item "$here\*" $installed
+  try { Check ((Update 'S') -eq 0) 'it ends well' } finally { $env:LOCALAPPDATA = $local }
+  Check ((Get-FileHash "$installed\smooth.exe").Hash -eq $two) 'the installed program is the new one'
+  Check ((Sum 'smooth.exe') -eq $one) 'the other copy is left alone'
+  Check (Runs 'two') 'version two runs'
+
   Fresh 'wrong-sum'
   Add-Content "$from\smooth.exe" 'x'
   Check ((Update) -eq 1) 'it stops'

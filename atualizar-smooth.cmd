@@ -1,6 +1,7 @@
 @echo off
 rem Puts the newest published smooth.exe in place of the one in this folder. Runs only when somebody starts it.
 rem Uses nothing but what Windows brings, needs no administrator, and never argues with the virus scanner.
+rem A copy in another folder, such as the downloaded one, hands over to the one that is installed.
 rem   /q              does not wait for a key at the end
 rem   /from <folder>  takes the files from a folder instead of the network; for the automatic checks
 setlocal DisableDelayedExpansion
@@ -9,6 +10,7 @@ set "PAGE=https://github.com/Pedrohcbx/smooth-mex/releases/latest"
 set "FROM=%PAGE%/download"
 set "PROTO==https"
 set "QUIET="
+set "ARGS=%*"
 :args
 if "%~1"=="" goto ready
 if /I "%~1"=="/q" set "QUIET=1"
@@ -28,6 +30,13 @@ echo.
 echo  Atualizar o Smooth
 echo  ------------------
 cd /d "%~dp0" || goto folder
+set "HOME=%LOCALAPPDATA%\Programs\Smooth"
+if /I "%CD%"=="%HOME%" goto here
+if not exist "%HOME%\smooth.exe" goto here
+if not exist "%HOME%\atualizar-smooth.cmd" goto here
+echo  O Smooth instalado fica em outra pasta. Passando para o atualizador de la.
+"%HOME%\atualizar-smooth.cmd" %ARGS%
+:here
 echo  Pasta: %CD%
 echo.
 if not exist smooth.exe goto missing

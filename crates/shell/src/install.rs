@@ -134,6 +134,13 @@ pub fn refresh() {
     let _ = util::reg_set_u32(HKEY_CURRENT_USER, REMOVE, "EstimatedSize", size);
 }
 
+/// Whether our shortcuts were written a moment ago: before this copy could hear about it, and maybe not yet in the
+/// list Windows keeps.
+pub fn fresh() -> bool {
+    let age = |p: PathBuf| p.metadata().ok()?.modified().ok()?.elapsed().ok();
+    [shortcut(), update_shortcut()].into_iter().filter_map(age).any(|t| t < Duration::from_secs(60))
+}
+
 /// Undo all of it. Settings and lists are deleted only when the user says so.
 pub fn uninstall() -> Done {
     let ask = |text: &str, kind| unsafe { MessageBoxW(None, &HSTRING::from(text), &HSTRING::from(APP), kind | MB_SETFOREGROUND) };

@@ -259,6 +259,7 @@ and a second unsigned program that downloads others could not.
 - The sum comes from the same place as the program. It finds a broken download, not somebody who can publish in this repository. Publishing is therefore
   only done by hand (`release.yml`), and the job that may write runs nothing from the repository.
 - The scripts do not replace themselves; they say when the release has another one.
+- A copy of the script in another folder hands over to the installed one. Otherwise it would update the downloaded program and then start that.
 
 `install::refresh` only corrects the version *Installed apps* shows. `.github/update-test.ps1` tries all of this with a stand-in for the program.
 
