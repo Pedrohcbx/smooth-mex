@@ -55,6 +55,10 @@ choice!(
     Lang { En, Pt }
 );
 choice!(Size { Normal, Small, Large, Larger });
+choice!(
+    /// What the music shows while it is closed.
+    Tune { Cover, Title, Artist, Wave, Buttons }
+);
 choice!(Engine { Google, DuckDuckGo, Bing, Brave });
 
 impl Size {
@@ -130,6 +134,8 @@ pub struct Group {
     pub tucked: bool,
     /// The screen it is on: `MAIN`, or one by its `layout::screen_key`. `None`: on every one.
     pub monitor: Option<String>,
+    /// `None`: like everything else, see `Config::zoom`.
+    pub size: Option<Size>,
     pub islands: Vec<Island>,
 }
 /// A whole arrangement of islands that waits for its turn.
@@ -203,6 +209,7 @@ pub struct Bar {
     pub layouts: Vec<Layout>,
     /// Only while the bar never hides.
     pub reserve_space: bool,
+    pub music: Vec<Tune>,
     pub magnify: bool,
     pub labels: bool,
     /// App ids. `None` until the first change: then the taskbar's own pins are used.
@@ -330,6 +337,7 @@ impl Default for Bar {
             hide: Hide::Never,
             layouts: vec![],
             reserve_space: true,
+            music: vec![Tune::Cover, Tune::Title, Tune::Artist, Tune::Wave],
             magnify: true,
             labels: true,
             pins: None,
@@ -375,9 +383,27 @@ impl Bar {
     pub fn hides(&self, g: &Group) -> Hide {
         g.hide.unwrap_or(self.hide)
     }
-    /// Is there anything at that edge that never hides, and that windows should end at? `on` says what counts.
+    /// What at that edge never hides, so that windows should end at it. `on` says what counts.
+    fn staying(&self, e: Edge, on: impl Fn(&Group) -> bool) -> impl Iterator<Item = &Group> {
+        self.groups.iter().filter(move |g| on(g) && g.edge == e && self.hides(g) == Hide::Never && !g.float && !g.tucked)
+    }
     pub fn stays(&self, e: Edge, on: impl Fn(&Group) -> bool) -> bool {
-        self.groups.iter().any(|g| on(g) && g.edge == e && self.hides(g) == Hide::Never && !g.float && !g.tucked)
+        self.staying(e, on).next().is_some()
+    }
+    /// Show or leave out a part of the closed music. Something has to be left to click at.
+    pub fn show_tune(&mut self, t: Tune, on: bool) {
+        self.music.retain(|x| *x != t);
+        if on {
+            self.music.push(t);
+        }
+        self.mend_tunes();
+    }
+    fn mend_tunes(&mut self) {
+        // They have their places, whatever order they are named in.
+        self.music = Tune::ALL.iter().copied().filter(|t| self.music.contains(t)).collect();
+        if self.music.iter().all(|t| *t == Tune::Wave) {
+            self.music.insert(0, Tune::Cover);
+        }
     }
     /// Is only the mark left of that island?
     pub fn tucked(&self, i: Island) -> bool {
@@ -421,9 +447,9 @@ impl Bar {
     pub fn part(&mut self, i: Island, edge: Edge, align: Align, offset: f32) {
         // Alone already, it keeps how it behaves.
         let was = self.home(i).map(|k| self.groups[k].clone()).filter(|g| g.islands.len() == 1);
-        // From a row it only takes along the screen.
-        let monitor = self.home(i).and_then(|k| self.groups[k].monitor.clone());
-        let was = was.unwrap_or_else(|| Group { monitor, ..if i == Island::Music { Group::music() } else { Group::default() } });
+        // From a row it only takes along the screen and the size.
+        let (monitor, size) = self.home(i).map_or((None, None), |k| (self.groups[k].monitor.clone(), self.groups[k].size));
+        let was = was.unwrap_or_else(|| Group { monitor, size, ..if i == Island::Music { Group::music() } else { Group::default() } });
         self.take(i);
         self.groups.push(Group { edge, align, offset, islands: vec![i], ..was });
         self.tidy();
@@ -502,6 +528,7 @@ impl Bar {
     }
     fn repair(&mut self) {
         self.mend();
+        self.mend_tunes();
         self.layout = self.layout.trim().chars().take(40).collect();
         for mut l in std::mem::take(&mut self.layouts) {
             l.name = self.free_name(&l.name);
@@ -622,6 +649,9 @@ impl Config {
             } else if let Some(g) = Bar::from_row(bar) {
                 c.bar.groups = g;
             }
+            if let Some(v) = bar.get("music").and_then(|v| v.as_array()) {
+                c.bar.music = each(v);
+            }
             if let Some(v) = bar.get("layouts").and_then(|v| v.as_array()) {
                 let groups = |l: &toml::Value| l.get("groups").and_then(|v| v.as_array()).map_or(vec![], |v| v.iter().map(Group::read).collect());
                 // Without an island it was nothing anybody arranged.
@@ -636,6 +666,14 @@ impl Config {
         }
         c.repair();
         c
+    }
+    /// How large a group is, compared with everything else.
+    pub fn zoom(&self, g: &Group) -> f32 {
+        g.size.map_or(1.0, |s| s.factor() / self.general.size.factor())
+    }
+    /// The largest of what windows should end at on that edge; `None` if there is nothing.
+    pub fn kept(&self, e: Edge, on: impl Fn(&Group) -> bool) -> Option<f32> {
+        self.bar.staying(e, on).map(|g| self.zoom(g)).reduce(f32::max)
     }
     pub fn repair(&mut self) {
         self.bar.repair();
@@ -795,6 +833,37 @@ mod tests {
         let g = &b.layouts[0].groups;
         assert_eq!((g.len(), &g[0].islands, &g[1].islands, g[2].float), (3, &vec![Status, Pill, Apps], &vec![Cpu], true));
         assert_eq!(Config::parse("[bar]\nlayouts = 3\n").bar, Bar::default());
+    }
+    #[test]
+    fn groups_have_a_size() {
+        use Island::*;
+        let mut c =
+            Config::parse("[general]\nsize = \"large\"\n[[bar.groups]]\nislands = [\"apps\"]\nsize = \"huge\"\n[[bar.groups]]\nedge = \"top\"\nsize = \"larger\"\nislands = [\"cpu\", \"disk\"]\n");
+        assert_eq!((c.bar.groups[0].size, c.zoom(&c.bar.groups[0])), (None, 1.0));
+        assert!((c.zoom(&c.bar.groups[1]) * Size::Large.factor() - Size::Larger.factor()).abs() < 1e-5);
+        // The largest one decides where windows end.
+        c.bar.groups.push(Group { edge: Edge::Top, size: Some(Size::Small), islands: vec![Ai], ..Default::default() });
+        assert_eq!(c.kept(Edge::Top, |_| true), Some(c.zoom(&c.bar.groups[1])));
+        assert_eq!((c.kept(Edge::Bottom, |_| true), c.kept(Edge::Bottom, |_| false)), (Some(1.0), None));
+        c.bar.part(Cpu, Edge::Bottom, Align::Left, 0.0);
+        assert_eq!(c.bar.groups.last().unwrap().size, Some(Size::Larger), "it stays as it was seen");
+        assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
+    }
+    #[test]
+    fn the_closed_music_always_shows_something() {
+        use Tune::*;
+        let of = |s: &str| Config::parse(&format!("[bar]\nmusic = {s}\n")).bar.music;
+        assert_eq!(of("[\"wave\", \"title\", \"title\"]"), [Title, Wave]);
+        assert_eq!((of("[]"), of("[\"wave\"]")), (vec![Cover], vec![Cover, Wave]));
+        assert_eq!(of("[\"lyrics\", \"title\"]"), [Title]);
+        let mut b = Bar::default();
+        for t in [Cover, Title, Artist, Wave] {
+            b.show_tune(t, false);
+        }
+        assert_eq!(b.music, [Cover]);
+        b.show_tune(Buttons, true);
+        b.show_tune(Cover, false);
+        assert_eq!(b.music, [Buttons]);
     }
     #[test]
     fn older_settings_are_kept_once() {

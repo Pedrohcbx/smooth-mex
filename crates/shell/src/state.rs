@@ -581,6 +581,10 @@ impl State {
             Pill::Idle
         }
     }
+    /// How large an island is, compared with everything else.
+    pub fn zoom(&self, i: Island) -> f32 {
+        self.cfg.bar.home(i).map_or(1.0, |k| self.cfg.zoom(&self.cfg.bar.groups[k]))
+    }
     /// T3 Code, if it is installed.
     pub fn t3(&self) -> Option<&os::apps::App> {
         self.apps.iter().find(|a| a.name.starts_with("T3 Code"))

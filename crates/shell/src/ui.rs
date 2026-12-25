@@ -186,6 +186,12 @@ pub struct Ctx {
     pub w: f32,
     pub h: f32,
 }
+impl Ctx {
+    /// The same screen, for something that is drawn that much larger.
+    pub fn at(self, zoom: f32) -> Ctx {
+        Ctx { w: self.w / zoom, h: self.h / zoom, ..self }
+    }
+}
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Kind {

@@ -10,13 +10,19 @@ use std::cmp::Ordering;
 
 pub const GAP: f32 = 8.0;
 pub const MARGIN: f32 = 8.0;
-/// The strip kept free for the bar.
-pub const STRIP: f32 = bar::PILL_H + MARGIN * 2.0 - 4.0;
+/// The strip kept free for a bar that large.
+pub fn strip(zoom: f32) -> f32 {
+    bar::PILL_H * zoom + MARGIN * 2.0 - 4.0
+}
+/// The largest there is at that edge of the screen.
+pub fn largest(st: &State, ctx: Ctx, edge: Edge) -> f32 {
+    st.cfg.bar.groups.iter().filter(|g| g.edge == edge && st.on(g, ctx.monitor)).map(|g| st.cfg.zoom(g)).reduce(f32::max).unwrap_or(1.0)
+}
 
 /// The top of an island at rest, at that edge.
-pub fn shelf(ctx: Ctx, edge: Edge, i: Island) -> f32 {
-    let mid = MARGIN + bar::PILL_H / 2.0;
-    (if edge == Edge::Bottom { ctx.h - mid } else { mid }) - bar::rest(i) / 2.0
+pub fn shelf(ctx: Ctx, edge: Edge, i: Island, zoom: f32) -> f32 {
+    let mid = MARGIN + bar::PILL_H * zoom / 2.0;
+    (if edge == Edge::Bottom { ctx.h - mid } else { mid }) - bar::rest(i) * zoom / 2.0
 }
 
 /// What of a group fits on the screen. For the apps it fills in `ctx.apps`.
@@ -60,7 +66,13 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
             continue;
         }
         let order: Vec<_> = g.islands.iter().copied().filter(|i| st.present(*i)).collect();
-        let mut placed = row(&fitting(st, sh, ctx, &order), ctx.w, GAP);
+        // What it holds is measured in its own units, and placed in those of the screen.
+        let zoom = st.cfg.zoom(g);
+        let mut inner = ctx.at(zoom);
+        let mut items = fitting(st, sh, &mut inner, &order);
+        ctx.apps = inner.apps;
+        items.iter_mut().for_each(|i| i.w *= zoom);
+        let mut placed = row(&items, ctx.w, GAP);
         let (Some(first), Some(last)) = (placed.first().copied(), placed.last().copied()) else { continue };
         let w = last.x + last.w - first.x;
         let there: Vec<_> = taken.iter().filter(|t| t.0 == g.edge).map(|t| t.1).collect();
@@ -85,11 +97,11 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
         for p in placed {
             let h = match grown {
                 Some((i, s)) if i == p.kind => s.1,
-                _ => bar::size(st, sh, *ctx, p.kind).1,
+                _ => bar::size(st, sh, ctx.at(zoom), p.kind).1 * zoom,
             };
             // A mark lies right at the edge, unless its island is open.
-            let y = match shelf(*ctx, g.edge, p.kind) {
-                _ if g.tucked && h == bar::MARK.1 => {
+            let y = match shelf(*ctx, g.edge, p.kind, zoom) {
+                _ if g.tucked && h == bar::MARK.1 * zoom => {
                     if g.edge == Edge::Bottom {
                         ctx.h - bar::MARK_GAP - h
                     } else {
@@ -97,7 +109,7 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
                     }
                 }
                 // Panels grow away from the edge.
-                y if g.edge == Edge::Bottom => y + bar::rest(p.kind) - h,
+                y if g.edge == Edge::Bottom => y + bar::rest(p.kind) * zoom - h,
                 y => y,
             };
             all.push((p.kind, rect(p.x, y, p.w, h)));
@@ -106,18 +118,19 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
     all
 }
 
-/// A panel of size `s` that floats next to `from`, away from the edge.
-pub fn above(edge: Edge, ctx: Ctx, from: Rect, s: (f32, f32), gap: f32) -> Rect {
+/// A panel of size `s` that floats next to `from`, away from the edge, where the islands are that large.
+pub fn above(edge: Edge, ctx: Ctx, zoom: f32, from: Rect, s: (f32, f32), gap: f32) -> Rect {
     let x = (from.cx() - s.0 / 2.0).clamp(MARGIN, (ctx.w - s.0 - MARGIN).max(MARGIN));
-    let bottom = ctx.h - MARGIN - bar::PILL_H;
-    let y = if edge == Edge::Bottom { from.y.min(bottom + 3.0) - gap - s.1 } else { from.bottom().max(MARGIN + bar::PILL_H - 3.0) + gap };
+    let tall = MARGIN + bar::PILL_H * zoom;
+    let bottom = ctx.h - tall;
+    let y = if edge == Edge::Bottom { from.y.min(bottom + 3.0) - gap - s.1 } else { from.bottom().max(tall - 3.0) + gap };
     rect(x, y.clamp(MARGIN, (ctx.h - s.1 - MARGIN).max(MARGIN)), s.0, s.1)
 }
 /// A menu at a point: beside the pointer, or next to the bar, never off the screen.
-pub fn at(edge: Edge, ctx: Ctx, x: f32, y: f32, s: (f32, f32)) -> Rect {
-    let bottom = edge == Edge::Bottom;
-    if if bottom { y > ctx.h - STRIP } else { y < STRIP } {
-        return above(edge, ctx, rect(x, if bottom { ctx.h - STRIP } else { STRIP }, 0.0, 0.0), s, 4.0);
+pub fn at(edge: Edge, ctx: Ctx, zoom: f32, x: f32, y: f32, s: (f32, f32)) -> Rect {
+    let (bottom, strip) = (edge == Edge::Bottom, strip(zoom));
+    if if bottom { y > ctx.h - strip } else { y < strip } {
+        return above(edge, ctx, zoom, rect(x, if bottom { ctx.h - strip } else { strip }, 0.0, 0.0), s, 4.0);
     }
     let top = if y + s.1 > ctx.h - MARGIN { y - s.1 } else { y };
     rect(x.clamp(MARGIN, (ctx.w - s.0 - MARGIN).max(MARGIN)), top.clamp(MARGIN, (ctx.h - s.1 - MARGIN).max(MARGIN)), s.0, s.1)
@@ -255,12 +268,35 @@ mod tests {
         assert!(on(&st, 1).contains(&Island::Cpu) && on(&st, 1).contains(&Island::Apps));
     }
     #[test]
+    fn a_group_can_be_larger() {
+        use smooth_core::config::Size;
+        let sh = shared();
+        let (mut ctx, mut st) = screen(1366.0, 768.0);
+        st.cfg.bar.part(Island::Cpu, Edge::Top, smooth_core::config::Align::Left, 0.0);
+        let find = |v: &[(Island, Rect)], i| v.iter().find(|x| x.0 == i).map(|x| x.1).unwrap();
+        let was = islands(&st, &sh, &mut ctx, None);
+        for (size, zoom) in [(Size::Small, 0.88), (Size::Larger, 1.3)] {
+            st.cfg.bar.groups.last_mut().unwrap().size = Some(size);
+            let v = islands(&st, &sh, &mut ctx, None);
+            let (a, b) = (find(&was, Island::Cpu), find(&v, Island::Cpu));
+            assert!((b.w - a.w * zoom).abs() < 0.01 && (b.h - a.h * zoom).abs() < 0.01 && b.x == MARGIN, "{a:?} {b:?}");
+            assert_eq!(find(&was, Island::Apps), find(&v, Island::Apps));
+            assert!(b.bottom() <= strip(zoom) && largest(&st, ctx, Edge::Top) == zoom);
+        }
+        // The bar itself, too: whatever its size, it stays on the screen.
+        let main = st.cfg.bar.main();
+        st.cfg.bar.groups[main].size = Some(Size::Larger);
+        for (i, r) in islands(&st, &sh, &mut ctx, Some((Island::Pill, (456.0 * 1.3, 700.0)))) {
+            assert!(r.x >= 0.0 && r.right() <= 1366.0 && r.y >= 0.0 && r.bottom() <= 768.0, "{i:?} {r:?}");
+        }
+    }
+    #[test]
     fn panels_and_menus_stay_on_the_screen() {
         let ctx = screen(1366.0, 768.0).0;
         for x in [0.0, 700.0, 1366.0] {
-            let r = above(Edge::Bottom, ctx, rect(x, 720.0, 40.0, 40.0), (400.0, 600.0), 10.0);
+            let r = above(Edge::Bottom, ctx, 1.0, rect(x, 720.0, 40.0, 40.0), (400.0, 600.0), 10.0);
             assert!(r.x >= MARGIN && r.right() <= ctx.w - MARGIN && r.y >= MARGIN && r.bottom() < 720.0);
-            let r = at(Edge::Bottom, ctx, x, 767.0, (200.0, 300.0));
+            let r = at(Edge::Bottom, ctx, 1.0, x, 767.0, (200.0, 300.0));
             assert!(r.x >= MARGIN && r.right() <= ctx.w - MARGIN && r.bottom() <= ctx.h);
         }
     }

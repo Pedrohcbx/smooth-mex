@@ -178,6 +178,10 @@ A group that never hides has the windows end next to it, or lies over them (`flo
 island shrinks to a mark at the edge, which stays whatever `hide` says and goes only when something is full screen. The mark is the island itself, painted
 as a line, so the same springs take it there and back.
 
+A group can have a `size` of its own. Places on the screen, `offset` among them, are in the units of the general size for every group; only what is on the
+glass is in the units of the group. `Surface::inward` and `outward` go from one to the other, and `Cx::at` is what a larger or smaller piece is painted
+with. A panel is as large as the island it belongs to. Menus, tips and the settings keep to the general size.
+
 The groups and the rule for hiding are a layout. The one in use is `[[bar.groups]]`, so whatever changes the bar changes it and nothing else. The others
 wait in `[[bar.layouts]]`. Using one makes the two change places, so no layout is ever there twice.
 

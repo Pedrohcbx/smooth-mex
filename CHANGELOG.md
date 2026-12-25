@@ -9,6 +9,8 @@ Written for those who use Smooth: what they will notice, in plain words.
 - With more than one screen, *Settings → Bar* says where the bar and every group of islands is: on every screen, on the main one, or on one of
   them. While a screen is not connected, its islands are on the main one.
 - Layouts: keep several arrangements of the islands, each with a name, and change between them in *Settings → Bar* or by a right-click on the bar.
+- Every group of islands can be smaller or larger than the rest, and what opens from it goes along. *Settings → Bar* has the choice.
+- Choose what the closed music island shows: cover, title, artist, sound wave, and buttons to pause and skip.
 - The open player has a volume of its own. It is that of the app that plays, such as Spotify, and leaves the volume of Windows and of every
   other app alone. Drag it, turn the wheel over it, or click the speaker to mute.
 

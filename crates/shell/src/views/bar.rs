@@ -5,7 +5,7 @@ use smooth_compose::painter::Shared;
 use smooth_compose::Align;
 use smooth_core::agents::Phase;
 use smooth_core::color::{Color, Palette};
-use smooth_core::config::{Ai, Count, Detail, Island};
+use smooth_core::config::{Ai, Count, Detail, Island, Tune};
 use smooth_core::date::{countdown, minutes, span, Date};
 use smooth_core::feeds::Sky;
 use smooth_core::i18n::{plural, tr, weekday_short};
@@ -537,37 +537,60 @@ pub fn shot_place(st: &State) -> Option<Rect> {
     Some(rect(SHOT_GAP, (PILL_H - SHOT_H) / 2.0, w, SHOT_H))
 }
 
-/// What plays: the cover, the title and the wave of the sound.
+/// What plays, as much of it as the settings ask for.
 fn music(f: &mut Flow, st: &State) {
     let c = f.c;
     let Some(t) = &st.track else { return };
+    let has = |x: Tune| st.cfg.bar.music.contains(&x);
     f.gap(8.0);
-    f.add(30.0, |ui, r| {
-        let r = r.center(30.0, 30.0);
-        match &st.cover {
-            Some(k) => ui.p.image(&k.1, r, 9.0, 1.0),
-            None => ui.picture(&IconRef::App(t.app.clone()), r),
+    if has(Tune::Cover) {
+        f.add(30.0, |ui, r| {
+            let r = r.center(30.0, 30.0);
+            match &st.cover {
+                Some(k) => ui.p.image(&k.1, r, 9.0, 1.0),
+                None => ui.picture(&IconRef::App(t.app.clone()), r),
+            }
+        });
+        f.gap(8.0);
+    }
+    // Without a title the artist is the main thing, and the other way round.
+    let lines: Vec<_> = [(Tune::Title, &t.title), (Tune::Artist, &t.artist)].into_iter().filter(|l| has(l.0) && !l.1.is_empty()).map(|l| l.1).collect();
+    if let Some(first) = lines.first() {
+        f.gap(if has(Tune::Cover) { 2.0 } else { 8.0 });
+        let second = lines.get(1);
+        let w = f.sh.measure(first, 13.0, 600, None).0.max(second.map_or(0.0, |s| f.sh.measure(s, 11.5, 400, None).0)).ceil() + 2.0;
+        f.add(w.clamp(60.0, 210.0), |ui, r| {
+            let full = ui.p.measure(first, 13.0, 600);
+            let top = if second.is_some() { rect(r.x, 6.0, r.w, 18.0) } else { r };
+            let style = Ui::style(13.0, 600, c.text, Align::Left);
+            if full > r.w && st.cfg.look.marquee && st.look.animations {
+                ui.out.marquee = Some((top, first.to_string(), style));
+            } else {
+                ui.p.text(first, top, style);
+            }
+            if let Some(s) = second {
+                ui.text(s, rect(r.x, 23.0, r.w, 16.0), 11.5, 400, c.dim);
+            }
+        });
+        f.gap(8.0);
+    }
+    if has(Tune::Buttons) {
+        use smooth_platform::media::Cmd;
+        let play = if t.playing { (g::PAUSE, tr("Pause"), Cmd::Toggle) } else { (g::PLAY, tr("Play"), Cmd::Toggle) };
+        let all = [t.can_prev.then_some((g::PREV, tr("Previous"), Cmd::Prev)), Some(play), t.can_next.then_some((g::NEXT, tr("Next"), Cmd::Next))];
+        for (glyph, name, cmd) in all.into_iter().flatten() {
+            f.add(30.0, |ui, r| {
+                ui.icon_button(r.center(28.0, 28.0), glyph, name, Act::Media(cmd));
+            });
         }
-    });
-    f.gap(10.0);
-    let w = f.sh.measure(&t.title, 13.0, 600, None).0.max(f.sh.measure(&t.artist, 11.5, 400, None).0).ceil() + 2.0;
-    let shown = w.clamp(60.0, 210.0);
-    f.add(shown, |ui, r| {
-        let full = ui.p.measure(&t.title, 13.0, 600);
-        let (title, artist) = if t.artist.is_empty() { (r, None) } else { (rect(r.x, 6.0, r.w, 18.0), Some(rect(r.x, 23.0, r.w, 16.0))) };
-        let style = Ui::style(13.0, 600, c.text, Align::Left);
-        if full > r.w && st.cfg.look.marquee && st.look.animations {
-            ui.out.marquee = Some((title, t.title.clone(), style));
-        } else {
-            ui.p.text(&t.title, title, style);
-        }
-        if let Some(a) = artist {
-            ui.text(&t.artist, a, 11.5, 400, c.dim);
-        }
-    });
-    f.gap(14.0);
-    f.add(26.0, |ui, r| ui.out.wave = Some((r.center(26.0, 20.0), music_color(st))));
-    f.gap(16.0);
+        f.gap(2.0);
+    }
+    if has(Tune::Wave) {
+        f.gap(6.0);
+        f.add(26.0, |ui, r| ui.out.wave = Some((r.center(26.0, 20.0), music_color(st))));
+        f.gap(10.0);
+    }
+    f.gap(if has(Tune::Wave) || !lines.is_empty() && !has(Tune::Buttons) { 6.0 } else { 0.0 });
 }
 fn pill(f: &mut Flow, st: &State) {
     let c = f.c;
