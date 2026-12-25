@@ -181,6 +181,11 @@ as a line, so the same springs take it there and back.
 The groups and the rule for hiding are a layout. The one in use is `[[bar.groups]]`, so whatever changes the bar changes it and nothing else. The others
 wait in `[[bar.layouts]]`. Using one makes the two change places, so no layout is ever there twice.
 
+The volume in the player is that of one app, the same as in the volume mixer of Windows. Windows names what plays by an app id and what sounds by a
+program, and `core/player.rs` puts the two together. If they do not fit there is no slider, rather than one for the wrong app. The mixer does not
+announce changes to us, so it is read every 0.9 seconds, and only while the player, the pill's panel or the sound settings are open. The wheel changes this
+volume only over the slider, because over the closed island it tucks the music away.
+
 ## The settings
 
 Panels close when the keyboard goes elsewhere, and there is only one at a time. The settings are not one of them: they have a layer of their own
