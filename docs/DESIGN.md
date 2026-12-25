@@ -246,7 +246,8 @@ process means nothing. An app counts as gone when its entry is, and only then do
 
 ## Updating
 
-The program does none of it. `atualizar-smooth.cmd` does, when somebody opens it, with the `curl` and `certutil` of Windows. A script can be read before it is run,
+The program only asks GitHub which versions there are (`core/release.rs`), after the start and once a day, and shows it. `atualizar-smooth.cmd` does the rest, when somebody opens it or
+presses the button in *Settings → Updates*, with the `curl` and `certutil` of Windows. A script can be read before it is run,
 and a second unsigned program that downloads others could not.
 
 - Everything that can fail without a trace comes first: the list of sums, the download, the comparison. Smooth runs on until then.
@@ -260,6 +261,10 @@ and a second unsigned program that downloads others could not.
   only done by hand (`release.yml`), and the job that may write runs nothing from the repository.
 - The scripts do not replace themselves; they say when the release has another one.
 - A copy of the script in another folder hands over to the installed one. Otherwise it would update the downloaded program and then start that.
+
+- `/version X.Y.Z` takes another published version. The settings are kept as `config.X.Y.Z.toml` when a version is left, and a chosen version gets its own back.
+- The scripts are not inside the program: one that carries scripts and writes them to the disk looks like what virus scanners search for. So a script from
+  before `/version` stays until somebody installs again, and the settings say so when another version than the newest is chosen (`install::updater`).
 
 `install::refresh` only corrects the version *Installed apps* shows. `.github/update-test.ps1` tries all of this with a stand-in for the program.
 
@@ -288,6 +293,7 @@ In `%LOCALAPPDATA%\Smooth` (or the folder in `SMOOTH_HOME`):
 | `config.toml` | settings; a wrong value falls back alone, an unreadable file is kept as `config.broken.toml` |
 | `todos.json`, `events.json`, `stash.json`, `screen.json` | your data |
 | `stash` | the pictures that were copied |
+| `config.X.Y.Z.toml` | the settings version X.Y.Z had when it was left |
 | `config.anterior.toml` | the settings from before the last update, for `voltar-versao.cmd` |
 | `taskbar.txt` | there only while the taskbar is hidden |
 | `claude.json` | the last plan limits Claude Code reported |

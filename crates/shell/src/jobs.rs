@@ -5,6 +5,7 @@ use smooth_core::date::{self, Date};
 use smooth_core::feeds::{self, Town, Weather};
 use smooth_core::i18n::tr;
 use smooth_core::ics::{self, Event};
+use smooth_core::release::{self, Release};
 use smooth_core::removal::Remove;
 use smooth_core::stash::{is_shot, Picture, StashKind};
 use smooth_core::usage::{self, Plan};
@@ -53,6 +54,8 @@ pub enum Msg {
     Towns(Vec<Town>),
     Events(Vec<Event>),
     Github(Vec<(Date, u8, u32)>),
+    /// The published versions, if they could be read.
+    Releases(Option<Vec<Release>>),
     Limits(Vec<Plan>, Found),
     /// The threads of T3 Code, if they could be read.
     Agents(Option<Vec<Agent>>),
@@ -333,6 +336,11 @@ pub fn github(link: &Link, user: &str) {
             link.send(Msg::Github(feeds::contributions(&t)));
         }
     });
+}
+
+pub fn releases(link: &Link) {
+    let link = link.clone();
+    thread("releases", move || link.send(Msg::Releases(os::web::get(release::LIST).ok().and_then(|t| release::read(&t)))));
 }
 
 /// Where the status line command leaves what Claude Code told it.

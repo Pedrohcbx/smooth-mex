@@ -1,28 +1,44 @@
 @echo off
-rem Puts the newest published smooth.exe in place of the one in this folder. Runs only when somebody starts it.
+rem Puts the newest published smooth.exe in place of the one in this folder. Runs only when somebody starts it,
+rem here or with a button in the settings of Smooth.
 rem Uses nothing but what Windows brings, needs no administrator, and never argues with the virus scanner.
 rem A copy in another folder, such as the downloaded one, hands over to the one that is installed.
+rem   /version X.Y.Z  puts that published version in place instead, newer or older, with the settings it had
+rem   /newest         says that this version is also the newest one
 rem   /q              does not wait for a key at the end
 rem   /from <folder>  takes the files from a folder instead of the network; for the automatic checks
 setlocal DisableDelayedExpansion
 set "SYS=%SystemRoot%\System32"
-set "PAGE=https://github.com/Pedrohcbx/smooth-mex/releases/latest"
-set "FROM=%PAGE%/download"
+set "PAGE=https://github.com/Pedrohcbx/smooth-mex/releases"
+set "FROM="
+set "PICK="
+set "NEWEST="
 set "PROTO==https"
 set "QUIET="
 set "ARGS=%*"
 :args
 if "%~1"=="" goto ready
 if /I "%~1"=="/q" set "QUIET=1"
+if /I "%~1"=="/newest" set "NEWEST=1"
 if /I "%~1"=="/from" (
   set "FROM=file:///%~f2"
   set "PROTO==file"
+  shift /1
+)
+if /I "%~1"=="/version" (
+  set "PICK=%~2"
   shift /1
 )
 rem From 1 on: a plain shift would move the path of this file, %%0, as well.
 shift /1
 goto args
 :ready
+rem Digits and dots, and nothing else: it becomes part of an address and of a file name.
+if defined PICK for /f "eol=0 delims=0123456789." %%c in ("%PICK%") do goto badpick
+if not defined PICK set "NEWEST=1"
+if defined PICK (set "NET=%PAGE%/download/v%PICK%") else set "NET=%PAGE%/latest/download"
+if not defined FROM set "FROM=%NET%"
+if not "%FROM%"=="%NET%" if defined PICK set "FROM=%FROM%/v%PICK%"
 set "FROM=%FROM:\=/%"
 if defined SMOOTH_HOME (set "DATA=%SMOOTH_HOME%") else set "DATA=%LOCALAPPDATA%\Smooth"
 
@@ -42,7 +58,7 @@ echo.
 if not exist smooth.exe goto missing
 if not exist voltar-versao.cmd goto noway
 
-echo  Procurando a ultima versao...
+if defined PICK (echo  Procurando a versao %PICK%...) else echo  Procurando a ultima versao...
 call :fetch SHA256SUMS.txt SHA256SUMS.new.txt || goto offline
 call :published smooth.exe
 if not defined WANT goto wrong
@@ -71,13 +87,21 @@ if exist "%DATA%\config.anterior.toml" del /q "%DATA%\config.anterior.toml"
 if exist "%DATA%\config.toml" (
   copy /y "%DATA%\config.toml" "%DATA%\config.anterior.toml" >nul || goto unchanged
 )
+rem And once more under its number, for the day somebody chooses that version again.
+call :number
+if defined NUMBER if exist "%DATA%\config.toml" copy /y "%DATA%\config.toml" "%DATA%\config.%NUMBER%.toml" >nul
 if not exist smooth.new.exe goto blockedclosed
 rem One step: there is no moment without a smooth.exe.
 move /y smooth.new.exe smooth.exe >nul || goto unchanged
 call :hash smooth.exe
 if /I not "%HASH%"=="%NEW%" goto blockedlate
 
-echo  Abrindo a versao nova...
+if not defined PICK goto open
+if exist "%DATA%\config.%PICK%.toml" (
+  copy /y "%DATA%\config.%PICK%.toml" "%DATA%\config.toml" >nul && echo  As configuracoes que a %PICK% tinha voltaram.
+) else echo  Nao ha configuracoes guardadas da %PICK%. Ela fica com as atuais.
+:open
+echo  Abrindo a outra versao...
 start "" smooth.exe
 echo.
 echo  Se o Defender acusar o arquivo, responda N e nao crie excecao.
@@ -92,7 +116,7 @@ if %TRIES% LSS 5 goto ask
 :good
 echo.
 echo  Pronto. Para voltar a versao anterior, abra o voltar-versao.cmd.
-for %%f in (atualizar-smooth.cmd voltar-versao.cmd restaurar-barra.cmd) do call :compare %%f
+if defined NEWEST for %%f in (atualizar-smooth.cmd voltar-versao.cmd restaurar-barra.cmd) do call :compare %%f
 set "CODE=0"
 goto end
 
@@ -103,10 +127,13 @@ if errorlevel 1 (set "CODE=1") else set "CODE=2"
 goto end
 
 :current
-echo  Voce ja tem a ultima versao.
-for %%f in (atualizar-smooth.cmd voltar-versao.cmd restaurar-barra.cmd) do call :compare %%f
+if defined PICK (echo  Voce ja esta na versao %PICK%.) else echo  Voce ja tem a ultima versao.
+if defined NEWEST for %%f in (atualizar-smooth.cmd voltar-versao.cmd restaurar-barra.cmd) do call :compare %%f
 set "CODE=0"
 goto end
+:badpick
+echo  O numero da versao deve ser como 0.5.0. Nada mudou.
+goto failed
 :folder
 echo  Nao consegui abrir a pasta deste arquivo.
 goto failed
@@ -170,6 +197,13 @@ rem :hash <file>: its SHA-256 in HASH, or nothing if it cannot be read.
 set "HASH="
 if not exist "%~1" exit /b 0
 for /f %%h in ('%SYS%\certutil.exe -hashfile "%~1" SHA256 ^| %SYS%\findstr.exe /r /x /c:"[0-9a-fA-F][0-9a-fA-F]*"') do set "HASH=%%h"
+exit /b 0
+
+rem :number: the version of the program here, in NUMBER, or nothing if it does not say one.
+:number
+set "NUMBER="
+for /f "tokens=2" %%v in ('.\smooth.exe --version 2^>nul') do set "NUMBER=%%v"
+if defined NUMBER for /f "eol=0 delims=0123456789." %%c in ("%NUMBER%") do set "NUMBER="
 exit /b 0
 
 rem The scripts are not replaced: this one is running, and the others must stay as somebody has read them.

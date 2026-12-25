@@ -4,6 +4,18 @@ Written for those who use Smooth: what they will notice, in plain words.
 
 ## Next
 
+### New
+
+- When a newer version is out, a small sign appears next to the clock. It opens *Settings → Updates*, with the version you have, the newest one
+  and a button that puts it in place.
+- *Settings → Updates* lists the other published versions too. Each one gets back the settings it had when you used it last.
+- The side of the settings always shows which version is running.
+
+### Changed
+
+- Smooth asks GitHub for new versions, after its start and once a day. Nothing is downloaded until you press the button.
+  *Settings → Updates → Look by itself* turns that off.
+
 ### Fixed
 
 - Right after installing, the search finds Smooth and *Atualizar Smooth*. It took ten minutes before.

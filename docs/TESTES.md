@@ -102,6 +102,15 @@ exceção; guarde o nome da detecção.
 6. Atualize de novo e responda **N**: ele deve voltar na hora.
 7. Desligue a internet e abra o atualizador: ele avisa e nada muda.
 
+**Tela de atualização.** Se o Defender acusar em qualquer passo, pare.
+
+1. O pé do menu das configurações deve mostrar a sua versão em todas as páginas. Clique nela: abre **Updates**.
+2. Clique em **Look now**. Deve aparecer a versão mais nova, ou "GitHub did not answer" se você estiver sem internet.
+3. Quando houver uma versão mais nova, um ícone deve aparecer ao lado do relógio até uns 40 segundos depois de abrir. Ele leva à mesma página.
+4. Clique em **Update**: abre a janela preta do atualizador. Continue como nos passos 3 e 4 acima.
+5. Mude algo nas configurações, escolha a versão anterior em **Other versions** e depois volte. Cada versão deve ter as próprias configurações.
+6. Desligue **Look by itself** e reabra: sem clicar em **Look now**, nada é procurado.
+
 # Idioma
 
 1. Abra o Smooth. Mesmo com o Windows em português, tudo deve estar em inglês.
