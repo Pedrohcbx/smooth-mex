@@ -14,6 +14,9 @@ Written for those who use Smooth: what they will notice, in plain words.
   corners, and Esc puts it back. *Settings → Bar → Arrangement* puts everything back.
 - The settings are a window now: drag them by their title or their side, also to another screen. They stay open while you work
   elsewhere, and only their X closes them.
+- When Windows has an update waiting, a small island with two arrows appears. Click it to see what it is and how long Windows expects it
+  to take, with a button to Windows Update. It asks only what Windows has already found and installs nothing itself. If you have used
+  Smooth before, switch it on under *Settings → Bar → Windows updates*.
 - `restaurar-barra.cmd` brings the taskbar back even when `smooth.exe` is gone.
 - What you copied is forgotten after seven days. *Settings → Privacy* has 1, 30 and never too. What you keep stays.
 - *Clear everything* is also under Win+V and in the settings, asks first, and clears what you keep as well.

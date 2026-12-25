@@ -404,11 +404,29 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     let mut cfg = Config::default();
     cfg.general.name = "Ada".into();
     cfg.bar.groups.truncate(1);
-    cfg.bar.groups[0].islands = vec![Island::Wallpaper, Island::Github, Island::Cpu, Island::Memory, Island::Status, Island::Pill, Island::Apps, Island::Ai, Island::Disk];
+    cfg.bar.groups[0].islands = vec![Island::Wallpaper, Island::Github, Island::Cpu, Island::Memory, Island::Status, Island::Pill, Island::Apps, Island::Ai, Island::Disk, Island::Updates];
     cfg.weather.town = Some(Town { name: "Kraków".into(), region: "Małopolskie, Polska".into(), lat: 50.0, lon: 20.0 });
     cfg.feeds.github = "ada".into();
     cfg.bar.hidden_apps = vec!["Hidden".into()];
     let mut st = State::new(cfg, os::util::SystemLook { dark, transparency: true, animations: true, h24: true });
+    let update = |title: &str, about: &str, kb: &str, downloaded| os::updates::Update {
+        title: title.into(),
+        about: about.into(),
+        kb: kb.into(),
+        link: "https://support.microsoft.com".into(),
+        downloaded,
+        restart: false,
+    };
+    st.updates.list = vec![
+        update(
+            "2026-05 Cumulative Update for Windows 11 (KB5000001)",
+            "Install this update to resolve issues in Windows. After you install this item, you may have to restart your computer.",
+            "5000001",
+            true,
+        ),
+        update("Realtek - Net - 10.70", "Realtek Net driver update", "", false),
+    ];
+    st.update_says = "Updates are ready. Estimated time: 5 min".into();
     let day = Date::new(2026, 5, 14);
     (st.now, st.day) = (day.at(16 * 60 + 29), day);
     st.user = "Ada Nowak".into();

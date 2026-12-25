@@ -18,7 +18,7 @@ use smooth_core::usage::{self, Turn};
 use smooth_core::{rect, Rect};
 use smooth_motion::{Motion, Speed, Style};
 use smooth_platform as os;
-use smooth_platform::{audio, keys, media, net, notify, power, taskbar, tray, util, wins};
+use smooth_platform::{audio, keys, media, net, notify, power, taskbar, tray, updates, util, wins};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -66,6 +66,7 @@ pub enum Tick {
     Calendars,
     Github,
     Limits,
+    Updates,
     Agents,
     /// Something that was copied may be too old now.
     Expire,
@@ -143,6 +144,8 @@ pub struct App {
     walls: HashMap<isize, Rc<Bitmap>>,
     /// How full each limit was at the last look: account, limit, length.
     used_up: HashMap<(String, String, i64), f32>,
+    /// Windows with an icon next to the clock, and whether they belong to Windows Update.
+    updaters: HashMap<isize, bool>,
     /// When T3 Code last wrote something.
     agents_at: Option<(u64, std::time::SystemTime)>,
     // The pointer and the keyboard.
@@ -261,6 +264,7 @@ impl App {
             lister: wins::Lister::default(),
             walls: HashMap::new(),
             used_up: HashMap::new(),
+            updaters: HashMap::new(),
             agents_at: None,
             hover: None,
             pointer: None,
@@ -319,6 +323,8 @@ impl App {
         for t in [Tick::Minute, Tick::Weather, Tick::Calendars, Tick::Github, Tick::Limits, Tick::Agents, Tick::Look] {
             a.at(t, now);
         }
+        // It takes a while, and nobody waits for it.
+        a.after(Tick::Updates, 45_000);
         crate::install::refresh();
         if !a.st.cfg.general.welcomed && !run.hands_off {
             a.open(What::Welcome(0), None, None);
@@ -620,6 +626,12 @@ impl App {
                     self.after(Tick::Github, 60 * 60_000);
                 }
             }
+            Tick::Updates if self.st.cfg.bar.has(Island::Updates) => {
+                jobs::updates(&self.link);
+                // While something waits, it may have been installed in the meantime.
+                self.after(Tick::Updates, if self.st.present(Island::Updates) { 30 } else { 180 } * 60_000);
+            }
+            Tick::Updates => {}
             Tick::Limits => {
                 jobs::limits(&self.link, &self.st.cfg.ai);
                 self.after(Tick::Limits, if self.st.cfg.bar.has(Island::Ai) { 60_000 } else { 600_000 });
@@ -702,6 +714,7 @@ impl App {
                 for t in [Tick::Weather, Tick::Calendars, Tick::Github] {
                     self.later(t, 8000);
                 }
+                self.after(Tick::Updates, 60_000);
                 let _ = self.to.net.send(net::Cmd::Refresh);
             }
             Ev::Visible(on) => {
@@ -1002,6 +1015,13 @@ impl App {
             Msg::Github(v) => {
                 st.github = v;
                 self.dirty |= topic::GITHUB;
+            }
+            Msg::Updates(f) => {
+                if st.updates != f {
+                    let was = st.present(Island::Updates);
+                    st.updates = f;
+                    self.updates_changed(was);
+                }
             }
             Msg::Limits(accounts, found) => {
                 if st.accounts != accounts || st.found != found {
@@ -1587,6 +1607,7 @@ impl App {
             }
             What::Widget(Island::Wallpaper) => jobs::wallpapers(&self.link),
             What::Widget(Island::Ai) => self.after(Tick::Limits, 0),
+            What::Widget(Island::Updates) => self.later(Tick::Updates, 0),
             What::Widget(Island::ScreenTime) => {
                 self.st.screen_day = 0;
                 self.screen_time();
@@ -1728,6 +1749,7 @@ impl App {
                 drop(icons);
                 self.st.tray = v;
                 self.dirty |= topic::TRAY;
+                self.update_icon();
             }
             tray::Event::Balloon { hwnd, title, body } => {
                 let exe = self.st.tray.iter().find(|i| i.hwnd == hwnd).and_then(|i| util::process_path(tray::owner_pid(i))).unwrap_or_default();
@@ -1737,6 +1759,33 @@ impl App {
                     self.toast(notify::Note { id: 0, app, aumid: id, title, body, at: util::now(), face: None });
                 }
             }
+        }
+    }
+    /// The icon of Windows Update comes when there is something to do, and its words say how long that takes.
+    fn update_icon(&mut self) {
+        let tray = &self.st.tray;
+        self.updaters.retain(|h, _| tray.iter().any(|i| i.hwnd == *h));
+        for i in tray {
+            self.updaters.entry(i.hwnd).or_insert_with(|| util::process_path(tray::owner_pid(i)).is_some_and(|p| updates::speaks(&p)));
+        }
+        let says = tray.iter().find(|i| !i.hidden && self.updaters.get(&i.hwnd) == Some(&true)).map_or(String::new(), |i| i.tip.split_whitespace().collect::<Vec<_>>().join(" "));
+        if says != self.st.update_says {
+            let was = self.st.present(Island::Updates);
+            self.st.update_says = says;
+            self.updates_changed(was);
+            self.later(Tick::Updates, 3000);
+        }
+    }
+    fn updates_changed(&mut self, was: bool) {
+        self.dirty |= topic::UPDATES;
+        let is = self.st.present(Island::Updates);
+        if was != is {
+            if !is && self.panel() == Some(&What::Widget(Island::Updates)) {
+                self.close(false);
+            }
+            // Its island comes or goes, and has to know whether something is in its way.
+            self.follow();
+            self.later(Tick::Look, 60);
         }
     }
     /// Say when a limit is nearly used up, and when it is back.
@@ -1836,6 +1885,9 @@ impl App {
         if g(&was) != g(&now) {
             self.take_over();
             self.look_around();
+        }
+        if !was.bar.has(Island::Updates) && now.bar.has(Island::Updates) {
+            self.later(Tick::Updates, 0);
         }
         if was.bar.groups != now.bar.groups {
             if [Edge::Bottom, Edge::Top].iter().any(|e| was.bar.stays(*e) != now.bar.stays(*e)) {

@@ -7,6 +7,7 @@ use smooth_core::date::{span, Date, DAY};
 use smooth_core::i18n::{capital, plural, tr, weekday, weekday_short};
 use smooth_core::usage::{seats, Plan, Window};
 use smooth_core::{rect, Rect};
+use smooth_platform::updates::Update;
 use smooth_platform::wins::Win;
 
 const PAD: f32 = 18.0;
@@ -29,6 +30,7 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
             Island::Disk => (330.0, PAD * 2.0 + 34.0 + st.stats.disks.len().max(1) as f32 * 72.0 + 40.0),
             Island::Ai => (404.0, (PAD * 2.0 + 34.0 + if plans(st).next().is_none() { 210.0 } else { plans_height(st) - 10.0 }).min(max).min(620.0)),
             Island::Github => (400.0, 260.0),
+            Island::Updates => (400.0, (PAD * 2.0 + 30.0 + SAYS + 46.0 + st.updates.list.len().clamp(1, 3) as f32 * UPDATE).min(max)),
             Island::ScreenTime => (350.0, PAD * 2.0 + 40.0 + 60.0 + 118.0 + 8.0 + 6.0 * 38.0),
             Island::Wallpaper => (440.0, 460.0f32.min(max)),
             Island::Apps => {
@@ -132,6 +134,7 @@ pub fn draw(ui: &mut Ui, w: &What) {
         }
         Island::Ai => limits(ui, a),
         Island::Github => github(ui, a),
+        Island::Updates => updates(ui, a),
         Island::ScreenTime => screen(ui, a),
         Island::Wallpaper => {
             title(ui, &mut a, tr("Wallpaper"), "");
@@ -157,6 +160,55 @@ pub fn draw(ui: &mut Ui, w: &What) {
             }
         }
         _ => {}
+    }
+}
+
+/// How long it takes, and one update in the list, each with the space below it.
+const SAYS: f32 = 64.0;
+const UPDATE: f32 = 108.0;
+
+fn updates(ui: &mut Ui, mut a: Rect) {
+    let (st, c) = (ui.st, ui.c);
+    title(ui, &mut a, tr("Windows updates"), "");
+    let mut r = a.cut_top(SAYS);
+    r.cut_bottom(10.0);
+    ui.card(r);
+    let mut q = r.inset(14.0, 0.0);
+    ui.p.icon(g::CLOCK, q.cut_left(18.0), 15.0, c.warn);
+    q.cut_left(12.0);
+    // Windows does not tell programs how long it takes, only people, at its icon.
+    let says = if st.update_says.is_empty() { tr("How long it takes is on the page of Windows Update") } else { &st.update_says };
+    let h = ui.p.shared().measure(says, 12.5, 400, Some(q.w)).1.min(q.h - 8.0);
+    ui.para(says, q.center(q.w, h), 12.5, if st.update_says.is_empty() { c.dim } else { c.text });
+    ui.button(a.cut_bottom(36.0), Some(g::SYNC), tr("Open Windows Update"), Kind::Primary, Act::Url("ms-settings:windowsupdate".into()));
+    a.cut_bottom(10.0);
+    if st.updates.list.is_empty() {
+        let s = if st.updates.restart { tr("What was installed waits for a restart") } else { tr("Windows Update has something to say") };
+        ui.para(s, a.inset(4.0, 8.0), 13.0, c.text);
+    } else {
+        ui.out.body = Some((a, st.updates.list.len() as f32 * UPDATE));
+    }
+}
+fn update(ui: &mut Ui, u: &Update, r: Rect) {
+    let c = ui.c;
+    ui.card(r);
+    let mut q = r.inset(14.0, 10.0);
+    ui.text(&u.title, q.cut_top(20.0), 13.0, 600, c.text);
+    let foot = q.cut_bottom(17.0);
+    ui.para(&u.about, q.inset(0.0, 1.0), 12.0, c.dim);
+    let state = if u.restart {
+        tr("Waits for a restart")
+    } else if u.downloaded {
+        tr("Ready to install")
+    } else {
+        tr("Not downloaded yet")
+    };
+    let kb = if u.kb.is_empty() { String::new() } else { format!("KB{} · ", u.kb) };
+    ui.text(&format!("{kb}{state}"), foot, 11.5, 600, c.faint);
+    if !u.link.is_empty() {
+        let s = ui.spot(r, &u.title, 16.0, Act::Url(u.link.clone()));
+        s.detail = state.into();
+        s.tip = Some(tr("Read about it in the browser").into());
     }
 }
 
@@ -491,6 +543,13 @@ pub fn body(ui: &mut Ui, w: &What) {
         for p in &all {
             let r = a.cut_top(plan_height(p, utc(st)));
             plan(ui, rect(r.x, r.y, r.w, r.h - 10.0), p);
+        }
+        return;
+    }
+    if *w == What::Widget(Island::Updates) {
+        for u in &st.updates.list {
+            let r = a.cut_top(UPDATE);
+            update(ui, u, rect(r.x, r.y, r.w, r.h - 8.0));
         }
         return;
     }

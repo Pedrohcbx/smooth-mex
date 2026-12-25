@@ -176,6 +176,7 @@ pub fn island_name(i: Island) -> &'static str {
         Island::Github => "GitHub",
         Island::ScreenTime => tr("Screen time"),
         Island::Wallpaper => tr("Wallpaper"),
+        Island::Updates => tr("Windows updates"),
     }
 }
 
@@ -246,7 +247,8 @@ fn rows(l: &mut List, p: Page) {
             l.button(tr("Arrangement"), tr("Every island where it was at first"), tr("Reset"), Act::Set(Rc::new(|c| c.bar.groups = Bar::default().groups)));
             for i in Island::ALL.iter().copied().filter(|i| !i.fixed()) {
                 let on = cfg.bar.has(i);
-                l.switch(island_name(i), "", on, Act::Set(Rc::new(move |c| c.bar.switch(i, !on))));
+                let sub = if i == Island::Updates { tr("Only there while Windows has one waiting") } else { "" };
+                l.switch(island_name(i), sub, on, Act::Set(Rc::new(move |c| c.bar.switch(i, !on))));
             }
             l.section(tr("Apps"));
             l.toggle(tr("Magnify icons"), "", cfg.bar.magnify, |c| c.bar.magnify ^= true);

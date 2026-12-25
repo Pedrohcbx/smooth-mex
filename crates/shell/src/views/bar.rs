@@ -85,7 +85,7 @@ pub fn draw(ui: &mut Ui, i: Island) {
         s.detail = detail(st, i);
         s.take = st.shot.map(|s| s.id).filter(|_| i == Island::Pill && st.pill() == Pill::Shot);
         // Without words on it, it says them when pointed at.
-        s.tip = (i == Island::Ai && st.cfg.ai.detail == Detail::Rings).then(|| s.detail.clone());
+        s.tip = (i == Island::Updates || i == Island::Ai && st.cfg.ai.detail == Detail::Rings).then(|| s.detail.clone());
     }
     island(&mut Flow { ui: Some(ui), sh, c, x: 0.0, h }, st, ctx, i);
 }
@@ -104,6 +104,9 @@ fn detail(st: &State, i: Island) -> String {
             what + &all.join(", ")
         }
         Island::ScreenTime => span(st.screen.total(Date::of(st.now))),
+        Island::Updates if !st.update_says.is_empty() => st.update_says.clone(),
+        Island::Updates if st.updates.restart => tr("Waits for a restart").into(),
+        Island::Updates => st.updates.list.first().map_or(String::new(), |u| u.title.clone()),
         _ => String::new(),
     }
 }
@@ -141,6 +144,7 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
         Island::Github => w("GitHub"),
         Island::ScreenTime => w("Screen time"),
         Island::Wallpaper => w("Wallpaper"),
+        Island::Updates => w("Windows updates"),
         Island::Status | Island::Apps => None,
     }
 }
@@ -408,6 +412,15 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 }
             });
             f.gap(5.0);
+            return;
+        }
+        Island::Updates => {
+            f.x = (f.h - 24.0) / 2.0;
+            f.add(24.0, |ui, r| {
+                ui.p.icon(g::SYNC, r, 16.0, c.text);
+                ui.p.circle(r.cx() + 7.0, r.cy() + 6.0, 4.5, c.warn);
+            });
+            f.x += (f.h - 24.0) / 2.0;
             return;
         }
         _ => {}

@@ -176,6 +176,14 @@ Panels close when the keyboard goes elsewhere, and there is only one at a time. 
 under the islands (`Slot::Window`), are dragged by anything in their frame that is not a control, and only their X closes them. Dragging moves the
 glass and paints nothing again. The place is kept until Smooth ends. In front of something full screen they show only while they have the keyboard.
 
+## Updates of Windows
+
+The island is there only while something waits (`State::present`). `platform/updates.rs` asks the Windows Update Agent with `Online` off, so the
+answer is what Windows itself found last, without the network and without an administrator. Signatures of Defender and what is only offered do
+not count. It looks 45 seconds after the start, every three hours, every half hour while something waits, and when the icon of Windows Update
+comes, goes or says something else. No interface gives the expected time to programs. That icon tells it to people in its tooltip, so its words are shown
+as they are; without the icon, as in test mode, the panel points to the page of Windows Update.
+
 ## Hiding
 
 What a screen shows of each group is one of three things (`Side` in `shell/overlay.rs`): all of it, only the pill, or nothing.

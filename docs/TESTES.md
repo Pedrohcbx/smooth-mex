@@ -1,5 +1,15 @@
 # Roteiros de teste
 
+## Ilha de atualização do Windows
+
+O Sandbox não recebe atualizações, então lá só dá para ver que a ilha **não** aparece. No PC, em modo completo:
+
+1. Em *Settings → Bar*, ligue **Windows updates**. Sem atualização pendente, nada muda na barra.
+2. Com uma pendente (*Configurações → Windows Update*), espere cerca de um minuto: aparece a ilha com as setas e o ponto laranja.
+3. Clique nela: mostra o tempo que o Windows calculou, se ele informou, e o que é cada atualização.
+4. Clique em **Open Windows Update**: abre a tela do Windows. O Smooth não baixa nem instala nada.
+5. Depois de instalar e reiniciar, a ilha some.
+
 ## Fase 2, parte 1: música no topo e ilhas que mudam de lugar
 
 Baixe o artefato `smooth-x64` e confira o SHA-256, como na fase 1. Antes de abrir, guarde uma cópia de

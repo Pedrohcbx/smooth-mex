@@ -53,6 +53,7 @@ pub enum Msg {
     Towns(Vec<Town>),
     Events(Vec<Event>),
     Github(Vec<(Date, u8, u32)>),
+    Updates(os::updates::Found),
     Limits(Vec<Plan>, Found),
     /// The threads of T3 Code, if they could be read.
     Agents(Option<Vec<Agent>>),
@@ -317,6 +318,21 @@ pub fn calendars(link: &Link, urls: Vec<String>) {
         }
         all.sort_by_key(|e| e.start);
         link.send(Msg::Events(all));
+    });
+}
+static LOOKING: AtomicBool = AtomicBool::new(false);
+/// What Windows Update has found so far. Without an answer the last one stays.
+pub fn updates(link: &Link) {
+    if LOOKING.swap(true, SeqCst) {
+        return;
+    }
+    let link = link.clone();
+    thread("updates", move || {
+        let found = os::updates::look();
+        LOOKING.store(false, SeqCst);
+        if let Ok(f) = found {
+            link.send(Msg::Updates(f));
+        }
     });
 }
 fn hash(s: &str) -> u64 {

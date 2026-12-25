@@ -323,6 +323,9 @@ pub struct State {
     pub wanted: RefCell<HashSet<String>>,
 
     pub track: Option<os::media::Track>,
+    pub updates: os::updates::Found,
+    /// What Windows Update says at its own icon, with how long it is going to take.
+    pub update_says: String,
     pub cover: Option<(Arc<Pixels>, Rc<Bitmap>, Option<Color>)>,
     pub levels: [f32; os::audio::BANDS],
     pub sound: os::audio::Sound,
@@ -413,6 +416,8 @@ impl State {
             icons: Default::default(),
             wanted: Default::default(),
             track: None,
+            updates: Default::default(),
+            update_says: String::new(),
             cover: None,
             levels: Default::default(),
             sound: Default::default(),
@@ -520,7 +525,11 @@ impl State {
     }
     /// Has an island anything to show?
     pub fn present(&self, i: Island) -> bool {
-        i != Island::Music || self.track.is_some()
+        match i {
+            Island::Music => self.track.is_some(),
+            Island::Updates => self.updates.restart || !self.updates.list.is_empty() || !self.update_says.is_empty(),
+            _ => true,
+        }
     }
     pub fn pill(&self) -> Pill {
         // The pill does not repeat what has an island of its own.
