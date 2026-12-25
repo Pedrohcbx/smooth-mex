@@ -62,12 +62,16 @@ function Publish {
   Get-ChildItem $from -Exclude SHA256SUMS.txt | ForEach-Object { "$((Get-FileHash $_).Hash.ToLower())  $($_.Name)" } | Set-Content -Encoding ascii "$from\SHA256SUMS.txt"
 }
 # Runs a script with its answer, and gives back the exit code. One that waits for ever is a failure.
+# The program it starts inherits the files, and keeps them open, so every run has its own.
+$script:runs = 0
 function Script($name, $arguments, $answer = '') {
-  Set-Content -Encoding ascii "$root\answer.txt" $answer
-  $p = Start-Process "$env:SystemRoot\System32\cmd.exe" "/d /c `"`"$here\$name`" $arguments`"" -PassThru -NoNewWindow -RedirectStandardInput "$root\answer.txt" -RedirectStandardOutput "$root\out.txt" -RedirectStandardError "$root\err.txt"
+  $script:runs++
+  $io = "$root\run$($script:runs)"
+  Set-Content -Encoding ascii "$io-answer.txt" $answer
+  $p = Start-Process "$env:SystemRoot\System32\cmd.exe" "/d /c `"`"$here\$name`" $arguments`"" -PassThru -NoNewWindow -RedirectStandardInput "$io-answer.txt" -RedirectStandardOutput "$io-out.txt" -RedirectStandardError "$io-err.txt"
   $null = $p.Handle
   $ended = $p.WaitForExit(120000)
-  Get-Content "$root\out.txt", "$root\err.txt" | Write-Host
+  Get-Content "$io-out.txt", "$io-err.txt" | Write-Host
   if (-not $ended) { throw "$name did not end" }
   $p.ExitCode
 }
