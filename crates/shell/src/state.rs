@@ -3,12 +3,13 @@ use smooth_compose::Bitmap;
 use smooth_core::agents::{Agent, Phase};
 use smooth_core::color::{Color, Palette};
 use smooth_core::config::{Agents, Config, Island};
-use smooth_core::date::Date;
+use smooth_core::date::{minutes, Date};
 use smooth_core::edit::TextBox;
-use smooth_core::feeds::{Town, Weather};
+use smooth_core::feeds::{Sky, Town, Weather};
 use smooth_core::ics::Event;
+use smooth_core::remind::{self, Coming};
 use smooth_core::stash::{Sort, Stash};
-use smooth_core::store::{OwnEvent, ScreenTime, Todo};
+use smooth_core::store::{KeptTimer, OwnEvent, ScreenTime, Todo};
 use smooth_core::tasks::Task;
 use smooth_core::usage::Plan;
 use smooth_platform as os;
@@ -168,6 +169,9 @@ pub enum Act {
     Focus,
     TimerPause,
     TimerStop,
+    /// Remind again in a while.
+    Snooze(usize),
+    EventDone(usize),
     Tab(Tab),
     /// Copy it and put it where the user was writing.
     Paste(u64),
@@ -249,6 +253,15 @@ impl Timer {
     pub fn left(&self) -> Duration {
         self.paused.unwrap_or_else(|| self.ends.saturating_duration_since(Instant::now()))
     }
+    /// For the file that lets it go on after a restart; `now` is UTC.
+    pub fn keep(&self, now: i64) -> KeptTimer {
+        let left = self.left().as_secs_f64().ceil() as i64;
+        KeptTimer { total: self.total, ends: now + left, paused: self.paused.map(|_| left), focus: self.focus }
+    }
+    pub fn kept(k: &KeptTimer, now: i64) -> Option<Timer> {
+        let left = Duration::from_secs(k.left(now)? as u64);
+        Some(Timer { total: k.total, ends: Instant::now() + left, paused: k.paused.map(|_| left), focus: k.focus })
+    }
 }
 
 /// Something the pill says for a few seconds.
@@ -295,7 +308,12 @@ pub enum Pill {
     Code,
     Timer,
     Media,
-    Next(usize),
+    /// An event of one's own whose time has come.
+    Reminder(usize),
+    Next(Coming),
+    /// The hour, what is falling then, and how likely that is.
+    Rain(u8, Sky, u8),
+    Later(Coming),
     Idle,
 }
 
@@ -366,6 +384,8 @@ pub struct State {
     pub wallpapers: Vec<String>,
     pub recent: Vec<(String, String)>,
     pub timer: Option<Timer>,
+    /// Until when the pill comes out for a reminder. It waits in the bar after that.
+    pub ringing: Option<Instant>,
 
     // The interface itself.
     pub tab: Tab,
@@ -450,6 +470,7 @@ impl State {
             wallpapers: vec![],
             recent: vec![],
             timer: None,
+            ringing: None,
             tab: Tab::Stash,
             day: Date::of(now),
             month: false,
@@ -539,16 +560,22 @@ impl State {
             Pill::Toast
         } else if self.code.as_ref().is_some_and(|c| c.until > now) {
             Pill::Code
+        } else if let Some(i) = remind::waiting(&self.own, self.now) {
+            Pill::Reminder(i)
         } else if self.timer.is_some() {
             Pill::Timer
         } else if music.is_some_and(|t| t.playing) {
             Pill::Media
-        } else if let Some(i) = self.next_event() {
-            Pill::Next(i)
+        } else if let Some(c) = remind::soon(&self.events, &self.own, self.now) {
+            Pill::Next(c)
         } else if !self.busy_agents().is_empty() {
             Pill::Agents
         } else if music.is_some() {
             Pill::Media
+        } else if let Some((h, sky, p)) = self.weather.as_ref().filter(|_| self.cfg.alerts.rain).and_then(|w| w.ahead((minutes(self.now) / 60) as u8)) {
+            Pill::Rain(h, sky, p)
+        } else if let Some(c) = remind::later(&self.events, &self.own, self.now).filter(|_| self.cfg.alerts.later) {
+            Pill::Later(c)
         } else {
             Pill::Idle
         }
@@ -571,10 +598,6 @@ impl State {
     pub fn alert(&self, t: &Task) -> bool {
         t.windows.iter().any(|w| self.attention.contains(w)) || !t.windows.is_empty() && self.t3().is_some_and(|a| a.id == t.id) && self.agents.iter().flatten().any(|a| a.phase.waits())
     }
-    /// An event starting within the hour.
-    fn next_event(&self) -> Option<usize> {
-        self.events.iter().position(|e| !e.all_day && e.start >= self.now - 300 && e.start <= self.now + 3600)
-    }
     /// Events of one day, own ones included, in order: start, end, title, place, index of an own event.
     pub fn agenda(&self, day: Date) -> Vec<(i64, i64, String, String, Option<usize>)> {
         let (a, b) = (day.at(0), day.add(1).at(0));
@@ -596,6 +619,23 @@ impl State {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_reminder_goes_before_the_timer() {
+        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true });
+        let d = Date::new(2026, 12, 24);
+        (st.now, st.own) = (d.at(600), vec![OwnEvent::new("Call".into(), d.at(720))]);
+        assert!(matches!(st.pill(), Pill::Later(_)));
+        st.cfg.alerts.later = false;
+        assert_eq!(st.pill(), Pill::Idle);
+        st.now = d.at(700);
+        assert!(matches!(st.pill(), Pill::Next(_)));
+        st.timer = Some(Timer { total: 60, ends: Instant::now() + Duration::from_secs(60), paused: None, focus: true });
+        assert_eq!(st.pill(), Pill::Timer);
+        st.now = d.at(720);
+        assert_eq!(st.pill(), Pill::Reminder(0));
+        st.own[0].done = true;
+        assert_eq!(st.pill(), Pill::Timer);
+    }
     #[test]
     fn a_holiday_lasts_all_day() {
         let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true });

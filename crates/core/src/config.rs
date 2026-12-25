@@ -237,6 +237,10 @@ pub struct Alerts {
     pub agents: Agents,
     /// Screenshots wait in the pill for a moment, to be dragged somewhere.
     pub shots: bool,
+    /// With nothing else to tell, the pill shows what comes later today.
+    pub later: bool,
+    /// Or that rain is on its way.
+    pub rain: bool,
     pub muted: Vec<String>,
 }
 
@@ -477,7 +481,7 @@ impl Default for SearchCfg {
 }
 impl Default for Alerts {
     fn default() -> Self {
-        Self { do_not_disturb: false, in_pill: true, codes: true, seconds: 6, agents: Agents::Off, shots: true, muted: vec![] }
+        Self { do_not_disturb: false, in_pill: true, codes: true, seconds: 6, agents: Agents::Off, shots: true, later: true, rain: true, muted: vec![] }
     }
 }
 impl Default for Games {

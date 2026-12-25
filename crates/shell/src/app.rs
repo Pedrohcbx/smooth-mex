@@ -13,6 +13,7 @@ use smooth_core::color::{Color, Palette};
 use smooth_core::config::{Agents, Config, Edge, Glass, Hide, Island, Lang, MotionSpeed, MotionStyle, Seat, Theme};
 use smooth_core::edit::TextBox;
 use smooth_core::i18n::tr;
+use smooth_core::remind;
 use smooth_core::store;
 use smooth_core::usage::{self, Turn};
 use smooth_core::{rect, Rect};
@@ -81,6 +82,8 @@ pub enum Tick {
 const GIVE_BACK: u32 = 3;
 /// How long a login code is offered.
 const CODE: Duration = Duration::from_secs(45);
+/// How long the pill of a hidden bar stays out for a reminder.
+const RING: Duration = Duration::from_secs(60);
 
 /// What must be written to disk.
 #[derive(Default)]
@@ -88,6 +91,7 @@ pub struct Unsaved {
     pub config: bool,
     pub todos: bool,
     pub own: bool,
+    pub timer: bool,
     pub stash: bool,
     pub screen: bool,
 }
@@ -192,6 +196,8 @@ pub struct App {
     pub taking: Option<crate::clips::Taking>,
     /// Bring what is selected into view after the next painting.
     pub reveal: bool,
+    /// The reminder the pill came out for: its name and its time.
+    rang: Option<(String, i64)>,
     apps_at: Option<Instant>,
     /// How long to wait before each further look at them, the next one last.
     apps_again: Vec<u64>,
@@ -225,6 +231,7 @@ impl App {
         st.user = util::user_name();
         st.todos = store::load(&file("todos.json"));
         st.own = store::load(&file("events.json"));
+        st.timer = store::load::<Option<store::KeptTimer>>(&file("timer.json")).and_then(|k| Timer::kept(&k, util::now()));
         st.stash = store::load(&file("stash.json"));
         let kept = st.stash.items.len();
         st.stash.drop_codes();
@@ -292,6 +299,7 @@ impl App {
             sketch: None,
             taking: None,
             reveal: false,
+            rang: None,
             apps_at: None,
             apps_again: vec![],
             pins_were: vec![],
@@ -485,7 +493,7 @@ impl App {
         }
         // When does what the pill shows run out?
         let now = Instant::now();
-        let ends = [self.st.volume_until, self.st.toast.as_ref().map(|t| t.until), self.st.code.as_ref().map(|c| c.until), self.st.shot.map(|s| s.until)];
+        let ends = [self.st.volume_until, self.st.toast.as_ref().map(|t| t.until), self.st.code.as_ref().map(|c| c.until), self.st.shot.map(|s| s.until), self.st.ringing];
         if let Some(t) = ends.into_iter().flatten().filter(|t| *t > now).min() {
             self.cancel(Tick::Pill);
             self.at(Tick::Pill, t);
@@ -509,6 +517,7 @@ impl App {
             Tick::Minute => {
                 self.st.now = util::local_now();
                 self.dirty |= topic::CLOCK | topic::AGENDA;
+                self.remind();
                 self.power();
                 self.screen_time();
                 self.after(Tick::Minute, (60 - self.st.now.rem_euclid(60)) as u64 * 1000 + 20);
@@ -1388,7 +1397,7 @@ impl App {
         // A code is offered for longer than anyone wants the pill in the way.
         let code = st.code.as_ref().is_some_and(|c| c.until > now && (c.copied || c.until - now + secs > CODE));
         let shot = st.shot.is_some_and(|s| s.until > now);
-        st.volume_until.is_some_and(|t| t > now) || !full && (shot || st.toast.as_ref().is_some_and(|t| t.until > now) || code)
+        st.volume_until.is_some_and(|t| t > now) || !full && (shot || st.ringing.is_some_and(|t| t > now) || st.toast.as_ref().is_some_and(|t| t.until > now) || code)
     }
     /// Where the pointer is on the desktop. Automatic checks only pretend to have one.
     pub fn pointer(&self) -> (i32, i32) {
@@ -1790,14 +1799,33 @@ impl App {
             (t.note.app, t.note.aumid, t.to) = ("T3 Code".into(), app, To::Thread(a.id));
         }
     }
+    /// Let the pill come out if the time of something has come. It stays there until it is answered.
+    pub fn remind(&mut self) {
+        let due = remind::waiting(&self.st.own, self.st.now).map(|i| &self.st.own[i]);
+        let due = due.and_then(|e| Some((e.title.clone(), remind::due(e)?)));
+        if due == self.rang {
+            return;
+        }
+        self.st.ringing = due.as_ref().map(|_| Instant::now() + RING);
+        if let Some((title, _)) = &due {
+            if !self.quiet() {
+                unsafe {
+                    let _ = windows::Win32::System::Diagnostics::Debug::MessageBeep(MB_ICONASTERISK);
+                }
+            }
+            crate::uia::announce(self, &format!("{}: {title}", tr("Reminder")));
+        }
+        self.rang = due;
+        self.dirty |= topic::PILL;
+    }
     fn timer_done(&mut self) {
         let Some(t) = self.st.timer.take() else { return };
+        self.timer_changed();
         unsafe {
             let _ = windows::Win32::System::Diagnostics::Debug::MessageBeep(MB_ICONASTERISK);
         }
         let len = smooth_core::date::exact(t.total);
         self.say(if t.focus { tr("Focus is over") } else { tr("Time is up") }, &len);
-        self.dirty |= topic::TIMER;
     }
 
     // Settings and files.
@@ -1900,6 +1928,9 @@ impl App {
         }
         if u.own {
             ok &= store::save(&file("events.json"), &st.own).is_ok();
+        }
+        if u.timer {
+            ok &= store::save(&file("timer.json"), &st.timer.as_ref().map(|t| t.keep(util::now()))).is_ok();
         }
         if u.stash {
             ok &= store::save(&file("stash.json"), &st.stash).is_ok();

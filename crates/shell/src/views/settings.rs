@@ -296,6 +296,14 @@ fn rows(l: &mut List, p: Page) {
             l.pick(tr("For how long"), "", picks!(cfg.alerts.seconds, alerts.seconds; "4 s" => 4, "6 s" => 6, "10 s" => 10, "20 s" => 20));
             l.toggle(tr("Offer login codes"), tr("A code from a message is one click from the clipboard"), cfg.alerts.codes, |c| c.alerts.codes ^= true);
             l.toggle(tr("Screenshots"), tr("They wait in the pill for a moment, to be dragged where you need them"), cfg.alerts.shots, |c| c.alerts.shots ^= true);
+            l.section(tr("When there is nothing else to tell"));
+            l.toggle(tr("Next today"), tr("What comes next in your calendars and reminders"), cfg.alerts.later, |c| c.alerts.later ^= true);
+            l.toggle(
+                tr("Rain on its way"),
+                if cfg.weather.town.is_some() { tr("When it is likely within three hours") } else { tr("Needs your town, under “Weather and accounts”") },
+                cfg.alerts.rain,
+                |c| c.alerts.rain ^= true,
+            );
             l.section("T3 Code");
             l.pick(
                 tr("Agents"),

@@ -10,6 +10,7 @@ pub mod i18n;
 pub mod ics;
 pub mod layout;
 pub mod quickadd;
+pub mod remind;
 pub mod removal;
 pub mod search;
 pub mod stash;

@@ -145,6 +145,9 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
             Pill::Shot => (tr("Screenshot").into(), Act::Open(What::Shot)),
             Pill::Code => (format!("{}: {}", tr("Copy"), st.code.as_ref()?.digits), Act::CopyCode),
             Pill::Media => (song(st)?, Act::Toggle(What::Home)),
+            Pill::Reminder(i) => (format!("{}: {}", tr("Reminder"), st.own.get(i)?.title), Act::Toggle(What::Home)),
+            Pill::Next(e) | Pill::Later(e) => (format!("{}, {}", e.title, st.clock(minutes(e.start))), Act::Toggle(What::Home)),
+            Pill::Rain(h, sky, p) => (format!("{}, {}, {p}%", super::widgets::sky_name(sky), st.clock(h as i64 * 60)), Act::Toggle(What::Weather)),
             _ => (tr("Home").to_string(), Act::Toggle(What::Home)),
         }),
         Island::Music => Some((song(st)?, Act::Toggle(What::Music))),
@@ -633,6 +636,9 @@ fn pill(f: &mut Flow, st: &State) {
                 let (gl, l) = if t.paused.is_some() { (g::PLAY, tr("Resume")) } else { (g::PAUSE, tr("Pause")) };
                 ui.icon_button(r, gl, l, Act::TimerPause);
             });
+            f.add(30.0, |ui, r| {
+                ui.icon_button(r.center(30.0, 30.0), g::CLOSE, tr("End"), Act::TimerStop);
+            });
             f.gap(8.0);
         }
         Pill::Toast => {
@@ -704,8 +710,47 @@ fn pill(f: &mut Flow, st: &State) {
             f.sized(&percent(v), "100%", 13.0, 600, c.text);
             f.gap(16.0);
         }
-        Pill::Next(i) => {
-            let e = &st.events[i];
+        Pill::Reminder(i) => {
+            let Some(e) = st.own.get(i) else { return };
+            f.gap(16.0);
+            f.icon(g::BELL, 16.0, c.accent);
+            f.gap(11.0);
+            let when = st.clock(minutes(e.start));
+            let w = f.sh.measure(&e.title, 13.0, 600, None).0.max(f.sh.measure(&when, 11.5, 400, None).0).ceil() + 2.0;
+            f.add(w.clamp(60.0, 230.0), |ui, r| {
+                ui.text(&e.title, rect(r.x, 6.0, r.w, 18.0), 13.0, 600, c.text);
+                ui.text(&when, rect(r.x, 23.0, r.w, 16.0), 11.5, 400, c.dim);
+            });
+            f.gap(12.0);
+            f.add(72.0, |ui, r| {
+                ui.button(r.center(72.0, 30.0), None, "+10 min", Kind::Normal, Act::Snooze(i)).label = tr("Remind me in 10 minutes").into();
+            });
+            f.gap(6.0);
+            f.add(38.0, |ui, r| {
+                ui.button(r.center(38.0, 30.0), Some(g::CHECK), "", Kind::Primary, Act::EventDone(i)).label = tr("Done").into();
+            });
+            f.gap(9.0);
+        }
+        Pill::Rain(h, sky, p) => {
+            f.gap(16.0);
+            f.text(sky_glyph(sky, true), 15.0, 400, c.text);
+            f.gap(9.0);
+            f.text(super::widgets::sky_name(sky), 13.0, 600, c.text);
+            f.gap(8.0);
+            f.text(&format!("{} · {p}%", st.clock(h as i64 * 60)), 12.5, 400, c.dim);
+            f.gap(18.0);
+        }
+        Pill::Later(e) => {
+            f.gap(16.0);
+            f.icon(g::CALENDAR, 15.0, c.dim);
+            f.gap(10.0);
+            let w = f.sh.measure(&e.title, 13.0, 600, None).0.min(210.0).ceil() + 1.0;
+            f.add(w, |ui, r| ui.text(&e.title, r, 13.0, 600, c.text));
+            f.gap(8.0);
+            f.text(&st.clock(minutes(e.start)), 12.5, 400, c.dim);
+            f.gap(18.0);
+        }
+        Pill::Next(e) => {
             let min = (e.start - st.now + 59) / 60;
             f.gap(16.0);
             f.icon(g::CALENDAR, 15.0, c.accent);

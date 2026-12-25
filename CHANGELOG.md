@@ -4,6 +4,14 @@ Written for those who use Smooth: what they will notice, in plain words.
 
 ## Next
 
+### New
+
+- Something you add with a time, such as *call Ana 15:00* or *take out the cake in 20 min*, now reminds you. The pill rings once and waits there
+  until you put it off for ten minutes or tick it off. A bar that is hidden lets the pill out for a minute.
+- With nothing else to tell, the pill shows the next thing today, your own included, and says when rain, snow or a storm is likely within
+  three hours. *Settings → Notifications* switches both off.
+- A timer goes on after Smooth is restarted or updated, and can be ended from the pill.
+
 ### Fixed
 
 - Right after installing, the search finds Smooth and *Atualizar Smooth*. It took ten minutes before.

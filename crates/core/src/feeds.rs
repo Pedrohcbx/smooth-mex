@@ -63,6 +63,19 @@ pub struct Weather {
     pub days: Vec<(Date, f32, f32, Sky)>,
 }
 
+impl Weather {
+    /// Rain, snow or a storm that is likely within three hours: the hour, what, and how likely in percent. Nothing if it is
+    /// already falling, or if the hour is not where it should be: an old forecast, or a town in another time zone.
+    pub fn ahead(&self, hour: u8) -> Option<(u8, Sky, u8)> {
+        let wet = |s: Sky| matches!(s, Sky::Rain | Sky::Snow | Sky::Storm);
+        let at = self.hours.iter().take(3).position(|h| h.0 == hour)?;
+        if wet(self.sky) || wet(self.hours[at].2) {
+            return None;
+        }
+        self.hours[at + 1..].iter().take(3).find(|h| wet(h.2) && h.3 >= 60.0).map(|h| (h.0, h.2, h.3.min(100.0) as u8))
+    }
+}
+
 pub fn weather(json: &str) -> Option<Weather> {
     let v: Value = serde_json::from_str(json).ok()?;
     let c = v.get("current")?;
@@ -139,6 +152,17 @@ pub fn vdf<'a>(text: &'a str, key: &str) -> Vec<&'a str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn rain_is_announced_once_it_is_likely() {
+        let hour = |h, sky, rain| (h, 20.0, sky, rain);
+        let mut w = Weather { temp: 20.0, feels: 20.0, wind: 0.0, humidity: 50.0, sky: Sky::Clear, day: true, hours: vec![], days: vec![] };
+        assert_eq!(w.ahead(22), None);
+        w.hours = vec![hour(22, Sky::Clear, 0.0), hour(23, Sky::Rain, 40.0), hour(0, Sky::Storm, 80.0), hour(1, Sky::Rain, 90.0)];
+        assert_eq!((w.ahead(22), w.ahead(23)), (Some((0, Sky::Storm, 80)), None));
+        assert_eq!((w.ahead(1), w.ahead(9)), (None, None), "an old forecast");
+        w.sky = Sky::Rain;
+        assert_eq!(w.ahead(22), None, "everybody can see it");
+    }
     #[test]
     fn picks_a_london() {
         let t = towns(

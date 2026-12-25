@@ -30,12 +30,13 @@ three speeds.
 
 **The music** has an island at the top, with the cover and a live sound wave. Click it and it grows into the player.
 
-**The pill** in the middle shows what matters now: a running timer, the next event, a
+**The pill** in the middle shows what matters now: a running timer, a reminder, the next event, rain on its way, a
 notification, a volume change, a microphone or camera in use, a login code to copy. Click it and it becomes the home panel:
 
 - player with seeking, timer and focus mode;
 - stash: the last things you copied, and files you dropped on the pill, ready to be dragged out again into any program;
-- to-do list, notifications, calendar. “Dentist at 3 pm tomorrow” is enough to add an event.
+- to-do list, notifications, calendar. “Dentist at 3 pm tomorrow” is enough to add an event. When its time comes, the pill reminds you, and
+  waits until you put it off for ten minutes or tick it off. “Take out the cake in 20 min” works too.
 
 **What you copied** opens with <kbd>Win</kbd>+<kbd>V</kbd>: texts, links, colours, files, and pictures you can actually see.
 Type to search, arrows to choose, and <kbd>Enter</kbd> puts it right where you were typing. What you use often can be kept for good.
