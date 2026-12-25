@@ -7,6 +7,10 @@ Written for those who use Smooth: what they will notice, in plain words.
 ### New
 
 - The first start asks: full mode, or test mode, which lies over the middle of the Windows taskbar and leaves it as it is.
+- The music has an island of its own, at the top of the screen. Click it and it grows into the player. It leaves while a window is in
+  its place; touch the edge of the screen there and it comes back. *Settings → Bar* can make it stay.
+- Drag an island away from the bar to give it a place of its own, at the top or at the bottom. It is drawn to the middle and the
+  corners, and Esc puts it back. *Settings → Bar → Arrangement* puts everything back.
 - `restaurar-barra.cmd` brings the taskbar back even when `smooth.exe` is gone.
 - What you copied is forgotten after seven days. *Settings → Privacy* has 1, 30 and never too. What you keep stays.
 - *Clear everything* is also under Win+V and in the settings, asks first, and clears what you keep as well.
@@ -17,6 +21,8 @@ Written for those who use Smooth: what they will notice, in plain words.
 
 ### Changed
 
+- The pill no longer shows the music, unless its island is switched off.
+- `config.toml` has `[[bar.groups]]` instead of `edge` and `order`. Older files are converted.
 - Smooth no longer looks for new versions and never replaces itself.
 - Login codes are still offered in the pill, but no longer end up in the list. Those already in it are removed.
 - The private addresses of calendars are protected for your Windows account.

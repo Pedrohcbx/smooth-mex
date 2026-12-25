@@ -1,14 +1,14 @@
 //! The mouse and the keyboard.
 use crate::acts::At;
 use crate::app::{App, Tick};
-use crate::overlay::{Cargo, Panel, Side, Slot};
+use crate::overlay::{Cargo, Carried, Panel, Slot};
 use crate::state::*;
 use crate::surface::{Place, Poke};
 use crate::ui::Role;
 use crate::uia::Ask;
 use crate::views::topic;
 use crate::win::{self, Button, Ev};
-use smooth_core::config::Island;
+use smooth_core::config::{Align, Edge, Group, Island};
 use smooth_core::edit::{Move, TextBox};
 use smooth_core::i18n::tr;
 use smooth_core::layout::{drop_index, move_item};
@@ -38,14 +38,26 @@ pub enum Grab {
     Text(Field, Slot),
     /// An app being moved along the bar.
     App(String, isize),
-    Island(Island),
+    /// An island being moved: how things were before, and where it goes when it is let go.
+    Island(Island, Vec<Group>, Option<Dest>),
     /// A window hanging on the pointer by its picture.
     Window,
+}
+
+/// Where an island can be let go: in a group, before the one at that place, or somewhere on its own.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Dest {
+    Join(usize, usize),
+    Part(Edge, Align, f32),
 }
 
 /// Pointer travel that turns a click into a drag.
 const APP_DRAG: f32 = 5.0;
 const ISLAND_DRAG: f32 = 9.0;
+/// From how far away the middle and the corners of an edge draw an island.
+const SNAP: f32 = 48.0;
+/// How far from the edge an island leaves its row.
+const LOOSE: f32 = 90.0;
 const TAKE_DRAG: f32 = 6.0;
 /// A click on a preview may be a hurried one.
 const WINDOW_DRAG: f32 = 14.0;
@@ -81,15 +93,14 @@ impl App {
 
     // The mouse.
 
-    /// The pointer moved on screen `n`; if the bar is away, see whether it is being called.
+    /// The pointer moved on screen `n`; if something is away, see whether it is being called.
     fn at_the_edge(&mut self, n: usize) {
-        // What is full screen has the edge to itself: a video has buttons there, and in a game the
-        // pointer goes anywhere without being seen.
-        if self.screens[n].side == Side::Here || self.waiting(Tick::Reveal) || self.covered.contains(&self.screens[n].m.id) {
+        if self.waiting(Tick::Reveal) {
             return;
         }
+        let Some(edge) = self.calls(&self.screens[n]) else { return };
         let x = self.screens[n].point(self.last.0 - self.screens[n].m.x, 0).0;
-        self.screens[n].touched(&self.st, self.motion, x);
+        self.screens[n].touched(self.motion, x, edge);
         self.after(Tick::Reveal, 30);
     }
     fn moved(&mut self, h: isize, x: i32, y: i32) {
@@ -134,13 +145,16 @@ impl App {
                         self.hide_tip();
                         self.squeeze(n, Slot::Bar(i), false);
                         self.feel(n, Slot::Bar(i), place, None);
-                        self.grab = Grab::Island(i);
-                        self.drag_island(n, i, x);
+                        // An earlier press does not count.
+                        util::pressed(VK_ESCAPE);
+                        self.grab = Grab::Island(i, self.st.cfg.bar.groups.clone(), None);
+                        self.later(Tick::Haul, 60);
+                        self.drag_island(n, i, x, y);
                     }
                     (Slot::Pop, None) if far > WINDOW_DRAG && matches!(self.panel(), Some(What::Windows(_))) => {
                         let (place, px, py) = (*place, *px, *py);
                         let Some((Act::Window(win), r)) = self.screens[n].spot(Slot::Pop, place).map(|(s, r)| (s.act.clone(), r)) else { return };
-                        let home = self.screens[n].nest(&self.st).unwrap_or_default();
+                        let home = self.screens[n].nest().unwrap_or_default();
                         self.feel(n, Slot::Pop, place, None);
                         self.close(false);
                         self.point(n, None);
@@ -162,9 +176,9 @@ impl App {
                 self.place_caret(n, slot, f, x, true);
             }
             Grab::App(..) => self.drag_app(n, x),
-            Grab::Island(i) => {
+            Grab::Island(i, ..) => {
                 let i = *i;
-                self.drag_island(n, i, x);
+                self.drag_island(n, i, x, y);
             }
             Grab::Window => {}
         }
@@ -261,7 +275,7 @@ impl App {
     fn previews(&mut self, hit: Option<(isize, Slot, Option<Place>)>, spot: Option<(Act, Option<String>)>) {
         self.hide_tip();
         // Whoever has just called the bar is still looking for something, not pointing at it.
-        let calling = self.revealed.is_some() && self.screens.iter().any(|s| self.at_edge(s));
+        let calling = self.revealed.is_some_and(|(m, e)| self.screens.iter().any(|s| s.m.id == m && self.at_edge(s, e)));
         let rest = if calling { 1000 } else { 450 };
         let windows = match &spot {
             Some((Act::App(id), _)) if matches!(hit, Some((_, Slot::Bar(_), _))) => self.st.tasks.iter().find(|t| t.id == *id).filter(|t| !t.windows.is_empty()).map(|t| t.id.clone()),
@@ -452,9 +466,14 @@ impl App {
             }
             Grab::Slide(s, ..) => self.slide_end(&s),
             Grab::App(id, _) => self.drop_app(n, &id),
-            Grab::Island(..) => {
+            Grab::Island(i, _, to) => {
                 self.shown.held = None;
                 self.dirty |= topic::VIEW;
+                match to {
+                    Some(Dest::Join(k, at)) => self.set(|c| c.bar.join(i, k, at)),
+                    Some(Dest::Part(e, a, off)) => self.set(|c| c.bar.part(i, e, a, off)),
+                    None => {}
+                }
             }
             Grab::Window => self.drop_window(),
             _ => {}
@@ -565,17 +584,61 @@ impl App {
             self.set(|c| c.bar.pins = Some(pins));
         }
     }
-    fn drag_island(&mut self, n: usize, i: Island, x: f32) {
-        self.shown.held = Some((i, x));
-        self.dirty |= topic::VIEW;
+    /// An island on the pointer: along its group it changes places at once. Anywhere else the place it would take is
+    /// marked, and it goes there when it is let go.
+    fn drag_island(&mut self, n: usize, i: Island, x: f32, y: f32) {
+        use smooth_core::layout::{settle, snap, start};
+        let (s, bar) = (&self.screens[n], &self.st.cfg.bar);
+        let (Some(home), Some(r)) = (bar.home(i), s.island(i)) else { return };
+        let edge = if y < s.ctx.h / 2.0 { Edge::Top } else { Edge::Bottom };
+        let over = |k: &usize| {
+            let room = if *k == home { r.w + 40.0 } else { r.w / 2.0 + 24.0 };
+            bar.groups[*k].edge == edge && s.span(&self.st, *k, Some(i)).is_some_and(|(a, b)| x > a - room && x < b + room)
+        };
         // The first island to the right of the pointer comes after it.
-        let next = self.screens[n].bar.iter().filter(|b| b.0 != i && b.1.rect.cx() > x).min_by(|a, b| a.1.rect.x.total_cmp(&b.1.rect.x)).map(|b| b.0);
-        let mut order = self.st.cfg.bar.order.clone();
-        order.retain(|o| *o != i);
-        let at = next.and_then(|k| order.iter().position(|o| *o == k)).unwrap_or(order.len());
-        order.insert(at, i);
-        if order != self.st.cfg.bar.order {
-            self.set(|c| c.bar.order = order);
+        let place = |k: usize| {
+            let g: Vec<_> = bar.groups[k].islands.iter().copied().filter(|o| *o != i).collect();
+            let next = g.iter().filter_map(|o| Some((*o, s.island(*o)?.cx()))).filter(|o| o.1 > x).min_by(|a, b| a.1.total_cmp(&b.1));
+            next.and_then(|k| g.iter().position(|o| *o == k.0)).unwrap_or(g.len())
+        };
+        // Away from the edge it comes along with the pointer, wherever it is going.
+        let loose = !i.fixed() && y.min(s.ctx.h - y) > LOOSE;
+        let shelf = crate::layout::shelf(s.ctx, edge, i);
+        let margin = crate::layout::MARGIN;
+        // The bar, the clock and the pill stay together.
+        let group = if i.fixed() { Some(home) } else { [home].into_iter().chain(0..bar.groups.len()).find(over) };
+        let (y, to, mark) = match group {
+            Some(k) if k == home && !loose => (None, Some(Dest::Join(k, place(k))), None),
+            Some(k) => {
+                let mark = s.span(&self.st, k, Some(i)).map(|(a, b)| rect(a - 5.0, shelf - 5.0, b - a + 10.0, r.h + 10.0));
+                (Some(y), Some(Dest::Join(k, place(k))), mark)
+            }
+            None => {
+                let (align, off) = snap(x, r.w, s.ctx.w, margin, SNAP);
+                let taken: Vec<_> = (0..bar.groups.len()).filter(|k| bar.groups[*k].edge == edge).filter_map(|k| s.span(&self.st, k, Some(i))).collect();
+                let free = settle(start(align, off, r.w, s.ctx.w, margin), r.w, &taken, s.ctx.w, crate::layout::GAP, margin);
+                (Some(y), free.map(|_| Dest::Part(edge, align, off)), free.map(|a| rect(a, shelf, r.w, r.h)))
+            }
+        };
+        self.shown.held = Some(Carried { island: i, x, y, monitor: s.m.id, place: mark });
+        self.dirty |= topic::VIEW;
+        if let (Some(k), Some(Dest::Join(_, at))) = (group.filter(|k| *k == home && !loose), to) {
+            self.set(|c| c.bar.join(i, k, at));
+        }
+        if let Grab::Island(_, _, d) = &mut self.grab {
+            *d = to;
+        }
+    }
+    /// The keyboard belongs to another program, so nobody tells us that Esc puts the island back.
+    pub fn watch_island(&mut self) {
+        let Grab::Island(_, was, _) = &self.grab else { return };
+        if util::pressed(VK_ESCAPE) {
+            let was = was.clone();
+            win::capture(None);
+            self.let_go();
+            self.set(|c| c.bar.groups = was);
+        } else {
+            self.later(Tick::Haul, 60);
         }
     }
 

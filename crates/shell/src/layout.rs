@@ -4,7 +4,7 @@ use crate::ui::Ctx;
 use crate::views::bar;
 use smooth_compose::painter::Shared;
 use smooth_core::config::{Edge, Island};
-use smooth_core::layout::{fit_apps, grow, row, Item, Placed};
+use smooth_core::layout::{fit_apps, grow, row, settle, start, Item};
 use smooth_core::{rect, Rect};
 use std::cmp::Ordering;
 
@@ -13,19 +13,26 @@ pub const MARGIN: f32 = 8.0;
 /// The strip kept free for the bar.
 pub const STRIP: f32 = bar::PILL_H + MARGIN * 2.0 - 4.0;
 
-/// Places in units of the interface, on a screen of `w`×`h` such units. Fills in `ctx.apps`.
-/// `grown`: an island that has turned into a panel of that size; the others make room for it.
-pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f32, f32))>) -> Vec<(Island, Rect)> {
-    let order = &st.cfg.bar.order;
+/// The top of an island at rest, at that edge.
+pub fn shelf(ctx: Ctx, edge: Edge, i: Island) -> f32 {
+    let mid = MARGIN + bar::PILL_H / 2.0;
+    (if edge == Edge::Bottom { ctx.h - mid } else { mid }) - bar::rest(i) / 2.0
+}
+
+/// What of a group fits on the screen. For the apps it fills in `ctx.apps`.
+fn fitting(st: &State, sh: &Shared, ctx: &mut Ctx, order: &[Island]) -> Vec<Item<Island>> {
     let mid = order.iter().position(|i| *i == Island::Pill).unwrap_or(0);
+    let apps = order.contains(&Island::Apps);
     let mut items: Vec<_> = order.iter().map(|i| Item { kind: *i, w: if *i == Island::Apps { 0.0 } else { bar::size(st, sh, *ctx, *i).0 } }).collect();
     // The apps take what the others leave.
     let n = st.tasks.len();
     loop {
         let others: f32 = items.iter().filter(|i| i.kind != Island::Apps).map(|i| i.w + GAP).sum();
         let (least, room) = (10.0 + bar::SLOT, ctx.w - MARGIN * 2.0 - others);
-        ctx.apps = fit_apps(n, bar::SLOT, least, room);
-        if ctx.apps >= n.min(4) && room >= least {
+        if apps {
+            ctx.apps = fit_apps(n, bar::SLOT, least, room);
+        }
+        if if apps { ctx.apps >= n.min(4) && room >= least } else { room + GAP >= 0.0 } {
             break;
         }
         // Too tight: apps matter more than the widgets, and those furthest from the pill go first.
@@ -36,44 +43,67 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
     for i in items.iter_mut().filter(|i| i.kind == Island::Apps) {
         i.w = bar::size(st, sh, *ctx, Island::Apps).0;
     }
-    let mut placed = row(&items, ctx.w, GAP);
-    if let Some((i, s)) = grown {
-        // A panel stays over its island, and one from the side opens away from the pill.
-        let at = order.iter().position(|o| *o == i).unwrap_or(mid);
-        let hold = match at.cmp(&mid) {
-            Ordering::Less => 1.0,
-            Ordering::Equal => 0.5,
-            Ordering::Greater => 0.0,
-        };
-        placed = grow(&placed, i, s.0, hold, ctx.w, GAP, MARGIN);
+    items
+}
+
+/// Places in units of the interface, on a screen of `w`×`h` such units. Fills in `ctx.apps`.
+/// `grown`: an island that has turned into a panel of that size; the others of its group make room for it.
+pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f32, f32))>) -> Vec<(Island, Rect)> {
+    let bar = &st.cfg.bar;
+    let main = bar.main();
+    let mut all = vec![];
+    let mut taken: Vec<(Edge, (f32, f32))> = vec![];
+    // The bar itself comes first, the others take what is left of its edge.
+    for k in std::iter::once(main).chain((0..bar.groups.len()).filter(|k| *k != main)) {
+        let g = &bar.groups[k];
+        let order: Vec<_> = g.islands.iter().copied().filter(|i| st.present(*i)).collect();
+        let mut placed = row(&fitting(st, sh, ctx, &order), ctx.w, GAP);
+        let (Some(first), Some(last)) = (placed.first().copied(), placed.last().copied()) else { continue };
+        let w = last.x + last.w - first.x;
+        let there: Vec<_> = taken.iter().filter(|t| t.0 == g.edge).map(|t| t.1).collect();
+        let Some(x) = (if k == main { Some(start(g.align, g.offset, w, ctx.w, MARGIN)) } else { settle(start(g.align, g.offset, w, ctx.w, MARGIN), w, &there, ctx.w, GAP, MARGIN) }) else { continue };
+        taken.push((g.edge, (x, x + w)));
+        for p in &mut placed {
+            p.x += x - first.x;
+        }
+        if let Some((i, s)) = grown.filter(|g| order.contains(&g.0)) {
+            // A panel stays over its island, and one from the side opens away from the pill.
+            let at = |i: Island| order.iter().position(|o| *o == i);
+            let hold = match (at(i), at(Island::Pill)) {
+                (Some(a), Some(b)) => match a.cmp(&b) {
+                    Ordering::Less => 1.0,
+                    Ordering::Equal => 0.5,
+                    Ordering::Greater => 0.0,
+                },
+                _ => 0.5,
+            };
+            placed = grow(&placed, i, s.0, hold, ctx.w, GAP, MARGIN);
+        }
+        for p in placed {
+            let h = match grown {
+                Some((i, s)) if i == p.kind => s.1,
+                _ => bar::size(st, sh, *ctx, p.kind).1,
+            };
+            let y = shelf(*ctx, g.edge, p.kind);
+            // Panels grow away from the edge.
+            all.push((p.kind, rect(p.x, if g.edge == Edge::Bottom { y + bar::rest(p.kind) - h } else { y }, p.w, h)));
+        }
     }
-    let bottom = st.cfg.bar.edge == Edge::Bottom;
-    let line = if bottom { ctx.h - MARGIN - bar::PILL_H / 2.0 } else { MARGIN + bar::PILL_H / 2.0 };
-    let place = |p: Placed<Island>| {
-        let rest = if p.kind == Island::Pill { bar::PILL_H } else { bar::H };
-        let h = match grown {
-            Some((i, s)) if i == p.kind => s.1,
-            _ if p.kind == Island::Pill => bar::size(st, sh, *ctx, Island::Pill).1,
-            _ => bar::H,
-        };
-        // Panels grow away from the edge.
-        (p.kind, rect(p.x, if bottom { line + rest / 2.0 - h } else { line - rest / 2.0 }, p.w, h))
-    };
-    placed.into_iter().map(place).collect()
+    all
 }
 
 /// A panel of size `s` that floats next to `from`, away from the edge.
-pub fn above(st: &State, ctx: Ctx, from: Rect, s: (f32, f32), gap: f32) -> Rect {
+pub fn above(edge: Edge, ctx: Ctx, from: Rect, s: (f32, f32), gap: f32) -> Rect {
     let x = (from.cx() - s.0 / 2.0).clamp(MARGIN, (ctx.w - s.0 - MARGIN).max(MARGIN));
     let bottom = ctx.h - MARGIN - bar::PILL_H;
-    let y = if st.cfg.bar.edge == Edge::Bottom { from.y.min(bottom + 3.0) - gap - s.1 } else { from.bottom().max(MARGIN + bar::PILL_H - 3.0) + gap };
+    let y = if edge == Edge::Bottom { from.y.min(bottom + 3.0) - gap - s.1 } else { from.bottom().max(MARGIN + bar::PILL_H - 3.0) + gap };
     rect(x, y.clamp(MARGIN, (ctx.h - s.1 - MARGIN).max(MARGIN)), s.0, s.1)
 }
 /// A menu at a point: beside the pointer, or next to the bar, never off the screen.
-pub fn at(st: &State, ctx: Ctx, x: f32, y: f32, s: (f32, f32)) -> Rect {
-    let bottom = st.cfg.bar.edge == Edge::Bottom;
+pub fn at(edge: Edge, ctx: Ctx, x: f32, y: f32, s: (f32, f32)) -> Rect {
+    let bottom = edge == Edge::Bottom;
     if if bottom { y > ctx.h - STRIP } else { y < STRIP } {
-        return above(st, ctx, rect(x, if bottom { ctx.h - STRIP } else { STRIP }, 0.0, 0.0), s, 4.0);
+        return above(edge, ctx, rect(x, if bottom { ctx.h - STRIP } else { STRIP }, 0.0, 0.0), s, 4.0);
     }
     let top = if y + s.1 > ctx.h - MARGIN { y - s.1 } else { y };
     rect(x.clamp(MARGIN, (ctx.w - s.0 - MARGIN).max(MARGIN)), top.clamp(MARGIN, (ctx.h - s.1 - MARGIN).max(MARGIN)), s.0, s.1)
@@ -115,7 +145,8 @@ mod tests {
     fn a_full_bar_gives_up_widgets_before_apps() {
         let sh = shared();
         let mut st = screen(0.0, 0.0).1;
-        st.cfg.bar.order = Island::ALL.to_vec();
+        st.cfg.bar.groups.truncate(1);
+        st.cfg.bar.groups[0].islands = Island::ALL.to_vec();
         for w in [1920.0, 1366.0, 1080.0, 800.0] {
             let mut ctx = screen(w, 900.0).0;
             let v = islands(&st, &sh, &mut ctx, None);
@@ -127,12 +158,47 @@ mod tests {
         }
     }
     #[test]
+    fn the_music_has_a_place_of_its_own() {
+        let sh = shared();
+        let (mut ctx, mut st) = screen(1920.0, 1080.0);
+        let find = |v: &[(Island, Rect)], i| v.iter().find(|x| x.0 == i).map(|x| x.1);
+        assert!(find(&islands(&st, &sh, &mut ctx, None), Island::Music).is_none(), "nothing plays");
+        st.track = Some(smooth_platform::media::Track {
+            app: String::new(),
+            title: "Song".into(),
+            artist: "Band".into(),
+            cover: None,
+            playing: true,
+            position: 0.0,
+            duration: 60.0,
+            at: std::time::Instant::now(),
+            can_next: true,
+            can_prev: true,
+            can_seek: true,
+            sources: 1,
+        });
+        let v = islands(&st, &sh, &mut ctx, None);
+        let r = find(&v, Island::Music).unwrap();
+        assert!(r.y == MARGIN && (r.cx() - 960.0).abs() <= 1.0, "{r:?}");
+        assert!(find(&v, Island::Pill).unwrap().y > 1000.0);
+        // Opened, it grows downwards and moves nobody.
+        let w = islands(&st, &sh, &mut ctx, Some((Island::Music, (400.0, 136.0))));
+        let g = find(&w, Island::Music).unwrap();
+        assert_eq!((g.y, g.w, g.h), (MARGIN, 400.0, 136.0));
+        assert_eq!(find(&v, Island::Apps), find(&w, Island::Apps));
+        // On the edge of the bar it goes next to it, not over it.
+        st.cfg.bar.part(Island::Music, Edge::Bottom, smooth_core::config::Align::Center, 0.0);
+        let v = islands(&st, &sh, &mut ctx, None);
+        let r = find(&v, Island::Music).unwrap();
+        assert!(r.y > 1000.0 && v.iter().filter(|x| x.0 != Island::Music).all(|x| x.1.right() < r.x || x.1.x > r.right()), "{v:?}");
+    }
+    #[test]
     fn panels_and_menus_stay_on_the_screen() {
-        let (ctx, st) = screen(1366.0, 768.0);
+        let ctx = screen(1366.0, 768.0).0;
         for x in [0.0, 700.0, 1366.0] {
-            let r = above(&st, ctx, rect(x, 720.0, 40.0, 40.0), (400.0, 600.0), 10.0);
+            let r = above(Edge::Bottom, ctx, rect(x, 720.0, 40.0, 40.0), (400.0, 600.0), 10.0);
             assert!(r.x >= MARGIN && r.right() <= ctx.w - MARGIN && r.y >= MARGIN && r.bottom() < 720.0);
-            let r = at(&st, ctx, x, 767.0, (200.0, 300.0));
+            let r = at(Edge::Bottom, ctx, x, 767.0, (200.0, 300.0));
             assert!(r.x >= MARGIN && r.right() <= ctx.w - MARGIN && r.bottom() <= ctx.h);
         }
     }
