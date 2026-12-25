@@ -254,7 +254,11 @@ Animation effects are switched off in Windows, so everything appears at once her
 Place on the screen = Lugar na tela
 Bottom = Embaixo
 Top = Em cima
-On every screen = Em todas as telas
+Screen = Tela
+Every = Todas
+Main = Principal
+The other screens have no bar. The Windows taskbar stays hidden there too. = As outras telas ficam sem barra. A barra do Windows também continua escondida nelas.
+Its screen is not connected, so it is on the main one = A tela dela não está conectada, então ela está na principal
 Hide by itself = Ocultar automaticamente
 Touch the edge of the screen to bring it back = Encoste na borda da tela para trazê-la de volta
 Never = Nunca

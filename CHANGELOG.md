@@ -6,6 +6,8 @@ Written for those who use Smooth: what they will notice, in plain words.
 
 ### New
 
+- With more than one screen, *Settings → Bar* says where the bar and every group of islands is: on every screen, on the main one, or on one of
+  them. While a screen is not connected, its islands are on the main one.
 - The open player has a volume of its own. It is that of the app that plays, such as Spotify, and leaves the volume of Windows and of every
   other app alone. Drag it, turn the wheel over it, or click the speaker to mute.
 - The open player has shuffle and repeat, if the app that plays lets others change them. Repeat goes from off to everything to this song.
@@ -17,6 +19,11 @@ Written for those who use Smooth: what they will notice, in plain words.
 
 - Right after installing, the search finds Smooth and *Atualizar Smooth*. It took ten minutes before.
 - `atualizar-smooth.cmd` from the downloaded files updates the installed Smooth, not the downloaded one.
+
+### Changed
+
+- `config.toml` has a `monitor` for each of `[[bar.groups]]` instead of `all_screens`. Older files are converted, and the one from before is kept
+  as `config.before.toml`.
 
 ## 0.5.0
 

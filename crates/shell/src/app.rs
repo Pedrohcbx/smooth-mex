@@ -1082,23 +1082,27 @@ impl App {
         jobs::wallpaper(&self.link, main, v);
     }
 
-    fn monitors(&self) -> Vec<util::Monitor> {
+    fn displays(&self) -> Vec<util::Monitor> {
         let all = util::monitors();
         match self.run.screens {
-            0 if self.st.cfg.bar.all_screens => all,
-            0 => all.into_iter().take(1).collect(),
+            0 => all,
             bits => all.into_iter().enumerate().filter(|(n, _)| bits >> n & 1 == 1).map(|m| m.1).collect(),
         }
     }
+    /// The screens that have something of ours.
+    fn wanted(&self) -> Vec<util::Monitor> {
+        self.st.displays.iter().filter(|m| self.st.cfg.bar.groups.iter().any(|g| self.st.on(g, m.id))).cloned().collect()
+    }
     fn build(&mut self) -> Result<()> {
         self.screens.clear();
-        for m in self.monitors() {
+        self.st.displays = self.displays();
+        for m in self.wanted() {
             self.screens.push(Overlay::new(&self.gfx, &self.st, &m)?);
         }
         for s in &self.screens {
             crate::drop::accept(s.input);
         }
-        self.st.monitor = self.screens.first().map_or(0, |s| s.m.id);
+        self.st.monitor = self.screens.iter().find(|s| self.st.island_on(Island::Pill, s.m.id)).or(self.screens.first()).map_or(0, |s| s.m.id);
         let px = if self.screens.iter().any(|s| s.scale > 1.55) { 96 } else { 64 };
         if crate::icons::SIZE.swap(px, Relaxed) != px {
             self.st.icons.borrow_mut().retain(|k, _| k.starts_with("tray:"));
@@ -1109,11 +1113,13 @@ impl App {
     }
     /// Screens came, went or changed size.
     fn rebuild(&mut self) {
-        let same = {
-            let now = self.monitors();
-            now.len() == self.screens.len() && now.iter().zip(&self.screens).all(|(a, b)| *a == b.m)
-        };
-        if same {
+        let now = self.displays();
+        if now != self.st.displays {
+            // Perhaps one without anything on it, but the settings name them all.
+            self.st.displays = now;
+            self.dirty |= topic::VIEW;
+        }
+        if self.settled() {
             if self.gfx.recover() {
                 self.restyle();
             }
@@ -1121,6 +1127,11 @@ impl App {
         }
         self.start_over();
         let _ = self.to.light.send(power::Cmd::Refresh);
+    }
+    /// Is there a window for each screen that needs one, and for no other?
+    fn settled(&self) -> bool {
+        let now = self.wanted();
+        now.len() == self.screens.len() && now.iter().zip(&self.screens).all(|(a, b)| *a == b.m)
     }
     pub fn start_over(&mut self) {
         // The settings come back afterwards: they may be what changed all this.
@@ -1187,7 +1198,8 @@ impl App {
         let c = &self.st.cfg;
         let on = c.bar.reserve_space && c.general.replace_taskbar && !self.run.trial;
         for s in &mut self.screens {
-            s.reserve(|e| on && c.bar.stays(e));
+            let id = s.m.id;
+            s.reserve(|e| on && c.bar.stays(e, |g| self.st.on(g, id)));
         }
     }
     /// Moving windows matter only while there is something they could be in the way of.
@@ -1285,7 +1297,7 @@ impl App {
         let mut covered: Vec<isize> = vec![];
         self.reached.clear();
         for s in &self.screens {
-            for (k, g) in self.st.cfg.bar.groups.iter().enumerate() {
+            for (k, g) in self.st.cfg.bar.groups.iter().enumerate().filter(|(_, g)| self.st.on(g, s.m.id)) {
                 let Some(area) = Some(g).filter(|g| !g.tucked && self.st.cfg.bar.hides(g) == Hide::Covered).and_then(|_| s.area(&self.st, k)) else { continue };
                 if self.st.wins.iter().any(|w| !w.minimized && wins::reaches(w.hwnd, s.m.id, area)) {
                     self.reached.push((s.m.id, k));
@@ -1317,7 +1329,8 @@ impl App {
         }
         if let Some((m, edge)) = self.revealed {
             // Shown by the pointer at the edge; hidden again once the pointer is elsewhere.
-            let near = !covered.contains(&m) && self.screens.iter().any(|s| s.m.id == m && (0..self.st.cfg.bar.groups.len()).any(|k| self.st.cfg.bar.groups[k].edge == edge && self.near(s, k)));
+            let there = |k: usize| self.st.cfg.bar.groups.get(k).is_some_and(|g| g.edge == edge && self.st.on(g, m));
+            let near = !covered.contains(&m) && self.screens.iter().any(|s| s.m.id == m && (0..self.st.cfg.bar.groups.len()).any(|k| there(k) && self.near(s, k)));
             let busy = self.shown.panel.is_some() || self.shown.menu.is_some() || !matches!(self.grab, crate::input::Grab::None);
             if !near && !busy {
                 self.revealed = None;
@@ -1346,7 +1359,7 @@ impl App {
             let window = self.shown.settings.as_ref().is_some_and(|p| p.monitor == id) && (!full || self.active);
             let mut sides = Sides { groups: vec![], more: middle || cargo || dragged || self.shown.picker.as_ref().is_some_and(|p| p.monitor == id), window };
             let (mut revealed, mut look) = (self.revealed, false);
-            for (k, g) in self.st.cfg.bar.groups.iter().enumerate().filter(|(_, g)| g.islands.iter().any(|i| self.st.present(*i))) {
+            for (k, g) in self.st.cfg.bar.groups.iter().enumerate().filter(|(_, g)| self.st.on(g, id) && g.islands.iter().any(|i| self.st.present(*i))) {
                 // A mark is in nobody's way, except for something that is full screen.
                 let hide = if g.tucked { Hide::Never } else { self.st.cfg.bar.hides(g) };
                 let was = s.sides.of(k);
@@ -1481,6 +1494,10 @@ impl App {
             None => self.here(),
         });
         let island = belongs_to(&what);
+        // Nor can one without the island that this grows out of or belongs to.
+        let there = |m: isize| in_the_middle(&what) || self.st.island_on(if self.st.cfg.bar.has(island) { island } else { Island::Pill }, m);
+        let elsewhere = (!there(monitor)).then(|| self.screens.iter().map(|s| s.m.id).find(|m| there(*m))).flatten();
+        let (monitor, from) = elsewhere.map_or((monitor, from), |m| (m, None));
         let from = from.or_else(|| {
             let s = self.screen(monitor)?;
             s.island(island).or_else(|| s.island(Island::Pill))
@@ -1823,7 +1840,7 @@ impl App {
             }
             self.after(Tick::Restyle, 25);
         }
-        if was.general.size != now.general.size || was.bar.edge(Island::Apps) != now.bar.edge(Island::Apps) || was.bar.all_screens != now.bar.all_screens {
+        if was.general.size != now.general.size || was.bar.edge(Island::Apps) != now.bar.edge(Island::Apps) || !self.settled() {
             let open = self.shown.panel.clone();
             self.start_over();
             if let Some(p) = open {
@@ -1842,7 +1859,8 @@ impl App {
             self.look_around();
         }
         if was.bar.groups != now.bar.groups {
-            if [Edge::Bottom, Edge::Top].iter().any(|e| was.bar.stays(*e) != now.bar.stays(*e)) {
+            let stays = |c: &Config, m: isize| [Edge::Bottom, Edge::Top].map(|e| c.bar.stays(e, |g| self.st.on(g, m)));
+            if self.screens.iter().any(|s| stays(&was, s.m.id) != stays(&now, s.m.id)) {
                 self.reserve();
             } else {
                 self.follow();
