@@ -11,6 +11,8 @@ Written for those who use Smooth: what they will notice, in plain words.
   windows end below it. *Settings → Bar* can make it leave while a window is in its place; touch the edge there and it comes back.
 - Drag an island away from the bar to give it a place of its own, at the top or at the bottom. It is drawn to the middle and the
   corners, and Esc puts it back. *Settings → Bar → Arrangement* puts everything back.
+- The settings are a window now: drag them by their title or their side, also to another screen. They stay open while you work
+  elsewhere, and only their X closes them.
 - `restaurar-barra.cmd` brings the taskbar back even when `smooth.exe` is gone.
 - What you copied is forgotten after seven days. *Settings → Privacy* has 1, 30 and never too. What you keep stays.
 - *Clear everything* is also under Win+V and in the settings, asks first, and clears what you keep as well.

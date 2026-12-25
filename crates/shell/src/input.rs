@@ -40,6 +40,8 @@ pub enum Grab {
     App(String, isize),
     /// An island being moved: how things were before, and where it goes when it is let go.
     Island(Island, Vec<Group>, Option<Dest>),
+    /// The settings being moved: the window that has the mouse, and where in them they are held.
+    Settings(isize, f32, f32),
     /// A window hanging on the pointer by its picture.
     Window,
 }
@@ -180,7 +182,20 @@ impl App {
                 let i = *i;
                 self.drag_island(n, i, x, y);
             }
+            Grab::Settings(_, gx, gy) => self.drag_settings(*gx, *gy),
             Grab::Window => {}
+        }
+    }
+    fn drag_settings(&mut self, gx: f32, gy: f32) {
+        let (x, y) = self.last;
+        let Some(n) = self.screens.iter().position(|s| (s.m.x..s.m.x + s.m.w).contains(&x) && (s.m.y..s.m.y + s.m.h).contains(&y)) else { return };
+        let (px, py) = self.screens[n].point(x - self.screens[n].m.x, y - self.screens[n].m.y);
+        let (at, id) = ((px - gx, py - gy), self.screens[n].m.id);
+        self.shown.at = Some(at);
+        let Some(p) = &mut self.shown.settings else { return };
+        let same = std::mem::replace(&mut p.monitor, id) == id;
+        if !same || self.dirty != 0 || !self.screens[n].shift(&self.st, self.motion, at) {
+            self.dirty |= topic::VIEW;
         }
     }
 
@@ -356,12 +371,18 @@ impl App {
             return;
         }
         let Some((slot, place)) = hit else { return };
+        if slot == Slot::Window {
+            // What was open besides them has had its turn. A click alone does not bring the keyboard here.
+            self.close(false);
+            self.take_keyboard(self.screens[n].m.id);
+        }
         let Some((spot, r)) = place.and_then(|p| self.screens[n].spot(slot, p)).map(|(s, r)| (s.clone(), r)) else {
             // On an empty part of the bar the right button still means the bar's menu.
             if self.is_island(n, slot) && button == Button::Right {
                 self.open_menu(What::Menu(Menu::Bar), self.screens[n].m.id, x, y);
             } else {
                 self.set_field(self.home_field());
+                self.grab_settings(n, slot, button, x, y);
             }
             return;
         };
@@ -390,6 +411,16 @@ impl App {
                 Grab::Press { win: h, slot, place, label: spot.label.clone(), button, x, y, drag: spot.drag.clone(), take: spot.take }
             }
         };
+    }
+    /// Anywhere but on the list and on what can be pressed, the settings can be dragged.
+    fn grab_settings(&mut self, n: usize, slot: Slot, button: Button, x: f32, y: f32) {
+        let Some(s) = self.screens[n].surface(slot).filter(|_| slot == Slot::Window && button == Button::Left) else { return };
+        let (gx, gy) = (x - s.rect.x, y - s.rect.y);
+        if s.page.out.body.is_none_or(|b| !b.0.contains(gx, gy)) {
+            let h = self.screens[n].input;
+            win::capture(Some(h));
+            self.grab = Grab::Settings(h, gx, gy);
+        }
     }
     /// What was pressed gives way and lights up at that point; `None` when it is let go.
     fn feel(&mut self, n: usize, slot: Slot, place: Place, at: Option<(f32, f32)>) {
@@ -476,6 +507,7 @@ impl App {
                 }
             }
             Grab::Window => self.drop_window(),
+            Grab::Settings(..) => self.dirty |= topic::VIEW,
             _ => {}
         }
         // What was pressed may have taken the bar off this screen.
@@ -507,6 +539,7 @@ impl App {
                 self.shown.cargo = None;
                 self.dirty |= topic::VIEW;
             }
+            Grab::Settings(..) => self.dirty |= topic::VIEW,
             Grab::Text(..) => {}
         }
     }
@@ -777,7 +810,7 @@ impl App {
     fn key_down(&mut self, k: u16) {
         let k = VIRTUAL_KEY(k);
         let (ctrl, shift) = (win::held(VK_CONTROL), win::held(VK_SHIFT));
-        if self.shown.panel.is_none() && self.shown.menu.is_none() {
+        if self.shown.panel.is_none() && self.shown.menu.is_none() && self.shown.settings.is_none() {
             return;
         }
         let menu = self.shown.menu.is_some();
@@ -796,7 +829,12 @@ impl App {
                         self.forget_password();
                         self.dirty |= topic::VIEW;
                     }
-                    _ => self.close(true),
+                    _ if self.shown.panel.is_some() => self.close(true),
+                    // The settings are closed by their button only.
+                    _ => {
+                        self.set_field(None);
+                        self.show_focus(None);
+                    }
                 }
                 return;
             }
@@ -849,16 +887,17 @@ impl App {
     }
     /// An action started from the keyboard happens on the open panel.
     pub fn keyboard(&self) -> At {
-        let monitor = self.shown.panel.as_ref().map_or(self.st.monitor, |p| p.monitor);
+        let monitor = self.shown.panel.as_ref().or(self.shown.settings.as_ref()).map_or(self.st.monitor, |p| p.monitor);
         let r = self.screens.iter().find(|s| s.m.id == monitor).and_then(|s| s.island(Island::Pill)).unwrap_or_default();
         At { monitor, slot: Slot::Pop, from: r, x: r.cx(), y: r.y }
     }
     /// The surface that has the keyboard.
     pub fn front(&self) -> Option<(usize, Slot)> {
-        let p = self.shown.menu.as_ref().or(self.shown.panel.as_ref())?;
+        let p = self.shown.menu.as_ref().or(self.shown.panel.as_ref()).or(self.shown.settings.as_ref())?;
         let n = self.screens.iter().position(|s| s.m.id == p.monitor)?;
         let slot = [Slot::Menu, Slot::Sheet, Slot::Pop].into_iter().find(|s| self.screens[n].surface(*s).is_some());
-        Some((n, slot.or_else(|| crate::overlay::grows_from(&p.what).map(Slot::Bar))?))
+        let slot = slot.or_else(|| crate::overlay::grows_from(&p.what).map(Slot::Bar));
+        Some((n, slot.or_else(|| self.screens[n].surface(Slot::Window).map(|_| Slot::Window))?))
     }
     /// Move the focus along the reading order.
     fn step(&mut self, by: isize) {

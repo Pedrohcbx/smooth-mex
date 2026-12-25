@@ -170,6 +170,12 @@ one that finds none is left out. `hide` is the group's own rule, without it that
 A dragged island changes places in its row at once. Further from the edge it comes along with the pointer, and an outline shows where it would
 go; the settings change only when it is let go. Apps, clock and pill stay together. The music is there only while something can be played.
 
+## The settings
+
+Panels close when the keyboard goes elsewhere, and there is only one at a time. The settings are not one of them: they have a layer of their own
+under the islands (`Slot::Window`), are dragged by anything in their frame that is not a control, and only their X closes them. Dragging moves the
+glass and paints nothing again. The place is kept until Smooth ends. In front of something full screen they show only while they have the keyboard.
+
 ## Hiding
 
 What a screen shows of each group is one of three things (`Side` in `shell/overlay.rs`): all of it, only the pill, or nothing.

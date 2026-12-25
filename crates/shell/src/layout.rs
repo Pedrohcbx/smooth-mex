@@ -108,6 +108,12 @@ pub fn at(edge: Edge, ctx: Ctx, x: f32, y: f32, s: (f32, f32)) -> Rect {
     let top = if y + s.1 > ctx.h - MARGIN { y - s.1 } else { y };
     rect(x.clamp(MARGIN, (ctx.w - s.0 - MARGIN).max(MARGIN)), top.clamp(MARGIN, (ctx.h - s.1 - MARGIN).max(MARGIN)), s.0, s.1)
 }
+/// A window of ours at the place it was dragged to, all of it on the screen.
+pub fn put(ctx: Ctx, at: Option<(f32, f32)>, s: (f32, f32)) -> Rect {
+    let Some((x, y)) = at else { return middle(ctx, s) };
+    let inside = |v: f32, room: f32| v.clamp(MARGIN, (room - MARGIN).max(MARGIN)).round();
+    rect(inside(x, ctx.w - s.0), inside(y, ctx.h - s.1), s.0, s.1)
+}
 pub fn middle(ctx: Ctx, s: (f32, f32)) -> Rect {
     rect(((ctx.w - s.0) / 2.0).round(), ((ctx.h - s.1) / 2.0 - 12.0).max(MARGIN).round(), s.0, s.1)
 }
@@ -191,6 +197,18 @@ mod tests {
         let v = islands(&st, &sh, &mut ctx, None);
         let r = find(&v, Island::Music).unwrap();
         assert!(r.y > 1000.0 && v.iter().filter(|x| x.0 != Island::Music).all(|x| x.1.right() < r.x || x.1.x > r.right()), "{v:?}");
+    }
+    #[test]
+    fn a_dragged_window_stays_on_the_screen() {
+        let (ctx, s) = (screen(1920.0, 1080.0).0, (880.0, 620.0));
+        assert_eq!(put(ctx, None, s), middle(ctx, s));
+        assert_eq!(put(ctx, Some((100.0, 200.0)), s), rect(100.0, 200.0, 880.0, 620.0));
+        for at in [(-500.0, -500.0), (5000.0, 5000.0)] {
+            let r = put(ctx, Some(at), s);
+            assert!(r.x >= MARGIN && r.y >= MARGIN && r.right() <= ctx.w - MARGIN && r.bottom() <= ctx.h - MARGIN, "{r:?}");
+        }
+        // Too large for the screen, it starts where it can be read.
+        assert_eq!(put(screen(800.0, 600.0).0, Some((300.0, 300.0)), s).x, MARGIN);
     }
     #[test]
     fn panels_and_menus_stay_on_the_screen() {

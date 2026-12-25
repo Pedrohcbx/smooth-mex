@@ -666,6 +666,14 @@ impl App {
                 } else if !on {
                     self.close_menu();
                 }
+                if self.shown.settings.is_some() {
+                    // The settings stay, without the caret.
+                    if !on && self.shown.panel.is_none() {
+                        self.set_field(None);
+                        self.show_focus(None);
+                    }
+                    self.aside();
+                }
             }
             Ev::Shell(code, h) => self.shell(code, h),
             Ev::Clipboard => {
@@ -1116,7 +1124,9 @@ impl App {
         let _ = self.to.light.send(power::Cmd::Refresh);
     }
     pub fn start_over(&mut self) {
-        (self.shown, self.hover, self.pointer, self.focus) = (Shown::default(), None, None, None);
+        // The settings come back afterwards: they may be what changed all this.
+        let (settings, at) = (self.shown.settings.take(), self.shown.at);
+        (self.shown, self.hover, self.pointer, self.focus) = (Shown { settings, at, ..Default::default() }, None, None, None);
         self.grab = crate::input::Grab::None;
         self.gfx.recover();
         if self.build().is_ok() {
@@ -1124,6 +1134,10 @@ impl App {
                 self.take_over();
             }
             self.failed = 0;
+            let here = self.st.monitor;
+            if let Some(p) = self.shown.settings.as_mut().filter(|p| !self.screens.iter().any(|s| s.m.id == p.monitor)) {
+                p.monitor = here;
+            }
         } else {
             self.after(Tick::Display, 2000);
             self.failed += 1;
@@ -1328,7 +1342,10 @@ impl App {
             let menu = panel.is_none() && self.shown.menu.as_ref().is_some_and(|p| p.monitor == id);
             // The card of a screenshot is the pill still, and the rest of the bar stays away.
             let shot = panel == Some(&What::Shot);
-            let mut sides = Sides { groups: vec![], more: middle || cargo || self.shown.picker.as_ref().is_some_and(|p| p.monitor == id) };
+            // The window that has the mouse has to stay while the settings are dragged to another screen.
+            let dragged = matches!(self.grab, crate::input::Grab::Settings(h, ..) if h == s.input);
+            let window = self.shown.settings.as_ref().is_some_and(|p| p.monitor == id) && (!full || self.active);
+            let mut sides = Sides { groups: vec![], more: middle || cargo || dragged || self.shown.picker.as_ref().is_some_and(|p| p.monitor == id), window };
             let (mut revealed, mut look) = (self.revealed, false);
             for (k, g) in self.st.cfg.bar.groups.iter().enumerate().filter(|(_, g)| g.islands.iter().any(|i| self.st.present(*i))) {
                 let hide = self.st.cfg.bar.hides(g);
@@ -1453,6 +1470,9 @@ impl App {
 
     /// Open a panel. `from`: what it belongs to; found out when not given.
     pub fn open(&mut self, what: What, monitor: Option<isize>, from: Option<Rect>) {
+        if matches!(what, What::Settings(_)) {
+            return self.open_settings(what, monitor);
+        }
         self.close_menu();
         self.cancel(Tick::Unhover);
         // A screen that has just lost its bar cannot show anything.
@@ -1478,15 +1498,54 @@ impl App {
         }
         self.dirty |= topic::VIEW;
         if what != What::Switcher && !self.run.hands_off {
-            if let Some(h) = self.screen(monitor).map(|s| s.input) {
-                let front = wins::foreground();
-                if front != h {
-                    if !self.screens.iter().any(|s| s.input == front) {
-                        self.before = front;
-                    }
-                    win::focus(h);
-                }
+            self.take_keyboard(monitor);
+        }
+    }
+    /// Give the keyboard to our window on that screen, and remember who had it.
+    pub fn take_keyboard(&mut self, monitor: isize) {
+        let Some(h) = self.screen(monitor).map(|s| s.input).filter(|_| !self.run.hands_off) else { return };
+        let front = wins::foreground();
+        if front != h {
+            if !self.screens.iter().any(|s| s.input == front) {
+                self.before = front;
             }
+            win::focus(h);
+        }
+    }
+    /// The settings are a window of their own. They stay where they were dragged to, whatever else opens and closes.
+    fn open_settings(&mut self, what: What, monitor: Option<isize>) {
+        let before = self.before;
+        self.close(false);
+        self.before = before;
+        self.cancel(Tick::Unhover);
+        let was = self.shown.settings.take();
+        let monitor = monitor.filter(|m| self.screen(*m).is_some()).or(was.as_ref().map(|p| p.monitor)).unwrap_or_else(|| self.here());
+        self.st.monitor = monitor;
+        self.focus = None;
+        self.set_field(None);
+        if was.is_none_or(|p| p.what != what) {
+            self.prepare(&what);
+        }
+        self.shown.settings = Some(Panel { what, monitor, from: rect(0.0, 0.0, 0.0, 0.0) });
+        self.dirty |= topic::VIEW;
+        self.take_keyboard(monitor);
+    }
+    pub fn close_settings(&mut self) {
+        self.close_menu();
+        self.shown.tip = None;
+        if self.shown.settings.take().is_none() {
+            return;
+        }
+        self.set_field(None);
+        self.focus = None;
+        self.dirty |= topic::VIEW;
+        self.later(Tick::Trim, 5000);
+        let mine = wins::foreground();
+        if self.shown.panel.is_none() {
+            if self.before != 0 && self.screens.iter().any(|s| s.input == mine) && wins::exists(self.before) {
+                wins::activate(self.before);
+            }
+            self.before = 0;
         }
     }
     /// Open by pointing: no keyboard, and it leaves with the pointer.
@@ -1767,9 +1826,11 @@ impl App {
         if was.general.size != now.general.size || was.bar.edge(Island::Apps) != now.bar.edge(Island::Apps) || was.bar.all_screens != now.bar.all_screens {
             let open = self.shown.panel.clone();
             self.start_over();
-            // Stay in the settings while trying things out.
             if let Some(p) = open {
                 self.open(p.what, Some(p.monitor), None);
+            } else if let Some(m) = self.shown.settings.as_ref().map(|p| p.monitor) {
+                // The windows are new ones, and the settings had the keyboard.
+                self.take_keyboard(m);
             }
         }
         let g = |c: &Config| {

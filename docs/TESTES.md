@@ -17,7 +17,10 @@ Baixe o artefato `smooth-x64` e confira o SHA-256, como na fase 1. Antes de abri
 8. Arraste a ilha do processador para fora da barra e depois de volta.
 9. Em *Settings → Bar*, ponha a música em **When in the way**: com a janela maximizada ela sai, e volta com o mouse no meio da borda de
    cima. **Reset** desfaz tudo.
-10. Saia e abra de novo: tudo no mesmo lugar. Rode o `restaurar-barra.cmd`: a barra do Windows volta.
+10. Abra *Settings*, clique em outra janela e aperte `Esc`: ela continua aberta. Só o **X** fecha.
+11. Arraste *Settings* pelo título ou pelo lado esquerdo, até as bordas: ela não sai da tela. Com ela aberta, arraste uma ilha.
+12. Com *Settings* aberta, troque **Size**: ela continua aberta e no lugar.
+13. Saia e abra de novo: tudo no mesmo lugar. Rode o `restaurar-barra.cmd`: a barra do Windows volta.
 
 **No seu PC**, primeiro com `.\smooth.exe --try` e depois em modo completo: repita 2 a 7 com o Spotify. O Sandbox não testa mais de um
 monitor, tela cheia com a placa de vídeo, jogos nem o Defender.
