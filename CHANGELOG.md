@@ -11,6 +11,8 @@ Written for those who use Smooth: what they will notice, in plain words.
 - With nothing else to tell, the pill shows the next thing today, your own included, and says when rain, snow or a storm is likely within
   three hours. *Settings → Notifications* switches both off.
 - A timer goes on after Smooth is restarted or updated, and can be ended from the pill.
+- The open player has a volume of its own. It is that of the app that plays, such as Spotify, and leaves the volume of Windows and of every
+  other app alone. Drag it, turn the wheel over it, or click the speaker to mute.
 
 ### Fixed
 
