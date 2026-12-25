@@ -12,6 +12,8 @@ Written for those who use Smooth: what they will notice, in plain words.
   the windows and takes no space from them. *Settings → Bar* can make maximized windows end below it, or make it leave while one is in its place.
 - Turn the wheel up over the music, or right-click it, and only a small mark is left at the edge. Click the mark, or pull it, and the island is
   back. It stays that way after a restart. While something is full screen, both are gone.
+- With more than one screen, *Settings → Bar* says where the bar and every group of islands is: on every screen, on the main one, or on one of
+  them. While a screen is not connected, its islands are on the main one.
 - Drag an island away from the bar to give it a place of its own, at the top or at the bottom. It is drawn to the middle and the
   corners, and Esc puts it back. *Settings → Bar → Arrangement* puts everything back.
 - The settings are a window now: drag them by their title or their side, also to another screen. They stay open while you work
@@ -29,7 +31,8 @@ Written for those who use Smooth: what they will notice, in plain words.
 - Brazilian Portuguese takes the place of Polish, also when you write a to-do: *dentista amanhã às 15h30*. The language no longer follows
   Windows: it is English until you choose another under *Settings → General*.
 - The pill no longer shows the music, unless its island is switched off.
-- `config.toml` has `[[bar.groups]]` instead of `edge` and `order`. Older files are converted.
+- `config.toml` has `[[bar.groups]]` instead of `edge` and `order`, and a `monitor` for each instead of `all_screens`. Older files are converted, and
+  the one from before is kept as `config.before.toml`.
 - Smooth no longer looks for new versions and never replaces itself.
 - Login codes are still offered in the pill, but no longer end up in the list. Those already in it are removed.
 - The private addresses of calendars are protected for your Windows account.

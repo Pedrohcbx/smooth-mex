@@ -94,6 +94,9 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         "music" => What::Music,
         "island-music" => What::Island(Island::Music),
         "menu-music" | "settings-bar" => {
+            let display =
+                |id, label: &str| os::util::Monitor { id, name: String::new(), x: 0, y: 0, w: 1920, h: 1080, scale: 1.0, primary: id == 1, key: format!("{label}:{id}"), label: label.into() };
+            st.displays = vec![display(1, "DELL U2723QE"), display(2, "LG ULTRAGEAR")];
             // The music where it is at first.
             st.cfg.bar.switch(Island::Music, true);
             if name == "menu-music" {
