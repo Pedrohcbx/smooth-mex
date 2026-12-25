@@ -2,7 +2,9 @@
 
 Written for those who use Smooth: what they will notice, in plain words.
 
-## Personal fork
+## 0.5.0
+
+The first version published by this personal fork. Put this one in place by hand; later ones come with `atualizar-smooth.cmd`.
 
 ### New
 
