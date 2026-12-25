@@ -568,7 +568,7 @@ impl App {
             }
             Slide::App(exe) => {
                 for x in self.st.sound.sessions.iter_mut().filter(|x| x.exe == *exe) {
-                    x.volume = v;
+                    (x.volume, x.muted) = (v, false);
                 }
                 let _ = self.to.audio.send(audio::Cmd::Session(exe.clone(), v));
                 self.dirty |= topic::SOUND;
@@ -686,7 +686,7 @@ impl App {
     fn wheel(&mut self, h: isize, delta: i32, x: i32, y: i32) {
         let Some(n) = self.index(h) else { return };
         let (x, y) = self.screens[n].point(x, y);
-        let Some((slot, _)) = self.screens[n].hit(&self.st, x, y) else { return };
+        let Some((slot, place)) = self.screens[n].hit(&self.st, x, y) else { return };
         let bar = matches!(self.screens[n].surface(slot).map(|s| &s.what), Some(What::Island(Island::Pill | Island::Status)));
         if self.is_island(n, slot) && slot == Slot::Bar(Island::Music) {
             // Towards the edge only a mark is left of it, and away from there it comes back.
@@ -709,6 +709,18 @@ impl App {
             }
             return;
         }
+        // In the player the wheel is for the volume only over its slider. The closed island is tucked away by it, see above.
+        let s = &self.screens[n];
+        let player = matches!(s.surface(slot).map(|s| &s.what), Some(What::Music | What::Home));
+        if player && place.and_then(|p| s.spot(slot, p)).is_some_and(|(s, _)| matches!(s.act, Act::Slide(Slide::App(_)))) {
+            self.turned += delta;
+            let steps = self.turned / 60;
+            if steps != 0 {
+                self.turned -= steps * 60;
+                self.player_volume(steps);
+            }
+            return;
+        }
         let _ = self.screens[n].with(&self.st, self.motion, slot, |cx, s| {
             let what = s.what.clone();
             s.page.scroll(cx, &what, -delta as f32 / 120.0 * NOTCH)
@@ -725,6 +737,16 @@ impl App {
             self.st.sound.muted = false;
         }
         self.volume_shown();
+    }
+    /// The same for the app that plays alone.
+    fn player_volume(&mut self, steps: i32) {
+        let Some(s) = self.st.player_sound() else { return };
+        // Quieter than muted there is not, and the volume from before is worth keeping.
+        if s.muted && steps < 0 {
+            return;
+        }
+        let (exe, v) = (s.exe.clone(), s.volume + steps as f32 / 100.0);
+        self.slide_to(&Slide::App(exe), v.clamp(0.0, 1.0));
     }
     fn volume_shown(&mut self) {
         self.st.volume_until = Some(Instant::now() + Duration::from_millis(1500));

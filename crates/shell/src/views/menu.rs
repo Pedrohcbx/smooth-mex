@@ -19,6 +19,8 @@ const ROW: f32 = 34.0;
 const GAP: f32 = 9.0;
 /// Marks a line that only says something.
 const QUESTION: char = ' ';
+/// Stands beside what could be chosen, but is not.
+const NOT: char = '\u{2002}';
 
 /// What the menu for clearing the list asks.
 pub fn clear() -> &'static str {
@@ -120,7 +122,7 @@ fn items(st: &State, m: &Menu) -> Vec<Option<Item>> {
                 .into_iter()
                 .map(|n| {
                     let to = n.to_string();
-                    i(if n == bar.layout { g::CHECK } else { ' ' }, layout_name(n), Act::Set(Rc::new(move |c| c.bar.use_layout(&to))))
+                    i(if n == bar.layout { g::CHECK } else { NOT }, layout_name(n), Act::Set(Rc::new(move |c| c.bar.use_layout(&to))))
                 })
                 .collect();
             v.extend([None, i(g::SETTINGS, tr("Change them"), Act::Open(What::Settings(Page::Bar)))]);

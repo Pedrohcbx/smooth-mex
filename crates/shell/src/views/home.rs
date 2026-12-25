@@ -1,5 +1,5 @@
 //! The pill's main panel: music, timer, things kept, the day.
-use super::bar::{greeting, music_color};
+use super::bar::{greeting, level_glyph, music_color, percent};
 use crate::state::*;
 use crate::ui::*;
 use smooth_compose::Align;
@@ -42,7 +42,7 @@ pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
     let h = &st.cfg.home;
     let mut y = PAD + 50.0 + 12.0;
     if h.media && st.track.is_some() {
-        y += 116.0 + 10.0;
+        y += media_height(st) + 10.0;
     }
     if h.timer {
         y += 52.0 + 10.0;
@@ -72,7 +72,7 @@ pub fn draw(ui: &mut Ui) {
     ui.text(&capital(&long_date(st.today())), rect(head.x, head.y + 28.0, head.w, 18.0), 12.5, 400, c.dim);
 
     if h.media && st.track.is_some() {
-        media(ui, a.cut_top(116.0));
+        media(ui, a.cut_top(media_height(st)));
         a.cut_top(10.0);
     }
     if h.timer {
@@ -122,17 +122,29 @@ pub fn draw(ui: &mut Ui) {
 }
 
 /// The music on its own.
-pub const PLAYER: (f32, f32) = (400.0, 136.0);
+pub fn player_size(st: &State) -> (f32, f32) {
+    (400.0, media_height(st) + 20.0)
+}
 pub fn player(ui: &mut Ui) {
     media(ui, ui.p.area().inset(10.0, 10.0));
 }
 
+/// The line with the volume, there only if the sound of the player is known.
+const LOUDNESS: f32 = 34.0;
+fn media_height(st: &State) -> f32 {
+    116.0 + if st.player_sound().is_some() { LOUDNESS } else { 0.0 }
+}
 fn media(ui: &mut Ui, r: Rect) {
     let (st, c) = (ui.st, ui.c);
     let Some(t) = &st.track else { return };
     let tint = music_color(st);
     ui.p.fill_gradient(r, 18.0, &[(0.0, tint.alpha(0.26)), (1.0, tint.alpha(0.07))], true);
     let mut a = r.inset(12.0, 12.0);
+    if let Some(s) = st.player_sound() {
+        let mut line = a.cut_bottom(LOUDNESS);
+        line.cut_top(LOUDNESS - 26.0);
+        loudness(ui, line, s, tint);
+    }
     let cover = a.cut_left(92.0);
     match &st.cover {
         Some(k) => ui.p.image(&k.1, cover, 13.0, 1.0),
@@ -181,6 +193,25 @@ fn media(ui: &mut Ui, r: Rect) {
     if t.can_next {
         ui.icon_button(n, g::NEXT, tr("Next"), Act::Media(Cmd::Next));
     }
+}
+
+/// The volume of the player alone, as in the volume mixer of Windows.
+fn loudness(ui: &mut Ui, mut r: Rect, s: &smooth_platform::audio::Session, tint: smooth_core::color::Color) {
+    let c = ui.c;
+    let name = ui.st.app_name(&s.exe);
+    let v = if s.muted { 0.0 } else { s.volume };
+    let mute = r.cut_left(26.0);
+    ui.icon_button(mute, level_glyph(s.volume, s.muted), &format!("{} {name}", if s.muted { tr("Unmute") } else { tr("Mute") }), Act::MuteApp(s.exe.clone(), !s.muted)).role = Role::Toggle(s.muted);
+    ui.right(&if s.muted { tr("Muted").to_string() } else { percent(v) }, r.cut_right(54.0), 11.5, 400, c.dim);
+    let line = r.inset(8.0, 0.0);
+    let bar = rect(line.x, line.cy() - 2.0, line.w, 4.0);
+    ui.p.fill(bar, 2.0, c.track);
+    ui.p.fill(rect(bar.x, bar.y, (bar.w * v).max(4.0), 4.0), 2.0, tint);
+    ui.p.circle(bar.x + bar.w * v, bar.cy(), 5.0, tint.mix(c.text, 0.3));
+    let spot = ui.spot(line, &format!("{}: {name}", tr("Volume")), 0.0, Act::Slide(Slide::App(s.exe.clone())));
+    spot.role = Role::Slider;
+    spot.glow = None;
+    spot.value = v;
 }
 
 fn timer(ui: &mut Ui, r: Rect) {

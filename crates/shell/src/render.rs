@@ -521,7 +521,12 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
         muted: false,
         device: "a".into(),
         devices: vec![dev("a", "Headphones", true), dev("b", "Desk speakers", false)],
-        sessions: vec![ses(r"C:\Windows\explorer.exe", 0.8, false), ses(r"C:\Windows\notepad.exe", 0.4, true), ses("", 0.5, false)],
+        sessions: vec![
+            ses(r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe", 0.7, false),
+            ses(r"C:\Windows\explorer.exe", 0.8, false),
+            ses(r"C:\Windows\notepad.exe", 0.4, true),
+            ses("", 0.5, false),
+        ],
     };
     let wifi = |s: &str, signal, secure, known, connected| os::net::Wifi { ssid: s.into(), signal, secure, known, connected, profile: String::new() };
     let bt = |n: &str, connected, battery| os::net::Bluetooth { name: n.into(), connected, battery };
