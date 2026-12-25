@@ -181,6 +181,10 @@ one that finds none is left out. `hide` is the group's own rule, without it that
 A dragged island changes places in its row at once. Further from the edge it comes along with the pointer, and an outline shows where it would
 go; the settings change only when it is let go. Apps, clock and pill stay together. The music is there only while something can be played.
 
+A group is on every screen, on the main one, or on one that `monitor` names by its model and where it is plugged in: what Windows numbers changes. One that
+is not connected is stood in for by the main one, and nothing is written, so everything is back in its place once it is. `layout::screen_of` decides.
+Only screens with a group have the pair of windows. Whatever opens goes to a screen that has the island it belongs to.
+
 A group that never hides has the windows end next to it, or lies over them (`float`). The music does the latter. On its own it can also be `tucked`: the
 island shrinks to a mark at the edge, which stays whatever `hide` says and goes only when something is full screen. The mark is the island itself, painted
 as a line, so the same springs take it there and back.
@@ -301,7 +305,7 @@ In `%LOCALAPPDATA%\Smooth` (or the folder in `SMOOTH_HOME`):
 
 | | |
 |---|---|
-| `config.toml` | settings; a wrong value falls back alone, an unreadable file is kept as `config.broken.toml` |
+| `config.toml` | settings; a wrong value falls back alone, an unreadable file is kept as `config.broken.toml`, the last one of an older version as `config.before.toml` |
 | `todos.json`, `events.json`, `stash.json`, `shelf.json`, `screen.json` | your data; of the files on the shelf only the paths |
 | `stash` | the pictures that were copied |
 | `config.anterior.toml` | the settings from before the last update, for `voltar-versao.cmd` |

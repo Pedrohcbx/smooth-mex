@@ -1,5 +1,19 @@
 # Roteiros de teste
 
+## Fase 2, parte 2: em qual monitor fica cada grupo
+
+Precisa de dois monitores, então é no seu PC. O Sandbox serve só para o passo 1. Se o Defender acusar, pare.
+
+1. Com um monitor só, abra com o `config.toml` que você já usava: nada muda, e *Configurações → Barra* não mostra a escolha de tela.
+2. Com dois, em *Configurações → Barra*, ponha a música só na tela 2. Ela sai da 1, e a barra continua nas duas.
+3. Ponha a barra na tela **Principal**. Aparece o aviso de que a outra fica sem barra. Uma janela maximizada na outra usa a tela inteira.
+4. Com o mouse na tela sem barra, aperte `Win`: o Iniciar abre na tela que tem a barra. Teste também `Win+V`, `Win+A` e `Alt+Tab`.
+5. Desligue a tela 2: a música vai para a principal. Ligue de novo: ela volta sozinha.
+6. Troque a tela 2 de porta, se der: a música continua nela.
+7. Ponha um vídeo em tela cheia só em uma: a outra não muda.
+8. Arraste uma ilha com a música só na tela 2, saia e abra de novo: tudo no mesmo lugar.
+9. Ponha tudo de volta em **Todas**.
+
 ## Ilha de música por cima das janelas
 
 Guarde antes uma cópia de `%LOCALAPPDATA%\Smooth\config.toml`. Se o Defender acusar, pare. Faça primeiro no Sandbox, depois no seu PC com
