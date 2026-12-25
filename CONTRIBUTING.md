@@ -32,8 +32,11 @@ cargo test --workspace
 
 ## Builds
 
-[The workflow](.github/workflows/ci.yml) checks every push and leaves `smooth-x64` with its SHA-256 sums at the run. Nothing is published. Actions are
+[The workflow](.github/workflows/ci.yml) checks every push and leaves `smooth-x64` with its SHA-256 sums at the run. Nothing is published by that. Actions are
 pinned by commit; when you raise one, write the version next to it.
+
+To publish a version, raise `version` in `Cargo.toml`, give it a section `## <version>` in `CHANGELOG.md`, merge both into `main`, and run the workflow
+[publish](.github/workflows/release.yml) by hand under *Actions*. It builds and tests everything again. Only its last job may write.
 
 ## Reporting a problem
 

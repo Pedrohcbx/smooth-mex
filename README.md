@@ -94,8 +94,8 @@ Replacing a part of the system is only acceptable if it can never leave you with
 
 ## Getting it
 
-This fork publishes no releases. Every build is the artifact `smooth-x64` of a run under *Actions*: `smooth.exe`, `restaurar-barra.cmd` and
-their SHA-256 sums. Keep the first two in the same folder.
+Versions are under [Releases](https://github.com/Pedrohcbx/smooth-mex/releases): `smooth.exe`, three small scripts and their SHA-256 sums. Keep them in the
+same folder. Every build in between is the artifact `smooth-x64` of a run under *Actions*.
 
 ```
 smooth.exe --try        over the middle of the Windows taskbar, which stays; no keys taken
@@ -111,7 +111,10 @@ Visual Studio C++ build tools, and run `cargo build --release`; the program is t
 
 Needs Windows 11 on x64. So far it has run on one build of Windows, 26300.
 
-**Updates** are something you do: quit Smooth, put the new `smooth.exe` in place of the old one, and start it. It never looks for a new version.
+**Updates** are something you do. Smooth never looks for a new version. `atualizar-smooth.cmd`, or *Atualizar Smooth* in Start after `--install`, does it
+when you open it: it fetches the last release while Smooth keeps running, compares its SHA-256, keeps the version from before, swaps the two and asks whether
+the new one started well. If not, it goes back at once; `voltar-versao.cmd` does the same later. Settings changed since the update are lost on the way
+back. All of these scripts are plain text. If a virus scanner objects to a file, stop there and make no exception.
 
 Smooth starts with Windows only after you switch that on under *Settings → General*.
 
@@ -141,6 +144,7 @@ There is no telemetry and no account. Nothing goes over the network until you sw
 | GitHub activity | the user name you enter, to `github.com`, for its public contributions page |
 | Calendars | a request to each `.ics` address you add |
 | AI plan limits | a request to each `https://` address you add, if any |
+| Updating, only when you open `atualizar-smooth.cmd` | a request for the last release of this fork to `github.com`, which sends it on to `release-assets.githubusercontent.com` for the files |
 
 Web searches and links open in your browser.
 

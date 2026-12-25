@@ -7,6 +7,7 @@ Written for those who use Smooth: what they will notice, in plain words.
 ### New
 
 - The first start asks: full mode, or test mode, which lies over the middle of the Windows taskbar and leaves it as it is.
+- `atualizar-smooth.cmd` fetches a new version when you open it, and only then. It keeps the one from before, and `voltar-versao.cmd` brings that back.
 - `restaurar-barra.cmd` brings the taskbar back even when `smooth.exe` is gone.
 - What you copied is forgotten after seven days. *Settings → Privacy* has 1, 30 and never too. What you keep stays.
 - *Clear everything* is also under Win+V and in the settings, asks first, and clears what you keep as well.

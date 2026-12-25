@@ -43,3 +43,16 @@ Só depois de tudo acima. Salve seu trabalho e deixe o `RECUPERAR.md` aberto no 
 1. Teste barra, menu Iniciar, `Alt+Tab`, `Win+V`, um print e uma notificação.
 2. Rode o `restaurar-barra.cmd` uma vez com o Smooth aberto, para saber que funciona aqui.
 3. Use por um dia antes de ligar **Start with Windows**.
+
+# Atualizador
+
+A atualização de verdade só pode ser testada depois que houver uma versão publicada, mais nova que a sua. **Se o Defender acusar, pare.** Não crie
+exceção; guarde o nome da detecção.
+
+1. Abra o `atualizar-smooth.cmd` no Bloco de Notas e leia.
+2. Com o Smooth aberto, abra o `atualizar-smooth.cmd`. O Smooth deve continuar funcionando durante o download, sumir por alguns segundos e voltar.
+3. Se o Windows mostrar o aviso de arquivo sem assinatura, confira se o nome é `smooth.exe`.
+4. Responda **S**. Abra o atualizador outra vez: ele deve dizer que você já tem a última versão.
+5. Abra o `voltar-versao.cmd`: a versão anterior volta, com as configurações de antes.
+6. Atualize de novo e responda **N**: ele deve voltar na hora.
+7. Desligue a internet e abra o atualizador: ele avisa e nada muda.

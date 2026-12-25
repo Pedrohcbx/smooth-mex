@@ -1,0 +1,48 @@
+name: publish
+# Only by hand: Actions, publish, Run workflow. No push and no merge publishes anything.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # The same checks and the same build as for every push. Nothing in there may write.
+  build:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # the release and its tag
+      actions: read # the files the build has left
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      # Nothing from the repository runs here, next to the right to write: its files are only read.
+      - name: The version is new, and the changelog has its section
+        run: |
+          read_file() { gh api -H 'Accept: application/vnd.github.raw' "repos/$GH_REPO/contents/$1?ref=$GITHUB_SHA"; }
+          v="$(read_file Cargo.toml | sed -n 's/^version = "\([0-9][0-9.]*\)"$/\1/p' | head -n 1)"
+          test -n "$v"
+          if gh api "repos/$GH_REPO/git/ref/tags/v$v" >/dev/null 2>&1; then
+            echo "::error::v$v is published already. Raise the version in Cargo.toml first."
+            exit 1
+          fi
+          read_file CHANGELOG.md | awk -v v="$v" '/^## /{on = ($2 == v)} on && !/^## /' > notes.md
+          if ! grep -q '[^[:space:]]' notes.md; then
+            echo "::error::CHANGELOG.md has no section \"## $v\"."
+            exit 1
+          fi
+          echo "VERSION=$v" >> "$GITHUB_ENV"
+      - run: gh run download "$GITHUB_RUN_ID" --name smooth-x64 --dir out
+      - name: The files are the ones that were built
+        working-directory: out
+        run: |
+          tr -d '\r' < SHA256SUMS.txt | sha256sum --check --strict
+          test "$(wc -l < SHA256SUMS.txt)" -eq 4
+      # Uploaded as a draft first, and shown only when every file is there.
+      - run: gh release create "v$VERSION" out/* --target "$GITHUB_SHA" --title "Smooth $VERSION" --notes-file notes.md

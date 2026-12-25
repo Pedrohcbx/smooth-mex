@@ -225,8 +225,21 @@ process means nothing. An app counts as gone when its entry is, and only then do
 
 ## Updating
 
-There is none. A program that replaces itself is a way in for whoever can publish for it, so a new version is something the user puts in place.
-`install::refresh` only corrects the version *Installed apps* shows.
+The program does none of it. `atualizar-smooth.cmd` does, when somebody opens it, with the `curl` and `certutil` of Windows. A script can be read before it is run,
+and a second unsigned program that downloads others could not.
+
+- Everything that can fail without a trace comes first: the list of sums, the download, the comparison. Smooth runs on until then.
+- `smooth.exe --quit`, then wait until the guard is gone too: by then the Windows taskbar is back. If it does not end, nothing is changed.
+- The old program is copied to `smooth.anterior.exe` and `config.toml` to `config.anterior.toml`, because an older version may not understand newer settings.
+  The new one is then moved over the old one in one step, so there is always a `smooth.exe`.
+- The user says whether it started well. No answer from a program could say that the bar looks right.
+- The download gets the mark a browser would leave (`Zone.Identifier`), so Windows checks it as it checks any other. A file that is gone or cannot be read is
+  taken as the virus scanner's decision: the script stops, and does not try another way.
+- The sum comes from the same place as the program. It finds a broken download, not somebody who can publish in this repository. Publishing is therefore
+  only done by hand (`release.yml`), and the job that may write runs nothing from the repository.
+- The scripts do not replace themselves; they say when the release has another one.
+
+`install::refresh` only corrects the version *Installed apps* shows. `.github/update-test.ps1` tries all of this with a stand-in for the program.
 
 ## The first start
 
@@ -253,6 +266,7 @@ In `%LOCALAPPDATA%\Smooth` (or the folder in `SMOOTH_HOME`):
 | `config.toml` | settings; a wrong value falls back alone, an unreadable file is kept as `config.broken.toml` |
 | `todos.json`, `events.json`, `stash.json`, `screen.json` | your data |
 | `stash` | the pictures that were copied |
+| `config.anterior.toml` | the settings from before the last update, for `voltar-versao.cmd` |
 | `taskbar.txt` | there only while the taskbar is hidden |
 | `claude.json` | the last plan limits Claude Code reported |
 | `crash.txt` | the last panic, if there was one; it is not sent anywhere |
