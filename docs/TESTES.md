@@ -86,6 +86,15 @@ Só depois de tudo acima. Salve seu trabalho e deixe o `RECUPERAR.md` aberto no 
 2. Rode o `restaurar-barra.cmd` uma vez com o Smooth aberto, para saber que funciona aqui.
 3. Use por um dia antes de ligar **Start with Windows**.
 
+# Volume da música
+
+1. Toque algo no Spotify do computador e abra a ilha de música. Embaixo deve aparecer um alto-falante, uma barra e a porcentagem.
+2. Arraste a barra: só o Spotify muda. Deixe outro som tocando para comparar, e veja que o volume do Windows não se mexe.
+3. Gire a roda **em cima da barra de volume**: muda o volume. Com a ilha fechada, a roda para cima ainda esconde a música.
+4. Clique no alto-falante: o Spotify fica mudo. Clique de novo: volta no volume de antes.
+5. Com a ilha aberta, mude o Spotify no misturador do Windows: a barra acompanha em cerca de um segundo.
+6. Toque um vídeo no navegador e troque de player na ilha: a barra passa a ser a do navegador.
+
 # Atualizador
 
 A atualização de verdade só pode ser testada depois que houver uma versão publicada, mais nova que a sua. **Se o Defender acusar, pare.** Não crie
