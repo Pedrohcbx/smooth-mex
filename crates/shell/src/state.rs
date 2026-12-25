@@ -63,6 +63,8 @@ pub enum Menu {
     Uninstall(String),
     File(String),
     Bar,
+    /// The same, with what can be done with that island.
+    Island(Island),
     Power,
     Stash(u64),
     /// Asks before the whole list goes.

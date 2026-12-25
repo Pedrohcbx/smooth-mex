@@ -17,6 +17,21 @@ O Sandbox não recebe atualizações, então lá só dá para ver que a ilha **n
 3. Abra a pílula, o relógio e os limites de IA: cada painel cabe na tela.
 4. Escolha **Middle**: ela volta ao meio. A música não sai do lugar.
 
+## Ilha de música por cima das janelas
+
+Guarde antes uma cópia de `%LOCALAPPDATA%\Smooth\config.toml`. Se o Defender acusar, pare. Faça primeiro no Sandbox, depois no seu PC com
+`.\smooth.exe --try` e por fim em modo completo.
+
+1. Abra com o `config.toml` que você já usava e toque uma música. A ilha aparece no topo.
+2. Maximize o navegador: ele ocupa a tela até em cima, e a ilha fica por cima dele. Sem música, não sobra faixa vazia.
+3. Clique ao lado da ilha, nas abas: elas respondem. Clique na ilha: abre o tocador.
+4. Com o mouse na ilha, gire a roda para cima: fica só uma marquinha. Clique nela: a ilha volta.
+5. Esconda também pelo botão direito, em **Deixar só uma marquinha**. Traga de volta girando a roda para baixo e puxando a marquinha.
+6. Com a marquinha, saia e abra de novo: continua a marquinha. Pare a música de vez: ela some. Toque de novo: ela volta.
+7. Ponha um vídeo em tela cheia, com a ilha e depois com a marquinha: tudo sai da frente, e volta ao sair da tela cheia.
+8. Em *Configurações → Barra*, desligue **Ficar por cima das janelas**: a janela maximizada termina embaixo da ilha. Ligue de novo.
+9. No seu PC, abra um jogo em tela cheia: nem a ilha nem a marquinha aparecem.
+
 ## Fase 2, parte 1: música no topo e ilhas que mudam de lugar
 
 Baixe o artefato `smooth-x64` e confira o SHA-256, como na fase 1. Antes de abrir, guarde uma cópia de
@@ -27,7 +42,7 @@ Baixe o artefato `smooth-x64` e confira o SHA-256, como na fase 1. Antes de abri
 1. Abra em modo completo. A barra deve estar embaixo, com as mesmas ilhas.
 2. Toque um vídeo no Edge, com a janela **pequena e longe do topo**. A ilha de música aparece no meio do topo.
 3. Clique nela: abre o tocador, com pausa e posição. `Esc` fecha.
-4. Maximize o Edge: a ilha continua à vista, e a janela termina embaixo dela.
+4. Maximize o Edge: a ilha continua à vista, por cima da janela.
 5. Com o Edge maximizado, feche-o pelo **X** com o mouse encostado no canto da tela. Tem de funcionar.
 6. Arraste a ilha para o canto de cima, para o canto de baixo e para dentro da barra. O contorno mostra onde ela vai cair.
 7. Comece a arrastar e aperte `Esc`: ela volta para onde estava.

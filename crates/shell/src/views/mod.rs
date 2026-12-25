@@ -139,6 +139,7 @@ pub fn key(st: &State, w: &What) -> Key {
             },
             String::new(),
         ),
+        What::Island(I::Music) if st.cfg.bar.tucked(I::Music) => ("mark".into(), String::new()),
         What::Island(I::Music) => (format!("music{}", st.track.as_ref().map_or("", |t| t.title.as_str())), String::new()),
         What::Island(i) => (format!("{i:?}"), String::new()),
         What::Home => ("home".into(), format!("{:?}", st.tab)),

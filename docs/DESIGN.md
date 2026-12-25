@@ -170,6 +170,10 @@ one that finds none is left out. `hide` is the group's own rule, without it that
 A dragged island changes places in its row at once. Further from the edge it comes along with the pointer, and an outline shows where it would
 go; the settings change only when it is let go. Apps, clock and pill stay together. The music is there only while something can be played.
 
+A group that never hides has the windows end next to it, or lies over them (`float`). The music does the latter. On its own it can also be `tucked`: the
+island shrinks to a mark at the edge, which stays whatever `hide` says and goes only when something is full screen. The mark is the island itself, painted
+as a line, so the same springs take it there and back.
+
 ## The settings
 
 Panels close when the keyboard goes elsewhere, and there is only one at a time. The settings are not one of them: they have a layer of their own

@@ -8,8 +8,10 @@ Written for those who use Smooth: what they will notice, in plain words.
 
 - The first start asks: full mode, or test mode, which lies over the middle of the Windows taskbar and leaves it as it is.
 - `atualizar-smooth.cmd` fetches a new version when you open it, and only then. It keeps the one from before, and `voltar-versao.cmd` brings that back.
-- The music has an island of its own, at the top of the screen. Click it and it grows into the player. Maximized
-  windows end below it. *Settings → Bar* can make it leave while a window is in its place; touch the edge there and it comes back.
+- The music has an island of its own, at the top of the screen. Click it and it grows into the player. It lies over
+  the windows and takes no space from them. *Settings → Bar* can make maximized windows end below it, or make it leave while one is in its place.
+- Turn the wheel up over the music, or right-click it, and only a small mark is left at the edge. Click the mark, or pull it, and the island is
+  back. It stays that way after a restart. While something is full screen, both are gone.
 - Drag an island away from the bar to give it a place of its own, at the top or at the bottom. It is drawn to the middle and the
   corners, and Esc puts it back. *Settings → Bar → Arrangement* puts everything back.
 - The settings are a window now: drag them by their title or their side, also to another screen. They stay open while you work

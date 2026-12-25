@@ -7,6 +7,7 @@ use smooth_core::i18n::tr;
 use smooth_core::rect;
 use smooth_core::removal::{self, Remove};
 use smooth_core::stash::StashKind;
+use std::rc::Rc;
 
 struct Item {
     glyph: char,
@@ -88,6 +89,17 @@ fn items(st: &State, m: &Menu) -> Vec<Option<Item>> {
         }
         Menu::File(path) => {
             vec![i(g::WINDOW, tr("Open"), Act::Url(path.clone())), i(g::FOLDER, tr("Show in folder"), Act::Reveal(path.clone())), i(g::COPY, tr("Copy the path"), Act::Copy(path.clone()))]
+        }
+        Menu::Island(which) => {
+            let (which, bar) = (*which, &st.cfg.bar);
+            let mut v = vec![];
+            if bar.home(which).is_some_and(|k| bar.groups[k].can_tuck()) {
+                let on = bar.tucked(which);
+                v.push(i(if on { g::DOWN } else { g::HIDE }, if on { tr("Show the island") } else { tr("Leave only a mark") }, Act::Set(Rc::new(move |c| c.bar.tuck(which, !on)))));
+                v.push(None);
+            }
+            v.extend(items(st, &Menu::Bar));
+            v
         }
         Menu::Bar => {
             vec![

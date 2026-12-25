@@ -244,6 +244,14 @@ fn rows(l: &mut List, p: Page) {
                 let to = |s, h: Hide| (s, now == h, Rc::new(move |c: &mut Config| c.bar.groups[k].hide = Some(h)) as Change);
                 let names: Vec<_> = g.islands.iter().map(|i| island_name(*i)).collect();
                 l.pick(&names.join(", "), tr("Hide by itself"), &[to(tr("Never"), Hide::Never), to(tr("When in the way"), Hide::Covered), to(tr("Always"), Hide::Always)]);
+                if now == Hide::Never && cfg.bar.reserve_space {
+                    let on = g.float;
+                    l.switch(tr("Lie over the windows"), tr("Otherwise maximised windows end next to it"), on, Act::Set(Rc::new(move |c| c.bar.groups[k].float = !on)));
+                }
+                if g.can_tuck() {
+                    let on = g.tucked;
+                    l.switch(tr("Leave only a mark"), tr("A click on it brings the island back"), on, Act::Set(Rc::new(move |c| c.bar.groups[k].tucked = !on)));
+                }
             }
             l.section(tr("Islands"));
             l.note(tr("Drag islands along the bar to arrange them, or away from it to give them a place of their own at the top or the bottom."));

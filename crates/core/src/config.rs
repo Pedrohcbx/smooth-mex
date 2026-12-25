@@ -138,6 +138,10 @@ pub struct Group {
     pub offset: f32,
     /// `None`: like the bar.
     pub hide: Option<Hide>,
+    /// It lies over the windows, and nothing is kept free for it.
+    pub float: bool,
+    /// Only a mark at the edge is left of it. For the music on its own, see `can_tuck`.
+    pub tucked: bool,
     pub islands: Vec<Island>,
 }
 
@@ -335,9 +339,21 @@ impl Default for Bar {
     }
 }
 impl Group {
-    /// The music on its own, in the middle of the top.
+    /// The music on its own, in the middle of the top and over the windows.
     fn music() -> Self {
-        Self { edge: Edge::Top, islands: vec![Island::Music], ..Default::default() }
+        Self { edge: Edge::Top, hide: Some(Hide::Never), float: true, islands: vec![Island::Music], ..Default::default() }
+    }
+    pub fn can_tuck(&self) -> bool {
+        self.islands == [Island::Music]
+    }
+    fn read(v: &toml::Value) -> Self {
+        let mut g = Group { islands: v.get("islands").and_then(|i| i.as_array()).map_or(vec![], |i| each(i)), ..salvage(v) };
+        // Before islands could lie over the windows, the music left when one was in its place, or kept a strip free.
+        if v.get("float").is_none() && g.can_tuck() {
+            g.float = true;
+            g.hide = g.hide.filter(|h| *h == Hide::Always).or(Some(Hide::Never));
+        }
+        g
     }
 }
 impl Bar {
@@ -358,9 +374,19 @@ impl Bar {
     pub fn hides(&self, g: &Group) -> Hide {
         g.hide.unwrap_or(self.hide)
     }
-    /// Is there anything at that edge that never hides?
+    /// Is there anything at that edge that never hides, and that windows should end at?
     pub fn stays(&self, e: Edge) -> bool {
-        self.groups.iter().any(|g| g.edge == e && self.hides(g) == Hide::Never)
+        self.groups.iter().any(|g| g.edge == e && self.hides(g) == Hide::Never && !g.float && !g.tucked)
+    }
+    /// Is only the mark left of that island?
+    pub fn tucked(&self, i: Island) -> bool {
+        self.home(i).is_some_and(|k| self.groups[k].tucked)
+    }
+    /// Leave only the mark of an island, or bring it back.
+    pub fn tuck(&mut self, i: Island, on: bool) {
+        if let Some(k) = self.home(i) {
+            self.groups[k].tucked = on && self.groups[k].can_tuck();
+        }
     }
     /// Take the bar itself to that edge.
     pub fn set_edge(&mut self, e: Edge) {
@@ -399,10 +425,11 @@ impl Bar {
     }
     /// Give an island a place of its own.
     pub fn part(&mut self, i: Island, edge: Edge, align: Align, offset: f32) {
-        // Alone already, it keeps how it hides.
-        let hide = self.home(i).filter(|k| self.groups[*k].islands.len() == 1).and_then(|k| self.groups[k].hide);
+        // Alone already, it keeps how it behaves.
+        let was = self.home(i).map(|k| self.groups[k].clone()).filter(|g| g.islands.len() == 1);
+        let was = was.unwrap_or_else(|| if i == Island::Music { Group::music() } else { Group::default() });
         self.take(i);
-        self.groups.push(Group { edge, align, offset, hide, islands: vec![i] });
+        self.groups.push(Group { edge, align, offset, islands: vec![i], ..was });
         self.tidy();
     }
     fn take(&mut self, i: Island) {
@@ -520,7 +547,7 @@ impl Config {
         };
         if let Some(bar) = t.get("bar").and_then(|b| b.as_table()) {
             if let Some(v) = bar.get("groups").and_then(|v| v.as_array()) {
-                c.bar.groups = v.iter().map(|g| Group { islands: g.get("islands").and_then(|i| i.as_array()).map_or(vec![], |i| each(i)), ..salvage(g) }).collect();
+                c.bar.groups = v.iter().map(Group::read).collect();
             } else if let Some(g) = Bar::from_row(bar) {
                 c.bar.groups = g;
             }
@@ -535,6 +562,9 @@ impl Config {
             g.offset = if g.offset.is_finite() { g.offset.clamp(-10_000.0, 10_000.0).round() } else { 0.0 };
         }
         self.bar.tidy();
+        for g in &mut self.bar.groups {
+            g.tucked &= g.can_tuck();
+        }
         // What is missing goes to the others of its kind.
         let with = [Island::Apps, Island::Pill, Island::Status].into_iter().find_map(|i| self.bar.home(i));
         let k = with.unwrap_or_else(|| {
@@ -611,7 +641,7 @@ mod tests {
         let old = |s: &str| Config::parse(&format!("[bar]\nhide = \"always\"\n{s}\n")).bar;
         let b = old("order = [\"cpu\", \"what\", \"pill\", \"apps\", \"status\"]");
         assert_eq!((b.groups[0].edge, &b.groups[0].islands, b.hide), (Edge::Bottom, &vec![Cpu, Pill, Apps, Status], Hide::Always));
-        assert_eq!((b.groups.len(), b.edge(Music), b.groups[1].align, b.hides(&b.groups[1])), (2, Edge::Top, Align::Center, Hide::Always));
+        assert_eq!((b.groups.len(), b.edge(Music), b.groups[1].align, b.hides(&b.groups[1])), (2, Edge::Top, Align::Center, Hide::Never));
         let b = old("edge = \"top\"\norder = [\"status\", \"pill\", \"apps\"]");
         assert_eq!((b.groups.len(), b.groups[0].edge, &b.groups[0].islands), (1, Edge::Top, &vec![Status, Pill, Music, Apps]));
         assert_eq!(old("").groups, Bar::default().groups);
@@ -619,6 +649,41 @@ mod tests {
         let mut b = Bar::default();
         b.part(Cpu, Edge::Top, Align::Left, 0.0);
         assert!(b.groups.iter().all(|g| b.hides(g) == Hide::Never) && b.stays(Edge::Top));
+    }
+    #[test]
+    fn the_music_lies_over_the_windows() {
+        let b = Bar::default();
+        assert!(b.groups[1].float && b.hides(&b.groups[1]) == Hide::Never && !b.stays(Edge::Top) && b.stays(Edge::Bottom));
+        // Files from before that was possible.
+        let old = |s: &str| Config::parse(&format!("[bar]\n[[bar.groups]]\nislands = [\"status\", \"pill\", \"apps\"]\n[[bar.groups]]\nedge = \"top\"\n{s}\n")).bar.groups[1].clone();
+        for s in ["hide = \"covered\"\nislands = [\"music\"]", "hide = \"never\"\nislands = [\"music\"]", "islands = [\"music\"]"] {
+            assert_eq!(old(s), Group::music(), "{s}");
+        }
+        assert_eq!(old("hide = \"always\"\nislands = [\"music\"]").hide, Some(Hide::Always));
+        // What was chosen since, and what is not about the music alone, stays.
+        let g = old("float = false\nhide = \"covered\"\nislands = [\"music\"]");
+        assert_eq!((g.float, g.hide), (false, Some(Hide::Covered)));
+        let g = old("hide = \"covered\"\nislands = [\"music\", \"cpu\"]");
+        assert_eq!((g.float, g.hide), (false, Some(Hide::Covered)));
+    }
+    #[test]
+    fn only_the_music_alone_leaves_a_mark() {
+        use Island::*;
+        let mut c = Config::default();
+        c.bar.tuck(Music, true);
+        c.bar.tuck(Apps, true);
+        assert!(c.bar.tucked(Music) && !c.bar.tucked(Apps));
+        let mut c = Config::parse(&toml::to_string_pretty(&c).unwrap());
+        assert!(c.bar.tucked(Music), "it is still a mark after a restart");
+        // Nothing is kept free for a mark, whatever the island itself would get.
+        c.bar.groups[1].float = false;
+        assert!(!c.bar.stays(Edge::Top));
+        c.bar.tuck(Music, false);
+        assert!(c.bar.stays(Edge::Top));
+        c.bar.tuck(Music, true);
+        c.bar.join(Cpu, 1, 0);
+        c.repair();
+        assert!(!c.bar.tucked(Music), "with company it is whole again");
     }
     #[test]
     fn a_bad_group_costs_little() {
