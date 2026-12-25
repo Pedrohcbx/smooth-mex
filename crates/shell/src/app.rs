@@ -320,6 +320,9 @@ impl App {
             a.at(t, now);
         }
         crate::install::refresh();
+        if crate::install::fresh() {
+            a.apps_changed(4000);
+        }
         if !a.st.cfg.general.welcomed && !run.hands_off {
             a.open(What::Welcome(0), None, None);
         }

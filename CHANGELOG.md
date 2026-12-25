@@ -9,6 +9,11 @@ Written for those who use Smooth: what they will notice, in plain words.
 - With more than one screen, *Settings → Bar* says where the bar and every group of islands is: on every screen, on the main one, or on one of
   them. While a screen is not connected, its islands are on the main one.
 
+### Fixed
+
+- Right after installing, the search finds Smooth and *Atualizar Smooth*. It took ten minutes before.
+- `atualizar-smooth.cmd` from the downloaded files updates the installed Smooth, not the downloaded one.
+
 ### Changed
 
 - `config.toml` has a `monitor` for each of `[[bar.groups]]` instead of `all_screens`. Older files are converted, and the one from before is kept

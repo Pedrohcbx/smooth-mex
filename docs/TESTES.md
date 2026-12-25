@@ -102,6 +102,9 @@ Só depois de tudo acima. Salve seu trabalho e deixe o `RECUPERAR.md` aberto no 
 
 # Atualizador
 
+**Depois de instalar:** rode `.\smooth.exe --install`, espere 20 segundos e procure **smooth** no Iniciar. **Smooth** e **Atualizar Smooth** devem
+aparecer como apps. Abra o `atualizar-smooth.cmd` da pasta Downloads: ele deve passar para o da pasta instalada.
+
 A atualização de verdade só pode ser testada depois que houver uma versão publicada, mais nova que a sua. **Se o Defender acusar, pare.** Não crie
 exceção; guarde o nome da detecção.
 
