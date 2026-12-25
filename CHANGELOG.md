@@ -7,8 +7,8 @@ Written for those who use Smooth: what they will notice, in plain words.
 ### New
 
 - The first start asks: full mode, or test mode, which lies over the middle of the Windows taskbar and leaves it as it is.
-- The music has an island of its own, at the top of the screen. Click it and it grows into the player. It leaves while a window is in
-  its place; touch the edge of the screen there and it comes back. *Settings → Bar* can make it stay.
+- The music has an island of its own, at the top of the screen. Click it and it grows into the player. Maximized
+  windows end below it. *Settings → Bar* can make it leave while a window is in its place; touch the edge there and it comes back.
 - Drag an island away from the bar to give it a place of its own, at the top or at the bottom. It is drawn to the middle and the
   corners, and Esc puts it back. *Settings → Bar → Arrangement* puts everything back.
 - `restaurar-barra.cmd` brings the taskbar back even when `smooth.exe` is gone.

@@ -320,7 +320,7 @@ impl Default for Bar {
 impl Group {
     /// The music on its own, in the middle of the top.
     fn music() -> Self {
-        Self { edge: Edge::Top, hide: Some(Hide::Covered), islands: vec![Island::Music], ..Default::default() }
+        Self { edge: Edge::Top, islands: vec![Island::Music], ..Default::default() }
     }
 }
 impl Bar {
@@ -376,7 +376,7 @@ impl Bar {
     /// Give an island a place of its own.
     pub fn part(&mut self, i: Island, edge: Edge, align: Align, offset: f32) {
         // Alone already, it keeps how it hides.
-        let hide = self.home(i).filter(|k| self.groups[*k].islands.len() == 1).map_or(Some(Hide::Covered), |k| self.groups[k].hide);
+        let hide = self.home(i).filter(|k| self.groups[*k].islands.len() == 1).and_then(|k| self.groups[k].hide);
         self.take(i);
         self.groups.push(Group { edge, align, offset, hide, islands: vec![i] });
         self.tidy();
@@ -578,10 +578,14 @@ mod tests {
         let old = |s: &str| Config::parse(&format!("[bar]\nhide = \"always\"\n{s}\n")).bar;
         let b = old("order = [\"cpu\", \"what\", \"pill\", \"apps\", \"status\"]");
         assert_eq!((b.groups[0].edge, &b.groups[0].islands, b.hide), (Edge::Bottom, &vec![Cpu, Pill, Apps, Status], Hide::Always));
-        assert_eq!((b.groups.len(), b.edge(Music), b.groups[1].align, b.hides(&b.groups[1])), (2, Edge::Top, Align::Center, Hide::Covered));
+        assert_eq!((b.groups.len(), b.edge(Music), b.groups[1].align, b.hides(&b.groups[1])), (2, Edge::Top, Align::Center, Hide::Always));
         let b = old("edge = \"top\"\norder = [\"status\", \"pill\", \"apps\"]");
         assert_eq!((b.groups.len(), b.groups[0].edge, &b.groups[0].islands), (1, Edge::Top, &vec![Status, Pill, Music, Apps]));
         assert_eq!(old("").groups, Bar::default().groups);
+        // What is put somewhere stays in sight, as the bar does.
+        let mut b = Bar::default();
+        b.part(Cpu, Edge::Top, Align::Left, 0.0);
+        assert!(b.groups.iter().all(|g| b.hides(g) == Hide::Never) && b.stays(Edge::Top));
     }
     #[test]
     fn a_bad_group_costs_little() {

@@ -10,12 +10,13 @@ Baixe o artefato `smooth-x64` e confira o SHA-256, como na fase 1. Antes de abri
 1. Abra em modo completo. A barra deve estar embaixo, com as mesmas ilhas.
 2. Toque um vídeo no Edge, com a janela **pequena e longe do topo**. A ilha de música aparece no meio do topo.
 3. Clique nela: abre o tocador, com pausa e posição. `Esc` fecha.
-4. Maximize o Edge: a ilha sai. Encoste o mouse no meio da borda de cima: ela volta. Afaste o mouse: ela sai.
+4. Maximize o Edge: a ilha continua à vista, e a janela termina embaixo dela.
 5. Com o Edge maximizado, feche-o pelo **X** com o mouse encostado no canto da tela. Tem de funcionar.
 6. Arraste a ilha para o canto de cima, para o canto de baixo e para dentro da barra. O contorno mostra onde ela vai cair.
 7. Comece a arrastar e aperte `Esc`: ela volta para onde estava.
 8. Arraste a ilha do processador para fora da barra e depois de volta.
-9. Em *Settings → Bar*, ponha a música em **Never**: ela fica, e as janelas maximizadas terminam embaixo dela. **Reset** desfaz tudo.
+9. Em *Settings → Bar*, ponha a música em **When in the way**: com a janela maximizada ela sai, e volta com o mouse no meio da borda de
+   cima. **Reset** desfaz tudo.
 10. Saia e abra de novo: tudo no mesmo lugar. Rode o `restaurar-barra.cmd`: a barra do Windows volta.
 
 **No seu PC**, primeiro com `.\smooth.exe --try` e depois em modo completo: repita 2 a 7 com o Spotify. O Sandbox não testa mais de um
