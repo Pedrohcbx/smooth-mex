@@ -48,6 +48,9 @@ enviado. `shell/src/install.rs:143` faz `ping 127.0.0.1` só como espera. Pesqui
 (`core/src/search.rs:89-116`, `core/src/config.rs:67-70`, `shell/src/views/widgets.rs:394`) abrem no seu navegador, quando
 você clica.
 
+**Depois da fase 1:** o `atualizar-smooth.cmd` acessa `github.com` e `release-assets.githubusercontent.com`, só quando você o abre, para
+baixar a última versão deste fork. O `smooth.exe` continua sem procurar nem baixar versões.
+
 ## Arquivos
 
 Os dados ficam em `%LOCALAPPDATA%\Smooth` (`platform/src/util.rs:39`; `SMOOTH_HOME` muda o lugar).
@@ -160,7 +163,7 @@ Todos abertos só para leitura, com o SQLite do próprio Windows (`platform/src/
 | Arquivo | Achado | Fase 1 |
 |---|---|---|
 | `ci.yml` | Só leitura do repositório. As três actions são oficiais do GitHub, mas eram fixadas por etiqueta (`v4`), que pode mudar | Fixadas por hash, roda nas branches das fases, publica o SHA-256 |
-| `release.yml` | Publica uma versão a cada etiqueta `v*`, com permissão de escrita | Apagado |
+| `release.yml` | Publica uma versão a cada etiqueta `v*`, com permissão de escrita | Apagado. Voltou depois com o atualizador: só roda à mão, e só a etapa que publica pode escrever |
 
 ## Base do fork
 

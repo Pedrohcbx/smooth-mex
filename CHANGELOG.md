@@ -7,6 +7,7 @@ Written for those who use Smooth: what they will notice, in plain words.
 ### New
 
 - The first start asks: full mode, or test mode, which lies over the middle of the Windows taskbar and leaves it as it is.
+- `atualizar-smooth.cmd` fetches a new version when you open it, and only then. It keeps the one from before, and `voltar-versao.cmd` brings that back.
 - The music has an island of its own, at the top of the screen. Click it and it grows into the player. It lies over
   the windows and takes no space from them. *Settings → Bar* can make maximized windows end below it, or make it leave while one is in its place.
 - Turn the wheel up over the music, or right-click it, and only a small mark is left at the edge. Click the mark, or pull it, and the island is

@@ -3,6 +3,8 @@ on:
   push:
     branches: [main, "claude/**", "fase-*"]
   pull_request:
+  # Publishing builds with this, too.
+  workflow_call:
 
 permissions:
   contents: read
@@ -54,11 +56,13 @@ jobs:
       - name: Put it together, with its SHA-256
         run: |
           New-Item -ItemType Directory out | Out-Null
-          Copy-Item target\release\smooth.exe, restaurar-barra.cmd out
+          Copy-Item target\release\smooth.exe, *.cmd out
           $sums = Get-ChildItem out | ForEach-Object { "$((Get-FileHash $_ -Algorithm SHA256).Hash.ToLower())  $($_.Name)" }
           $sums | Set-Content -Encoding ascii out\SHA256SUMS.txt
           $sums
           "### SHA-256", '```', $sums, '```' | Add-Content $env:GITHUB_STEP_SUMMARY
+      - name: Updating and going back work, and a failure changes nothing
+        run: .github\update-test.ps1
       # Only as far as the question: the shell itself is tried by hand.
       - name: The first start asks, and the way back works without the program
         run: |

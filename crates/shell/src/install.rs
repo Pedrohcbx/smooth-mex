@@ -25,6 +25,13 @@ const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 const APPROVED: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
 const REMOVE: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Smooth";
 
+/// Fetches a new version when somebody starts it. This program itself never does.
+const UPDATE: &str = "atualizar-smooth.cmd";
+/// What belongs next to the program, wherever that is: the way back, and updating by hand.
+const SCRIPTS: [&str; 3] = [RESCUE, UPDATE, "voltar-versao.cmd"];
+/// The version from before, which `atualizar-smooth.cmd` keeps.
+const EARLIER: &str = "smooth.anterior.exe";
+
 fn exe() -> PathBuf {
     std::env::current_exe().unwrap_or_default()
 }
@@ -56,6 +63,10 @@ fn shortcut() -> PathBuf {
     folder("APPDATA", r"Microsoft\Windows\Start Menu\Programs\Smooth.lnk")
 }
 
+fn update_shortcut() -> PathBuf {
+    shortcut().with_file_name("Atualizar Smooth.lnk")
+}
+
 /// Ask the running copy to leave, and wait until its file is free.
 fn stop(file: &Path) -> Done {
     call(Call::Quit);
@@ -77,11 +88,16 @@ pub fn install() -> Done {
         stop(&to)?;
         std::fs::create_dir_all(home()).map_err(wrong)?;
         std::fs::copy(&from, &to).map_err(wrong)?;
-        // The way back belongs next to the program, wherever that is.
-        let _ = std::fs::copy(from.with_file_name(RESCUE), to.with_file_name(RESCUE));
+        for f in SCRIPTS {
+            let _ = std::fs::copy(from.with_file_name(f), to.with_file_name(f));
+        }
     }
     let path = to.to_string_lossy();
     apps::write_link(&shortcut(), &path, "", tr("A shell for Windows 11"))?;
+    let update = to.with_file_name(UPDATE);
+    if update.exists() {
+        apps::write_link(&update_shortcut(), &update.to_string_lossy(), "", "")?;
+    }
     let size = to.metadata().map(|m| m.len() / 1024).unwrap_or(0) as u32;
     for (k, v) in [
         ("DisplayName", APP),
@@ -131,22 +147,25 @@ pub fn uninstall() -> Done {
     let _ = claude_undo();
     set_autostart(false)?;
     let _ = std::fs::remove_file(shortcut());
+    let _ = std::fs::remove_file(update_shortcut());
     util::reg_delete_tree(HKEY_CURRENT_USER, REMOVE);
     // A folder chosen by a variable may hold more than our files.
     let ours = std::env::var_os("SMOOTH_HOME").is_none() && util::data_dir().exists();
     if ours && ask(tr("Delete your settings, notes and lists too?"), MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) == IDYES {
         let _ = std::fs::remove_dir_all(util::data_dir());
     }
-    let rescue = to.with_file_name(RESCUE);
     ask(tr("Smooth has been removed."), MB_OK | MB_ICONINFORMATION);
+    let files: Vec<PathBuf> = SCRIPTS.iter().chain(&[EARLIER]).map(|f| to.with_file_name(f)).chain([to.clone()]).collect();
     if exe() == to {
         // A running program cannot delete itself, so a command does it a moment later:
-        // these two files, and their folder if nothing else is in it.
-        let line = format!("/C ping -n 4 127.0.0.1 >nul & del /q \"{}\" \"{}\" & rmdir \"{}\"", to.display(), rescue.display(), home().display());
+        // our files, and their folder if nothing else is in it.
+        let list: String = files.iter().map(|f| format!(" \"{}\"", f.display())).collect();
+        let line = format!("/C ping -n 4 127.0.0.1 >nul & del /q{list} & rmdir \"{}\"", home().display());
         Command::new("cmd.exe").raw_arg(line).current_dir(std::env::temp_dir()).creation_flags(CREATE_NO_WINDOW.0).spawn().map_err(wrong)?;
     } else {
-        let _ = std::fs::remove_file(&to);
-        let _ = std::fs::remove_file(&rescue);
+        for f in &files {
+            let _ = std::fs::remove_file(f);
+        }
         let _ = std::fs::remove_dir(home());
     }
     Ok(())
