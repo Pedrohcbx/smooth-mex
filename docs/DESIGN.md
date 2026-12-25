@@ -186,9 +186,18 @@ one that finds none is left out. `hide` is the group's own rule, without it that
 A dragged island changes places in its row at once. Further from the edge it comes along with the pointer, and an outline shows where it would
 go; the settings change only when it is let go. Apps, clock and pill stay together. The music is there only while something can be played.
 
+A group is on every screen, on the main one, or on one that `monitor` names by its model and where it is plugged in: what Windows numbers changes. One that
+is not connected is stood in for by the main one, and nothing is written, so everything is back in its place once it is. `layout::screen_of` decides.
+Only screens with a group have the pair of windows. Whatever opens goes to a screen that has the island it belongs to.
+
 A group that never hides has the windows end next to it, or lies over them (`float`). The music does the latter. On its own it can also be `tucked`: the
 island shrinks to a mark at the edge, which stays whatever `hide` says and goes only when something is full screen. The mark is the island itself, painted
 as a line, so the same springs take it there and back.
+
+The volume in the player is that of one app, the same as in the volume mixer of Windows. Windows names what plays by an app id and what sounds by a
+program, and `core/player.rs` puts the two together. If they do not fit there is no slider, rather than one for the wrong app. The mixer does not
+announce changes to us, so it is read every 0.9 seconds, and only while the player, the pill's panel or the sound settings are open. The wheel changes this
+volume only over the slider, because over the closed island it tucks the music away.
 
 ## The settings
 
@@ -301,7 +310,7 @@ In `%LOCALAPPDATA%\Smooth` (or the folder in `SMOOTH_HOME`):
 
 | | |
 |---|---|
-| `config.toml` | settings; a wrong value falls back alone, an unreadable file is kept as `config.broken.toml` |
+| `config.toml` | settings; a wrong value falls back alone, an unreadable file is kept as `config.broken.toml`, the last one of an older version as `config.before.toml` |
 | `todos.json`, `events.json`, `stash.json`, `screen.json` | your data |
 | `stash` | the pictures that were copied |
 | `config.anterior.toml` | the settings from before the last update, for `voltar-versao.cmd` |

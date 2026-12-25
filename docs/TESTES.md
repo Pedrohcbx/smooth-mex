@@ -1,5 +1,19 @@
 # Roteiros de teste
 
+## Fase 2, parte 2: em qual monitor fica cada grupo
+
+Precisa de dois monitores, então é no seu PC. O Sandbox serve só para o passo 1. Se o Defender acusar, pare.
+
+1. Com um monitor só, abra com o `config.toml` que você já usava: nada muda, e *Configurações → Barra* não mostra a escolha de tela.
+2. Com dois, em *Configurações → Barra*, ponha a música só na tela 2. Ela sai da 1, e a barra continua nas duas.
+3. Ponha a barra na tela **Principal**. Aparece o aviso de que a outra fica sem barra. Uma janela maximizada na outra usa a tela inteira.
+4. Com o mouse na tela sem barra, aperte `Win`: o Iniciar abre na tela que tem a barra. Teste também `Win+V`, `Win+A` e `Alt+Tab`.
+5. Desligue a tela 2: a música vai para a principal. Ligue de novo: ela volta sozinha.
+6. Troque a tela 2 de porta, se der: a música continua nela.
+7. Ponha um vídeo em tela cheia só em uma: a outra não muda.
+8. Arraste uma ilha com a música só na tela 2, saia e abra de novo: tudo no mesmo lugar.
+9. Ponha tudo de volta em **Todas**.
+
 ## Ilha de música por cima das janelas
 
 Guarde antes uma cópia de `%LOCALAPPDATA%\Smooth\config.toml`. Se o Defender acusar, pare. Faça primeiro no Sandbox, depois no seu PC com
@@ -85,6 +99,15 @@ Só depois de tudo acima. Salve seu trabalho e deixe o `RECUPERAR.md` aberto no 
 1. Teste barra, menu Iniciar, `Alt+Tab`, `Win+V`, um print e uma notificação.
 2. Rode o `restaurar-barra.cmd` uma vez com o Smooth aberto, para saber que funciona aqui.
 3. Use por um dia antes de ligar **Start with Windows**.
+
+# Volume da música
+
+1. Toque algo no Spotify do computador e abra a ilha de música. Embaixo deve aparecer um alto-falante, uma barra e a porcentagem.
+2. Arraste a barra: só o Spotify muda. Deixe outro som tocando para comparar, e veja que o volume do Windows não se mexe.
+3. Gire a roda **em cima da barra de volume**: muda o volume. Com a ilha fechada, a roda para cima ainda esconde a música.
+4. Clique no alto-falante: o Spotify fica mudo. Clique de novo: volta no volume de antes.
+5. Com a ilha aberta, mude o Spotify no misturador do Windows: a barra acompanha em cerca de um segundo.
+6. Toque um vídeo no navegador e troque de player na ilha: a barra passa a ser a do navegador.
 
 # Atualizador
 

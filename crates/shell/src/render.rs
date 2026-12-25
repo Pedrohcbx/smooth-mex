@@ -95,6 +95,9 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         "music" => What::Music,
         "island-music" => What::Island(Island::Music),
         "menu-music" | "settings-bar" => {
+            let display =
+                |id, label: &str| os::util::Monitor { id, name: String::new(), x: 0, y: 0, w: 1920, h: 1080, scale: 1.0, primary: id == 1, key: format!("{label}:{id}"), label: label.into() };
+            st.displays = vec![display(1, "DELL U2723QE"), display(2, "LG ULTRAGEAR")];
             // The music where it is at first.
             st.cfg.bar.switch(Island::Music, true);
             if name == "menu-music" {
@@ -516,7 +519,12 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
         muted: false,
         device: "a".into(),
         devices: vec![dev("a", "Headphones", true), dev("b", "Desk speakers", false)],
-        sessions: vec![ses(r"C:\Windows\explorer.exe", 0.8, false), ses(r"C:\Windows\notepad.exe", 0.4, true), ses("", 0.5, false)],
+        sessions: vec![
+            ses(r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe", 0.7, false),
+            ses(r"C:\Windows\explorer.exe", 0.8, false),
+            ses(r"C:\Windows\notepad.exe", 0.4, true),
+            ses("", 0.5, false),
+        ],
     };
     let wifi = |s: &str, signal, secure, known, connected| os::net::Wifi { ssid: s.into(), signal, secure, known, connected, profile: String::new() };
     let bt = |n: &str, connected, battery, kind| os::net::Bluetooth { name: n.into(), connected, battery, kind };

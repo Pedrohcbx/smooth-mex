@@ -11,6 +11,7 @@ pub mod i18n;
 pub mod ics;
 pub mod layout;
 pub mod mic;
+pub mod player;
 pub mod quickadd;
 pub mod removal;
 pub mod search;

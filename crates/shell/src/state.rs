@@ -2,7 +2,7 @@
 use smooth_compose::Bitmap;
 use smooth_core::agents::{Agent, Phase};
 use smooth_core::color::{Color, Palette};
-use smooth_core::config::{Agents, Config, Island};
+use smooth_core::config::{Agents, Config, Group, Island};
 use smooth_core::date::Date;
 use smooth_core::edit::TextBox;
 use smooth_core::feeds::{Town, Weather};
@@ -316,6 +316,8 @@ pub enum Pill {
 
 pub struct State {
     pub cfg: Config,
+    /// The screens there are, the main one first. Some may have nothing on them.
+    pub displays: Vec<os::util::Monitor>,
     pub look: os::util::SystemLook,
     pub pal: Palette,
     /// Taken from the wallpaper.
@@ -494,6 +496,7 @@ impl State {
             wifi_ask: None,
             switch: vec![],
             monitor: 0,
+            displays: vec![],
             claude_ready: false,
             autostart: false,
         }
@@ -557,6 +560,24 @@ impl State {
         let bluetooth = on.map(|d| Gear { name: d.name.clone(), kind: d.kind, charge: d.battery.map(Charge::Percent) }).collect();
         let worn: Vec<&str> = self.sound.devices.iter().filter(|d| d.headphones).map(|d| d.name.as_str()).collect();
         gear::merge(bluetooth, &self.pads, smooth_core::i18n::tr("Controller"), &worn)
+    }
+    /// The sound of the app that plays, apart from that of everything else.
+    pub fn player_sound(&self) -> Option<&os::audio::Session> {
+        let app = &self.track.as_ref()?.app;
+        let exes: Vec<&str> = self.sound.sessions.iter().map(|s| s.exe.as_str()).collect();
+        let i = smooth_core::player::sound_of(app, self.app(app).map_or("", |a| &a.target), &exes)?;
+        self.sound.sessions.get(i)
+    }
+    /// Does this group belong on that screen?
+    pub fn on(&self, g: &Group, monitor: isize) -> bool {
+        let keys: Vec<_> = self.displays.iter().map(|d| d.key.as_str()).collect();
+        let at = smooth_core::layout::screen_of(g.monitor.as_deref(), &keys);
+        at.and_then(|k| self.displays.get(k)).is_none_or(|d| d.id == monitor)
+    }
+    /// The same for the group of an island. The apps stand in for one that is nowhere.
+    pub fn island_on(&self, i: Island, monitor: isize) -> bool {
+        let bar = &self.cfg.bar;
+        bar.groups.get(bar.home(i).unwrap_or(bar.main())).is_none_or(|g| self.on(g, monitor))
     }
     /// Has an island anything to show?
     pub fn present(&self, i: Island) -> bool {
