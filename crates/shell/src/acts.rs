@@ -53,6 +53,7 @@ impl App {
                     self.open(w, Some(at.monitor), from)
                 }
             }
+            Act::Close if at.slot == Slot::Window => self.close_settings(),
             Act::Close => self.close(true),
 
             Act::App(id) => self.app(&id),

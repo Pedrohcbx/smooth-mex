@@ -17,6 +17,10 @@ macro_rules! choice {
 
 choice!(Edge { Bottom, Top });
 choice!(
+    /// Which part of its edge a group of islands keeps to.
+    Align { Center, Left, Right }
+);
+choice!(
     /// When the bar leaves by itself.
     Hide { Never, Covered, Always }
 );
@@ -86,6 +90,7 @@ impl Engine {
 pub enum Island {
     Status,
     Pill,
+    Music,
     Apps,
     Memory,
     Cpu,
@@ -99,11 +104,24 @@ pub enum Island {
 
 impl Island {
     pub const ALL: &'static [Island] =
-        &[Island::Status, Island::Pill, Island::Apps, Island::Memory, Island::Cpu, Island::Disk, Island::Network, Island::Ai, Island::Github, Island::ScreenTime, Island::Wallpaper];
+        &[Island::Status, Island::Pill, Island::Music, Island::Apps, Island::Memory, Island::Cpu, Island::Disk, Island::Network, Island::Ai, Island::Github, Island::ScreenTime, Island::Wallpaper];
     /// The pill and the apps are the bar itself; the rest can be switched off.
     pub fn fixed(self) -> bool {
         matches!(self, Island::Pill | Island::Apps | Island::Status)
     }
+}
+
+/// Islands that stay together, side by side. The group with the apps is the bar itself.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Group {
+    pub edge: Edge,
+    pub align: Align,
+    /// How far from there, in units of the interface: to the right from the middle, otherwise away from the corner.
+    pub offset: f32,
+    /// `None`: like the bar.
+    pub hide: Option<Hide>,
+    pub islands: Vec<Island>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -159,8 +177,7 @@ pub struct Look {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Bar {
-    pub edge: Edge,
-    pub order: Vec<Island>,
+    pub groups: Vec<Group>,
     pub all_screens: bool,
     pub hide: Hide,
     /// Only while the bar never hides.
@@ -287,8 +304,7 @@ impl Default for Bar {
     fn default() -> Self {
         use Island::*;
         Self {
-            edge: Edge::Bottom,
-            order: vec![Disk, Memory, Cpu, Status, Pill, Apps, Ai],
+            groups: vec![Group { islands: vec![Disk, Memory, Cpu, Status, Pill, Apps, Ai], ..Default::default() }, Group::music()],
             all_screens: true,
             hide: Hide::Never,
             reserve_space: true,
@@ -300,6 +316,119 @@ impl Default for Bar {
             start_pins: None,
         }
     }
+}
+impl Group {
+    /// The music on its own, in the middle of the top.
+    fn music() -> Self {
+        Self { edge: Edge::Top, islands: vec![Island::Music], ..Default::default() }
+    }
+}
+impl Bar {
+    /// Which group is the bar itself.
+    pub fn main(&self) -> usize {
+        self.home(Island::Apps).unwrap_or(0)
+    }
+    pub fn home(&self, i: Island) -> Option<usize> {
+        self.groups.iter().position(|g| g.islands.contains(&i))
+    }
+    pub fn has(&self, i: Island) -> bool {
+        self.home(i).is_some()
+    }
+    /// The edge an island is at; for one that is nowhere, that of the bar.
+    pub fn edge(&self, i: Island) -> Edge {
+        self.groups.get(self.home(i).unwrap_or(self.main())).map_or(Edge::Bottom, |g| g.edge)
+    }
+    pub fn hides(&self, g: &Group) -> Hide {
+        g.hide.unwrap_or(self.hide)
+    }
+    /// Is there anything at that edge that never hides?
+    pub fn stays(&self, e: Edge) -> bool {
+        self.groups.iter().any(|g| g.edge == e && self.hides(g) == Hide::Never)
+    }
+    /// Take the bar itself to that edge.
+    pub fn set_edge(&mut self, e: Edge) {
+        let k = self.main();
+        if let Some(g) = self.groups.get_mut(k) {
+            g.edge = e;
+        }
+    }
+    /// Switch an island on or off. The music comes back where it is at first, anything else at the end of the bar.
+    pub fn switch(&mut self, i: Island, on: bool) {
+        self.take(i);
+        let k = self.main();
+        if !on {
+        } else if i == Island::Music {
+            self.groups.push(Group::music());
+        } else if let Some(g) = self.groups.get_mut(k) {
+            g.islands.push(i);
+        }
+        self.tidy();
+    }
+    /// Put an island into group `to`, before the one at `at` once it is out of there itself.
+    pub fn join(&mut self, i: Island, to: usize, at: usize) {
+        if to < self.groups.len() {
+            self.take(i);
+            let v = &mut self.groups[to].islands;
+            v.insert(at.min(v.len()), i);
+            self.tidy();
+        }
+    }
+    /// Give an island a place of its own.
+    pub fn part(&mut self, i: Island, edge: Edge, align: Align, offset: f32) {
+        // Alone already, it keeps how it hides.
+        let hide = self.home(i).filter(|k| self.groups[*k].islands.len() == 1).and_then(|k| self.groups[k].hide);
+        self.take(i);
+        self.groups.push(Group { edge, align, offset, hide, islands: vec![i] });
+        self.tidy();
+    }
+    fn take(&mut self, i: Island) {
+        for g in &mut self.groups {
+            g.islands.retain(|x| *x != i);
+        }
+    }
+    fn tidy(&mut self) {
+        self.groups.retain(|g| !g.islands.is_empty());
+    }
+    /// Before there were groups: one row at one edge, and the music in the pill.
+    fn from_row(t: &toml::Table) -> Option<Vec<Group>> {
+        if !t.contains_key("order") && !t.contains_key("edge") {
+            return None;
+        }
+        let mut all = Bar::default().groups;
+        if let Some(v) = t.get("order").and_then(|v| v.as_array()) {
+            all[0].islands = each(v);
+        }
+        if t.get("edge").and_then(|v| v.as_str()) == Some("top") {
+            // Two things in the middle of one edge would be in each other's way.
+            all.pop();
+            all[0].edge = Edge::Top;
+            let v = &mut all[0].islands;
+            v.retain(|i| *i != Island::Music);
+            let at = v.iter().position(|i| *i == Island::Pill).map_or(v.len(), |k| k + 1);
+            v.insert(at, Island::Music);
+        }
+        Some(all)
+    }
+}
+/// The values of a list that mean something.
+fn each<T: for<'a> Deserialize<'a>>(v: &[toml::Value]) -> Vec<T> {
+    v.iter().filter_map(|x| x.clone().try_into().ok()).collect()
+}
+/// Everything of a section that parses.
+fn salvage<T: for<'a> Deserialize<'a> + Default>(v: &toml::Value) -> T {
+    if let Ok(x) = v.clone().try_into() {
+        return x;
+    }
+    // Drop the keys that do not parse, keep the rest.
+    let mut good = toml::Table::new();
+    for (key, val) in v.as_table().into_iter().flatten() {
+        let mut one = toml::Table::new();
+        one.insert(key.clone(), val.clone());
+        if toml::Value::Table(one).try_into::<T>().is_ok() {
+            good.insert(key.clone(), val.clone());
+        }
+    }
+    toml::Value::Table(good).try_into().unwrap_or_default()
 }
 impl Default for Home {
     fn default() -> Self {
@@ -350,21 +479,8 @@ impl Config {
     /// One bad value must not throw away the whole file, so each section is read on its own.
     pub fn parse(text: &str) -> Config {
         let Ok(t) = text.parse::<toml::Table>() else { return Config::default() };
-        fn section<T: for<'a> Deserialize<'a> + Default + Serialize>(t: &toml::Table, k: &str) -> T {
-            let Some(v) = t.get(k) else { return T::default() };
-            if let Ok(x) = v.clone().try_into() {
-                return x;
-            }
-            // Drop the keys that do not parse, keep the rest.
-            let mut good = toml::Table::new();
-            for (key, val) in v.as_table().into_iter().flatten() {
-                let mut one = toml::Table::new();
-                one.insert(key.clone(), val.clone());
-                if toml::Value::Table(one).try_into::<T>().is_ok() {
-                    good.insert(key.clone(), val.clone());
-                }
-            }
-            toml::Value::Table(good).try_into().unwrap_or_default()
+        fn section<T: for<'a> Deserialize<'a> + Default>(t: &toml::Table, k: &str) -> T {
+            t.get(k).map_or_else(T::default, salvage)
         }
         let mut c = Config {
             general: section(&t, "general"),
@@ -378,15 +494,33 @@ impl Config {
             feeds: section(&t, "feeds"),
             ai: section(&t, "ai"),
         };
+        if let Some(bar) = t.get("bar").and_then(|b| b.as_table()) {
+            if let Some(v) = bar.get("groups").and_then(|v| v.as_array()) {
+                c.bar.groups = v.iter().map(|g| Group { islands: g.get("islands").and_then(|i| i.as_array()).map_or(vec![], |i| each(i)), ..salvage(g) }).collect();
+            } else if let Some(g) = Bar::from_row(bar) {
+                c.bar.groups = g;
+            }
+        }
         c.repair();
         c
     }
     pub fn repair(&mut self) {
         let mut seen = std::collections::HashSet::new();
-        self.bar.order.retain(|i| seen.insert(*i));
-        for (must, at) in [(Island::Pill, self.bar.order.len() / 2), (Island::Status, 0), (Island::Apps, usize::MAX)] {
-            if !self.bar.order.contains(&must) {
-                self.bar.order.insert(at.min(self.bar.order.len()), must);
+        for g in &mut self.bar.groups {
+            g.islands.retain(|i| seen.insert(*i));
+            g.offset = if g.offset.is_finite() { g.offset.clamp(-10_000.0, 10_000.0).round() } else { 0.0 };
+        }
+        self.bar.tidy();
+        // What is missing goes to the others of its kind.
+        let with = [Island::Apps, Island::Pill, Island::Status].into_iter().find_map(|i| self.bar.home(i));
+        let k = with.unwrap_or_else(|| {
+            self.bar.groups.insert(0, Group::default());
+            0
+        });
+        for (must, at) in [(Island::Pill, self.bar.groups[k].islands.len() / 2), (Island::Status, 0), (Island::Apps, usize::MAX)] {
+            if !self.bar.has(must) {
+                let v = &mut self.bar.groups[k].islands;
+                v.insert(at.min(v.len()), must);
             }
         }
         self.look.tint = if self.look.tint.is_finite() { self.look.tint.clamp(0.3, 0.95) } else { 0.62 };
@@ -434,9 +568,57 @@ mod tests {
         let c = Config::parse("[look]\ntint = \"lots\"\nglass = \"solid\"\n[general]\nname = \"Ola\"\nsize = \"gigantic\"\n[bar]\norder = [\"cpu\", \"cpu\"]\n");
         assert_eq!((c.look.glass, c.look.tint, c.general.name.as_str(), c.general.size), (Glass::Solid, 0.62, "Ola", Size::Normal));
         for must in [Island::Pill, Island::Apps, Island::Status] {
-            assert_eq!(c.bar.order.iter().filter(|i| **i == must).count(), 1);
+            assert_eq!(c.bar.groups.iter().flat_map(|g| &g.islands).filter(|i| **i == must).count(), 1);
         }
         assert_eq!(Config::parse("not toml ["), Config::default());
+    }
+    #[test]
+    fn one_row_becomes_groups() {
+        use Island::*;
+        let old = |s: &str| Config::parse(&format!("[bar]\nhide = \"always\"\n{s}\n")).bar;
+        let b = old("order = [\"cpu\", \"what\", \"pill\", \"apps\", \"status\"]");
+        assert_eq!((b.groups[0].edge, &b.groups[0].islands, b.hide), (Edge::Bottom, &vec![Cpu, Pill, Apps, Status], Hide::Always));
+        assert_eq!((b.groups.len(), b.edge(Music), b.groups[1].align, b.hides(&b.groups[1])), (2, Edge::Top, Align::Center, Hide::Always));
+        let b = old("edge = \"top\"\norder = [\"status\", \"pill\", \"apps\"]");
+        assert_eq!((b.groups.len(), b.groups[0].edge, &b.groups[0].islands), (1, Edge::Top, &vec![Status, Pill, Music, Apps]));
+        assert_eq!(old("").groups, Bar::default().groups);
+        // What is put somewhere stays in sight, as the bar does.
+        let mut b = Bar::default();
+        b.part(Cpu, Edge::Top, Align::Left, 0.0);
+        assert!(b.groups.iter().all(|g| b.hides(g) == Hide::Never) && b.stays(Edge::Top));
+    }
+    #[test]
+    fn a_bad_group_costs_little() {
+        use Island::*;
+        let text = "[[bar.groups]]\nedge = \"left\"\nalign = \"right\"\nislands = [\"apps\", \"clock\", \"apps\"]\n[[bar.groups]]\nislands = []\n[[bar.groups]]\noffset = nan\nedge = \"top\"\nislands = [\"pill\", \"apps\"]\n";
+        let b = Config::parse(text).bar;
+        assert_eq!(b.groups.len(), 2);
+        assert_eq!((b.groups[0].align, &b.groups[0].islands), (Align::Right, &vec![Status, Apps]));
+        assert_eq!((b.groups[1].edge, b.groups[1].offset, &b.groups[1].islands), (Edge::Top, 0.0, &vec![Pill]));
+        assert_eq!(Config::parse("[bar]\ngroups = 7\n").bar, Bar::default());
+        let b = Config::parse("[[bar.groups]]\nislands = [\"music\"]\n").bar;
+        assert_eq!((b.main(), b.groups.len(), &b.groups[0].islands), (0, 2, &vec![Status, Pill, Apps]));
+    }
+    #[test]
+    fn islands_move_between_groups() {
+        use Island::*;
+        let mut b = Bar::default();
+        b.join(Music, 0, 5);
+        assert_eq!((b.groups.len(), b.groups[0].islands[5]), (1, Music));
+        b.part(Music, Edge::Top, Align::Left, 40.0);
+        b.groups[1].hide = Some(Hide::Never);
+        b.part(Music, Edge::Bottom, Align::Right, 0.0);
+        assert_eq!((b.groups.len(), b.groups[1].align, b.groups[1].hide), (2, Align::Right, Some(Hide::Never)), "it keeps how it hides");
+        b.join(Cpu, 1, 0);
+        assert_eq!(b.groups[1].islands, [Cpu, Music]);
+        b.switch(Music, false);
+        b.switch(Cpu, false);
+        assert!(!b.has(Music) && b.groups.len() == 1);
+        b.switch(Music, true);
+        b.switch(Cpu, true);
+        assert_eq!((b.edge(Music), b.groups[b.main()].islands.last()), (Edge::Top, Some(&Cpu)));
+        b.set_edge(Edge::Top);
+        assert_eq!(b.edge(Apps), Edge::Top);
     }
     #[test]
     fn limits_count_down_unless_told_otherwise() {

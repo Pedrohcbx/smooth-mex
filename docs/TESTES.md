@@ -1,4 +1,31 @@
-# Roteiro de teste da fase 1
+# Roteiros de teste
+
+## Fase 2, parte 1: música no topo e ilhas que mudam de lugar
+
+Baixe o artefato `smooth-x64` e confira o SHA-256, como na fase 1. Antes de abrir, guarde uma cópia de
+`%LOCALAPPDATA%\Smooth\config.toml`: a versão da fase 1 não entende o formato novo. Se o Defender acusar, pare.
+
+**No Windows Sandbox**
+
+1. Abra em modo completo. A barra deve estar embaixo, com as mesmas ilhas.
+2. Toque um vídeo no Edge, com a janela **pequena e longe do topo**. A ilha de música aparece no meio do topo.
+3. Clique nela: abre o tocador, com pausa e posição. `Esc` fecha.
+4. Maximize o Edge: a ilha continua à vista, e a janela termina embaixo dela.
+5. Com o Edge maximizado, feche-o pelo **X** com o mouse encostado no canto da tela. Tem de funcionar.
+6. Arraste a ilha para o canto de cima, para o canto de baixo e para dentro da barra. O contorno mostra onde ela vai cair.
+7. Comece a arrastar e aperte `Esc`: ela volta para onde estava.
+8. Arraste a ilha do processador para fora da barra e depois de volta.
+9. Em *Settings → Bar*, ponha a música em **When in the way**: com a janela maximizada ela sai, e volta com o mouse no meio da borda de
+   cima. **Reset** desfaz tudo.
+10. Abra *Settings*, clique em outra janela e aperte `Esc`: ela continua aberta. Só o **X** fecha.
+11. Arraste *Settings* pelo título ou pelo lado esquerdo, até as bordas: ela não sai da tela. Com ela aberta, arraste uma ilha.
+12. Com *Settings* aberta, troque **Size**: ela continua aberta e no lugar.
+13. Saia e abra de novo: tudo no mesmo lugar. Rode o `restaurar-barra.cmd`: a barra do Windows volta.
+
+**No seu PC**, primeiro com `.\smooth.exe --try` e depois em modo completo: repita 2 a 7 com o Spotify. O Sandbox não testa mais de um
+monitor, tela cheia com a placa de vídeo, jogos nem o Defender.
+
+# Fase 1
 
 Baixe o artefato `smooth-x64` da execução do Actions e extraia os três arquivos na mesma pasta. Confira o arquivo no PowerShell e
 compare com `SHA256SUMS.txt`:
