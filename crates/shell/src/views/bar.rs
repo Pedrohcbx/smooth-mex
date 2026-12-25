@@ -56,10 +56,18 @@ impl<'a, 'p> Flow<'_, 'a, 'p> {
 }
 
 pub fn size(st: &State, sh: &Shared, ctx: Ctx, i: Island) -> (f32, f32) {
-    let h = if i == Island::Pill { pill_height(st) } else { H };
+    let h = if i == Island::Pill { pill_height(st) } else { rest(i) };
     let mut f = Flow { ui: None, sh, c: st.pal, x: 0.0, h };
     island(&mut f, st, ctx, i);
     (f.x.ceil(), h)
+}
+/// How tall an island is that has nothing special to say.
+pub fn rest(i: Island) -> f32 {
+    if matches!(i, Island::Pill | Island::Music) {
+        PILL_H
+    } else {
+        H
+    }
 }
 fn pill_height(st: &State) -> f32 {
     match st.pill() {
@@ -121,9 +129,10 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
             },
             Pill::Shot => (tr("Screenshot").into(), Act::Open(What::Shot)),
             Pill::Code => (format!("{}: {}", tr("Copy"), st.code.as_ref()?.digits), Act::CopyCode),
-            Pill::Media => (st.track.as_ref().map(|t| format!("{} – {}", t.title, t.artist))?, Act::Toggle(What::Home)),
+            Pill::Media => (song(st)?, Act::Toggle(What::Home)),
             _ => (tr("Home").to_string(), Act::Toggle(What::Home)),
         }),
+        Island::Music => Some((song(st)?, Act::Toggle(What::Music))),
         Island::Memory => w("Memory"),
         Island::Cpu => w("Processor"),
         Island::Disk => w("Disks"),
@@ -134,6 +143,10 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
         Island::Wallpaper => w("Wallpaper"),
         Island::Status | Island::Apps => None,
     }
+}
+
+fn song(st: &State) -> Option<String> {
+    st.track.as_ref().map(|t| format!("{} – {}", t.title, t.artist))
 }
 
 /// The AI accounts on the bar, each with the limit that stands for it.
@@ -232,6 +245,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
     let day = Date::of(st.now);
     match i {
         Island::Pill => return pill(f, st),
+        Island::Music => return music(f, st),
         Island::Apps => return apps(f, st, ctx),
         Island::Status => {
             f.gap(6.0);
@@ -506,6 +520,38 @@ pub fn shot_place(st: &State) -> Option<Rect> {
     Some(rect(SHOT_GAP, (PILL_H - SHOT_H) / 2.0, w, SHOT_H))
 }
 
+/// What plays: the cover, the title and the wave of the sound.
+fn music(f: &mut Flow, st: &State) {
+    let c = f.c;
+    let Some(t) = &st.track else { return };
+    f.gap(8.0);
+    f.add(30.0, |ui, r| {
+        let r = r.center(30.0, 30.0);
+        match &st.cover {
+            Some(k) => ui.p.image(&k.1, r, 9.0, 1.0),
+            None => ui.picture(&IconRef::App(t.app.clone()), r),
+        }
+    });
+    f.gap(10.0);
+    let w = f.sh.measure(&t.title, 13.0, 600, None).0.max(f.sh.measure(&t.artist, 11.5, 400, None).0).ceil() + 2.0;
+    let shown = w.clamp(60.0, 210.0);
+    f.add(shown, |ui, r| {
+        let full = ui.p.measure(&t.title, 13.0, 600);
+        let (title, artist) = if t.artist.is_empty() { (r, None) } else { (rect(r.x, 6.0, r.w, 18.0), Some(rect(r.x, 23.0, r.w, 16.0))) };
+        let style = Ui::style(13.0, 600, c.text, Align::Left);
+        if full > r.w && st.cfg.look.marquee && st.look.animations {
+            ui.out.marquee = Some((title, t.title.clone(), style));
+        } else {
+            ui.p.text(&t.title, title, style);
+        }
+        if let Some(a) = artist {
+            ui.text(&t.artist, a, 11.5, 400, c.dim);
+        }
+    });
+    f.gap(14.0);
+    f.add(26.0, |ui, r| ui.out.wave = Some((r.center(26.0, 20.0), music_color(st))));
+    f.gap(16.0);
+}
 fn pill(f: &mut Flow, st: &State) {
     let c = f.c;
     match st.pill() {
@@ -542,36 +588,7 @@ fn pill(f: &mut Flow, st: &State) {
             });
             f.gap(18.0);
         }
-        Pill::Media => {
-            let Some(t) = &st.track else { return };
-            f.gap(8.0);
-            f.add(30.0, |ui, r| {
-                let r = r.center(30.0, 30.0);
-                match &st.cover {
-                    Some(k) => ui.p.image(&k.1, r, 9.0, 1.0),
-                    None => ui.picture(&IconRef::App(t.app.clone()), r),
-                }
-            });
-            f.gap(10.0);
-            let w = f.sh.measure(&t.title, 13.0, 600, None).0.max(f.sh.measure(&t.artist, 11.5, 400, None).0).ceil() + 2.0;
-            let shown = w.clamp(60.0, 210.0);
-            f.add(shown, |ui, r| {
-                let full = ui.p.measure(&t.title, 13.0, 600);
-                let (title, artist) = if t.artist.is_empty() { (r, None) } else { (rect(r.x, 6.0, r.w, 18.0), Some(rect(r.x, 23.0, r.w, 16.0))) };
-                let style = Ui::style(13.0, 600, c.text, Align::Left);
-                if full > r.w && st.cfg.look.marquee && st.look.animations {
-                    ui.out.marquee = Some((title, t.title.clone(), style));
-                } else {
-                    ui.p.text(&t.title, title, style);
-                }
-                if let Some(a) = artist {
-                    ui.text(&t.artist, a, 11.5, 400, c.dim);
-                }
-            });
-            f.gap(14.0);
-            f.add(26.0, |ui, r| ui.out.wave = Some((r.center(26.0, 20.0), music_color(st))));
-            f.gap(16.0);
-        }
+        Pill::Media => music(f, st),
         Pill::Timer => {
             let Some(t) = &st.timer else { return };
             let left = t.left().as_secs_f32();

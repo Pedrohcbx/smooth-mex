@@ -24,6 +24,8 @@ use std::time::{Duration, Instant};
 pub enum What {
     Island(Island),
     Home,
+    /// The player that the music grows into.
+    Music,
     Start,
     Code,
     /// What was copied, to choose from.
@@ -516,7 +518,13 @@ impl State {
     pub fn pins(&self) -> &[String] {
         self.cfg.bar.pins.as_deref().unwrap_or(&self.taskbar_pins)
     }
+    /// Has an island anything to show?
+    pub fn present(&self, i: Island) -> bool {
+        i != Island::Music || self.track.is_some()
+    }
     pub fn pill(&self) -> Pill {
+        // The pill does not repeat what has an island of its own.
+        let music = self.track.as_ref().filter(|_| !self.cfg.bar.has(Island::Music));
         let now = Instant::now();
         let toast = self.toast.as_ref().map(|t| t.until).filter(|t| *t > now);
         let shot = self.shot.map(|s| s.until).filter(|t| *t > now);
@@ -531,13 +539,13 @@ impl State {
             Pill::Code
         } else if self.timer.is_some() {
             Pill::Timer
-        } else if self.track.as_ref().is_some_and(|t| t.playing) {
+        } else if music.is_some_and(|t| t.playing) {
             Pill::Media
         } else if let Some(i) = self.next_event() {
             Pill::Next(i)
         } else if !self.busy_agents().is_empty() {
             Pill::Agents
-        } else if self.track.is_some() {
+        } else if music.is_some() {
             Pill::Media
         } else {
             Pill::Idle

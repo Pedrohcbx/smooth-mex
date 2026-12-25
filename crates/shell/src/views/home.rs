@@ -121,6 +121,12 @@ pub fn draw(ui: &mut Ui) {
     }
 }
 
+/// The music on its own.
+pub const PLAYER: (f32, f32) = (400.0, 136.0);
+pub fn player(ui: &mut Ui) {
+    media(ui, ui.p.area().inset(10.0, 10.0));
+}
+
 fn media(ui: &mut Ui, r: Rect) {
     let (st, c) = (ui.st, ui.c);
     let Some(t) = &st.track else { return };
