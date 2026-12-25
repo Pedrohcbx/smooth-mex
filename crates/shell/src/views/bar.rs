@@ -112,7 +112,6 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
                     match &t.to {
                         To::Sender => Act::NoteOpen(t.note.id),
                         To::Thread(id) => Act::Agent(id.clone()),
-                        To::Update => Act::Open(What::Update),
                     },
                 )
             }

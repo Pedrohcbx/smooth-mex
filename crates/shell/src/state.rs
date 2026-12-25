@@ -7,7 +7,6 @@ use smooth_core::date::Date;
 use smooth_core::edit::TextBox;
 use smooth_core::feeds::{Town, Weather};
 use smooth_core::ics::Event;
-use smooth_core::release::{Release, Version};
 use smooth_core::stash::{Sort, Stash};
 use smooth_core::store::{OwnEvent, ScreenTime, Todo};
 use smooth_core::tasks::Task;
@@ -31,8 +30,6 @@ pub enum What {
     Clips,
     /// The screenshot that was just taken.
     Shot,
-    /// A new version, and what is new in it.
-    Update,
     Switcher,
     Quick(Quick),
     Widget(Island),
@@ -66,6 +63,8 @@ pub enum Menu {
     Bar,
     Power,
     Stash(u64),
+    /// Asks before the whole list goes.
+    StashClear,
     /// A program that may have nothing but its icon in the notification area.
     Tray(u32),
 }
@@ -211,9 +210,6 @@ pub enum Act {
     Set(Change),
     Autostart(bool),
     ClaudeSetup,
-    /// Ask for a new version now.
-    LookForUpdate,
-    Update,
     ColorPicker,
     Quit,
     RestartExplorer,
@@ -265,36 +261,6 @@ pub enum To {
     Sender,
     /// A thread of T3 Code.
     Thread(String),
-    Update,
-}
-
-/// What is known about new versions.
-#[derive(Clone, Debug, Default)]
-pub struct Update {
-    /// The newest one, which may be the one that is running.
-    pub release: Option<Release>,
-    pub stage: Stage,
-    /// When GitHub answered last, in local time.
-    pub looked: Option<i64>,
-}
-#[derive(Clone, Debug, Default, PartialEq)]
-pub enum Stage {
-    #[default]
-    Rest,
-    Looking,
-    Fetching(f32),
-    /// In place; this copy is about to end.
-    Ready,
-    Failed(String),
-}
-impl Update {
-    /// A version newer than this one.
-    pub fn newer(&self) -> Option<&Release> {
-        self.release.as_ref().filter(|r| r.version > Version::own())
-    }
-    pub fn busy(&self) -> bool {
-        matches!(self.stage, Stage::Fetching(_) | Stage::Ready)
-    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -386,11 +352,12 @@ pub struct State {
     pub own: Vec<OwnEvent>,
     pub todos: Vec<Todo>,
     pub stash: Stash,
+    /// The addresses of the calendars in the settings, where this account can read them.
+    pub calendars: Vec<Option<String>>,
     pub screen: ScreenTime,
     pub accounts: Vec<Plan>,
     pub found: crate::jobs::Found,
     pub github: Vec<(Date, u8, u32)>,
-    pub update: Update,
     pub wallpaper: Option<Rc<Bitmap>>,
     pub wallpapers: Vec<String>,
     pub recent: Vec<(String, String)>,
@@ -417,6 +384,9 @@ pub struct State {
 }
 
 impl State {
+    pub fn open_calendars(&mut self) {
+        self.calendars = self.cfg.feeds.calendars.iter().map(|c| smooth_platform::secret::open(c).ok()).collect();
+    }
     pub fn new(cfg: Config, look: os::util::SystemLook) -> State {
         let accent = smooth_core::color::rgb(0x7aa2f7);
         let now = os::util::local_now();
@@ -467,11 +437,11 @@ impl State {
             own: vec![],
             todos: vec![],
             stash: Default::default(),
+            calendars: vec![],
             screen: Default::default(),
             accounts: vec![],
             found: Default::default(),
             github: vec![],
-            update: Update::default(),
             wallpaper: None,
             wallpapers: vec![],
             recent: vec![],

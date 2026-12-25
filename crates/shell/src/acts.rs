@@ -1,5 +1,5 @@
 //! Doing what was asked for.
-use crate::app::{App, Tick};
+use crate::app::{file, App, Tick};
 use crate::jobs;
 use crate::overlay::{grows_from, Slot};
 use crate::state::*;
@@ -11,7 +11,7 @@ use smooth_core::removal::Remove;
 use smooth_core::stash::StashKind;
 use smooth_core::store::{OwnEvent, Todo};
 use smooth_core::{quickadd, Rect};
-use smooth_platform::{apps, audio, clipboard, media, net, notify, power, taskbar, tray, util, wallpaper, wins};
+use smooth_platform::{apps, audio, clipboard, media, net, notify, power, secret, taskbar, tray, util, wallpaper, wins};
 use std::time::{Duration, Instant};
 
 /// Where an action was started.
@@ -164,9 +164,7 @@ impl App {
             Act::Sort(s) => self.sort_clips(s),
             Act::Edit(p) => self.draw_on(p),
             Act::StashPin(id) => {
-                if let Some(i) = self.st.stash.items.iter_mut().find(|i| i.id == id) {
-                    i.pinned ^= true;
-                }
+                self.st.stash.pin(id, util::now());
                 self.forget_pictures(vec![]);
             }
             Act::StashDelete(id) => {
@@ -176,6 +174,9 @@ impl App {
             Act::StashClear => {
                 let gone = self.st.stash.clear();
                 self.forget_pictures(gone);
+                // Also what no list knows about any more: pictures left behind, and a list that could not be read.
+                let _ = std::fs::remove_dir_all(file("stash"));
+                let _ = std::fs::remove_file(file("stash.bad"));
             }
             Act::TodoDone(i) => {
                 if let Some(t) = self.st.todos.get_mut(i) {
@@ -370,14 +371,6 @@ impl App {
                 self.st.claude_ready = crate::install::claude_ready();
                 self.dirty |= topic::VIEW | topic::LIMITS;
             }
-            Act::LookForUpdate => self.look_for_update(),
-            Act::Update => {
-                if let (Some(r), false) = (self.st.update.newer().cloned(), self.st.update.busy()) {
-                    self.st.update.stage = Stage::Fetching(0.0);
-                    self.dirty |= topic::UPDATE;
-                    crate::update::fetch(&self.link, r, self.run.trial);
-                }
-            }
             Act::ColorPicker => {
                 self.close(false);
                 crate::pick::colour(&self.link);
@@ -536,13 +529,18 @@ impl App {
                 if url.starts_with("http://") {
                     self.say(tr("Only addresses that start with https:// work"), "");
                 } else if url.starts_with("https://") {
-                    clear(self);
-                    self.set_field(None);
-                    self.set(|c| {
-                        if !c.feeds.calendars.contains(&url) {
-                            c.feeds.calendars.push(url)
+                    let known = self.st.calendars.iter().flatten().any(|c| *c == url);
+                    match secret::seal(&url) {
+                        Ok(s) => {
+                            clear(self);
+                            self.set_field(None);
+                            if !known {
+                                self.set(|c| c.feeds.calendars.push(s));
+                            }
                         }
-                    });
+                        // Better not at all than in plain text.
+                        Err(e) => self.say(tr("That did not work"), &e.message()),
+                    }
                 }
             }
             Field::Limits => {

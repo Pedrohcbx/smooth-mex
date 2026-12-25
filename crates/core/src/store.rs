@@ -57,26 +57,6 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     std::fs::rename(&tmp, path)
 }
 
-/// A timer that outlives a restart of the program.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct KeptTimer {
-    pub total: i64,
-    /// Milliseconds that were left when it was written down.
-    pub left: i64,
-    /// That moment, in seconds since 1970.
-    pub at: i64,
-    pub paused: bool,
-    pub focus: bool,
-}
-impl KeptTimer {
-    /// Milliseconds left now, if it still runs.
-    pub fn now(&self, utc: i64) -> Option<i64> {
-        let gone = if self.paused { 0 } else { (utc - self.at).max(0) * 1000 };
-        Some(self.left - gone).filter(|l| self.total > 0 && *l > 0)
-    }
-}
-
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Todo {
     pub text: String,
@@ -116,13 +96,6 @@ impl ScreenTime {
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test]
-    fn a_timer_goes_on() {
-        let t = KeptTimer { total: 600, left: 90_000, at: 1000, paused: false, focus: true };
-        assert_eq!((t.now(1002), t.now(990), t.now(1090)), (Some(88_000), Some(90_000), None));
-        assert_eq!(KeptTimer { paused: true, ..t }.now(5000), Some(90_000));
-        assert_eq!(KeptTimer::default().now(0), None);
-    }
     #[test]
     fn broken_file_is_kept() {
         let p = std::env::temp_dir().join(format!("smooth-test-{}.json", std::process::id()));
