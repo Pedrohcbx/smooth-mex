@@ -1,2 +1,4 @@
 * text=auto eol=lf
 *.ico binary
+# cmd.exe misreads scripts with other line ends.
+*.cmd text eol=crlf
