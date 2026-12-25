@@ -2,6 +2,13 @@
 
 Written for those who use Smooth: what they will notice, in plain words.
 
+## Next
+
+### Fixed
+
+- Right after installing, the search finds Smooth and *Atualizar Smooth*. It took ten minutes before.
+- `atualizar-smooth.cmd` from the downloaded files updates the installed Smooth, not the downloaded one.
+
 ## 0.5.0
 
 The first version published by this personal fork. Put this one in place by hand; later ones come with `atualizar-smooth.cmd`.

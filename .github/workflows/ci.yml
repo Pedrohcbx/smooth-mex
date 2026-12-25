@@ -63,6 +63,23 @@ jobs:
           "### SHA-256", '```', $sums, '```' | Add-Content $env:GITHUB_STEP_SUMMARY
       - name: Updating and going back work, and a failure changes nothing
         run: .github\update-test.ps1
+      # The list Windows keeps, which Smooth reads. It takes some seconds to hear about a new shortcut.
+      - name: Installing puts both shortcuts into the list of apps
+        run: |
+          $installed = "$env:LOCALAPPDATA\Programs\Smooth"
+          $p = Start-Process out\smooth.exe -ArgumentList '--install' -PassThru
+          if (-not $p.WaitForExit(60000)) { throw 'Installing did not end' }
+          $missing = 'Smooth', 'Atualizar Smooth'
+          foreach ($i in 1..15) {
+            Start-Sleep 2
+            $apps = (New-Object -ComObject Shell.Application).NameSpace('shell:AppsFolder').Items() | ForEach-Object Name
+            $missing = 'Smooth', 'Atualizar Smooth' | Where-Object { $apps -notcontains $_ }
+            if (-not $missing) { break }
+          }
+          Stop-Process -Name smooth -Force
+          Start-Sleep 1
+          Remove-Item $installed -Recurse
+          if ($missing) { throw "Not in the list: $missing" }
       # Only as far as the question: the shell itself is tried by hand.
       - name: The first start asks, and the way back works without the program
         run: |
