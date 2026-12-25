@@ -9,6 +9,8 @@ Written for those who use Smooth: what they will notice, in plain words.
 - Claude Code can tell you when it is done, asks something, needs your permission or stops with an error. A click brings its window to the front. Switch it
   on under *Settings → Notifications → Claude Code*; *Off* takes everything out of its settings again.
 - An island for the graphics card, with its load and temperature. A click shows the last minute or two and its memory. NVIDIA only. Switch it on under *Settings → Bar → Islands*.
+- The open player has a volume of its own. It is that of the app that plays, such as Spotify, and leaves the volume of Windows and of every
+  other app alone. Drag it, turn the wheel over it, or click the speaker to mute.
 
 ### Fixed
 

@@ -529,6 +529,13 @@ impl State {
     pub fn pins(&self) -> &[String] {
         self.cfg.bar.pins.as_deref().unwrap_or(&self.taskbar_pins)
     }
+    /// The sound of the app that plays, apart from that of everything else.
+    pub fn player_sound(&self) -> Option<&os::audio::Session> {
+        let app = &self.track.as_ref()?.app;
+        let exes: Vec<&str> = self.sound.sessions.iter().map(|s| s.exe.as_str()).collect();
+        let i = smooth_core::player::sound_of(app, self.app(app).map_or("", |a| &a.target), &exes)?;
+        self.sound.sessions.get(i)
+    }
     /// Has an island anything to show?
     pub fn present(&self, i: Island) -> bool {
         i != Island::Music || self.track.is_some()
