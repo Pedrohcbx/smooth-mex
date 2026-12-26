@@ -26,12 +26,16 @@ pub struct Stats {
     /// Bytes per second.
     pub down: f64,
     pub up: f64,
+    /// Only when asked for, and only from NVIDIA.
+    pub gpu: Option<crate::gpu::Gpu>,
 }
 #[derive(Clone, Debug, PartialEq)]
 pub struct Process {
     pub exe: String,
     pub cpu: f32,
     pub memory: u64,
+    /// The share of the busiest single process among them.
+    pub most: f32,
 }
 
 #[derive(Default)]
@@ -72,7 +76,7 @@ impl Sampler {
             (down, up) = (rx.saturating_sub(r0) as f64 / s, tx.saturating_sub(t0) as f64 / s);
         }
         self.net = Some((rx, tx, now));
-        Stats { cpu: if first || dt == 0 { 0.0 } else { 1.0 - di as f32 / dt as f32 }, mem_used: m.ullTotalPhys - m.ullAvailPhys, mem_total: m.ullTotalPhys, disks: disks(), down, up }
+        Stats { cpu: if first || dt == 0 { 0.0 } else { 1.0 - di as f32 / dt as f32 }, mem_used: m.ullTotalPhys - m.ullAvailPhys, mem_total: m.ullTotalPhys, disks: disks(), down, up, gpu: None }
     }
 
     /// The hungriest programs, processes of one program added together.
@@ -102,9 +106,10 @@ impl Sampler {
                         match out.iter_mut().find(|o| o.exe == exe) {
                             Some(o) => {
                                 o.cpu += cpu;
+                                o.most = o.most.max(cpu);
                                 o.memory += c.PrivateUsage as u64;
                             }
-                            None => out.push(Process { exe, cpu, memory: c.PrivateUsage as u64 }),
+                            None => out.push(Process { exe, cpu, memory: c.PrivateUsage as u64, most: cpu }),
                         }
                     }
                 }

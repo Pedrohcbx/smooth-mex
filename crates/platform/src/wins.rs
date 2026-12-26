@@ -2,6 +2,7 @@
 use crate::util::{file_stem, hwnd, id, process_path, text};
 use crate::Post;
 use smooth_core::layout::land;
+use smooth_core::layout::Sides;
 use smooth_core::{rect, Rect};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -389,13 +390,40 @@ pub fn reaches(h: isize, monitor: isize, (l, t, r, b): (i32, i32, i32, i32)) -> 
         if IsZoomed(w).as_bool() && MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST).0 as isize != monitor {
             return false;
         }
-        let mut q = RECT::default();
-        // Without the invisible edges that are there to be grabbed.
-        if DwmGetWindowAttribute(w, DWMWA_EXTENDED_FRAME_BOUNDS, &mut q as *mut _ as _, size_of::<RECT>() as u32).is_err() && GetWindowRect(w, &mut q).is_err() {
-            return false;
-        }
-        q.left < r && q.right > l && q.top < b && q.bottom > t
+        frame(h).is_some_and(|q| q.0 < r && q.2 > l && q.1 < b && q.3 > t)
     }
+}
+/// What is visible of a window, without the invisible edges that are there to be grabbed.
+pub fn frame(h: isize) -> Option<Sides> {
+    let mut q = RECT::default();
+    unsafe {
+        if DwmGetWindowAttribute(hwnd(h), DWMWA_EXTENDED_FRAME_BOUNDS, &mut q as *mut _ as _, size_of::<RECT>() as u32).is_err() {
+            GetWindowRect(hwnd(h), &mut q).ok()?;
+        }
+    }
+    Some((q.left, q.top, q.right, q.bottom))
+}
+
+/// Browsers built on Chromium keep an empty window over every page they show, for screen readers. It says where the page is.
+const PAGE: &str = "Chrome_RenderWidgetHostHWND";
+/// Where the pages of a browser are. Nothing for other programs, or if the browser does not say.
+pub fn pages(h: isize) -> Vec<Sides> {
+    unsafe extern "system" fn add(h: HWND, l: LPARAM) -> BOOL {
+        unsafe {
+            let mut q = RECT::default();
+            if IsWindowVisible(h).as_bool() && class(h) == PAGE && GetWindowRect(h, &mut q).is_ok() && q.right > q.left && q.bottom > q.top {
+                (*(l.0 as *mut Vec<Sides>)).push((q.left, q.top, q.right, q.bottom));
+            }
+        }
+        true.into()
+    }
+    let mut all = vec![];
+    if class(hwnd(h)).starts_with("Chrome_WidgetWin") {
+        unsafe {
+            let _ = EnumChildWindows(Some(hwnd(h)), Some(add), LPARAM(&mut all as *mut _ as isize));
+        }
+    }
+    all
 }
 /// Windows itself says a full-screen game is running.
 pub fn game_running() -> bool {
@@ -406,7 +434,7 @@ pub fn game_running() -> bool {
 pub enum Change {
     /// Something appeared, disappeared, moved between desktops or was minimised.
     List,
-    /// The window in front moved or changed size; only with `FOLLOW`.
+    /// The window in front moved or changed size, or a page in it did; only with `FOLLOW`.
     Moved,
     /// A taskbar window of Explorer was shown.
     Taskbar,
@@ -441,7 +469,7 @@ pub fn watch(post: Post<Change>) {
             EVENT_SYSTEM_MOVESIZEEND => Change::Moved,
             EVENT_OBJECT_LOCATIONCHANGE => {
                 let now = Instant::now();
-                if unsafe { GetAncestor(h, GA_ROOT) } != h || MOVED.get().is_some_and(|t| now - t < MOVES) {
+                if unsafe { GetAncestor(h, GA_ROOT) } != h && class(h) != PAGE || MOVED.get().is_some_and(|t| now - t < MOVES) {
                     return;
                 }
                 MOVED.set(Some(now));
@@ -553,6 +581,7 @@ mod tests {
         use windows::Win32::System::Com::*;
         use windows::Win32::System::Ole::*;
         use windows::Win32::System::SystemServices::MODIFIERKEYS_FLAGS;
+        use windows::Win32::UI::Input::KeyboardAndMouse::*;
         #[implement(IDropSource)]
         struct Never;
         impl IDropSource_Impl for Never_Impl {
@@ -567,25 +596,33 @@ mod tests {
         unsafe extern "system" fn hook(_: HWINEVENTHOOK, ev: u32, h: HWND, _: i32, _: i32, _: u32, _: u32) {
             SEEN.with_borrow_mut(|s| s.push((ev, class(h))));
         }
-        unsafe {
+        let (tx, ended) = std::sync::mpsc::channel();
+        let on = unsafe { SetWinEventHook(EVENT_SYSTEM_CAPTURESTART, EVENT_SYSTEM_CAPTUREEND, None, Some(hook), GetCurrentProcessId(), 0, WINEVENT_OUTOFCONTEXT) };
+        std::thread::spawn(move || unsafe {
             OleInitialize(None).unwrap();
-            let pid = GetCurrentProcessId();
-            let on = SetWinEventHook(EVENT_SYSTEM_CAPTURESTART, EVENT_SYSTEM_CAPTUREEND, None, Some(hook), pid, 0, WINEVENT_OUTOFCONTEXT);
             let data: IDataObject = SHCreateDataObject(None, None, None).unwrap();
             let mut effect = DROPEFFECT_NONE;
-            let r = DoDragDrop(&data, &IDropSource::from(Never), DROPEFFECT_COPY, &mut effect);
-            assert_eq!(r, DRAGDROP_S_CANCEL);
-            let since = Instant::now();
-            let mut m = MSG::default();
-            while since.elapsed() < Duration::from_secs(2) && SEEN.with_borrow(|s| s.len() < 2) {
-                while PeekMessageW(&mut m, None, 0, 0, PM_REMOVE).as_bool() {
-                    DispatchMessageW(&m);
-                }
-                std::thread::sleep(Duration::from_millis(5));
+            let _ = tx.send(DoDragDrop(&data, &IDropSource::from(Never), DROPEFFECT_COPY, &mut effect));
+        });
+        // The loop of a drag asks how to go on only when the mouse or a key says something, so the mouse trembles a little.
+        let nudge = |dx| unsafe {
+            let mi = MOUSEINPUT { dx, dwFlags: MOUSEEVENTF_MOVE, ..Default::default() };
+            SendInput(&[INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi } }], size_of::<INPUT>() as i32);
+        };
+        let (since, mut result, mut dx) = (Instant::now(), None, 1);
+        let mut m = MSG::default();
+        while since.elapsed() < Duration::from_secs(15) && (result.is_none() || SEEN.with_borrow(|s| s.len() < 2)) {
+            nudge(dx);
+            dx = -dx;
+            while unsafe { PeekMessageW(&mut m, None, 0, 0, PM_REMOVE) }.as_bool() {
+                unsafe { DispatchMessageW(&m) };
             }
-            let _ = UnhookWinEvent(on);
-            SEEN.with_borrow(|s| assert_eq!(*s, [(EVENT_SYSTEM_CAPTURESTART, DRAGS.to_string()), (EVENT_SYSTEM_CAPTUREEND, DRAGS.to_string())]));
+            result = result.or(ended.try_recv().ok());
+            std::thread::sleep(Duration::from_millis(20));
         }
+        let _ = unsafe { UnhookWinEvent(on) };
+        let seen = SEEN.with_borrow(|s| s.clone());
+        assert_eq!((result, seen), (Some(DRAGDROP_S_CANCEL), vec![(EVENT_SYSTEM_CAPTURESTART, DRAGS.to_string()), (EVENT_SYSTEM_CAPTUREEND, DRAGS.to_string())]));
     }
     #[test]
     fn click_through_and_overlay_styles() {

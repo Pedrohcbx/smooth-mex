@@ -200,6 +200,38 @@ Panels close when the keyboard goes elsewhere, and there is only one at a time. 
 under the islands (`Slot::Window`), are dragged by anything in their frame that is not a control, and only their X closes them. Dragging moves the
 glass and paints nothing again. The place is kept until Smooth ends. In front of something full screen they show only while they have the keyboard.
 
+## Beside a panel
+
+A bar that lies over the windows covers what is at their lower edge, and a messenger at the side of the browser has its text box there. Browsers made
+from Chromium keep an empty child window over each page (`Chrome_RenderWidgetHostHWND`), so `wins::pages` can read where the pages are, without
+their content and without going into the browser. Nobody promises that this window stays; without it the bar is in the middle, as ever.
+`layout::beside` picks the widest part of the edge with one page only (a panel can lie next to the page or on top of it), in the first window from the front that is as wide as the screen, and `Ctx::room` is the part of the edge the
+bar gets. With two windows side by side the bar does not follow the active one: it would jump with every click.
+The islands of the bar have three sizes (`Ctx::tight`). They say less before any of them is left out.
+It is looked at when a window or a page of the front window changes its place (`wins::FOLLOW`), and every two seconds with everything else.
+
+## Updates of Windows
+
+The island is there only while something waits (`State::present`). `platform/updates.rs` asks the Windows Update Agent with `Online` off, so the
+answer is what Windows itself found last, without the network and without an administrator. Signatures of Defender and what is only offered do
+not count. It looks 45 seconds after the start, every three hours, every half hour while something waits, and when the icon of Windows Update
+comes, goes or says something else. No interface gives the expected time to programs. That icon tells it to people in its tooltip, so its words are shown
+as they are; without the icon, as in test mode, the panel points to the page of Windows Update.
+
+## This computer
+
+`platform/gpu.rs` reads the graphics card through `nvml.dll`, which comes with NVIDIA's driver. It is loaded when first needed and from the
+system's folder only, and only functions that read are called. Without the library, or after an error, it is not tried again for ten minutes.
+Smooth never shows the temperature of the processor: that takes a kernel driver, which anti-cheat programs do not like.
+
+The islands of the weather and the graphics card are there only while there is something to show (`State::present`). So that the one of the
+graphics card can come, `App::demand` asks for one measurement every ten minutes while there is no answer.
+
+`core/watch.rs` decides what is worth a word: a rule has a limit, a time it has to stay beyond it, and a time before it is told again. A break
+between two looks, sleep for example, starts the time again. `Tick::Watch` measures once a minute, and not at all when every rule is off. The
+list of processes is read only when the rule for them is on and no game runs. The program in front is never told about. What is found during
+a game, in full screen or while it should be quiet waits until that is over. Nothing of this is written down or sent.
+
 ## Hiding
 
 What a screen shows of each group is one of three things (`Side` in `shell/overlay.rs`): all of it, only the pill, or nothing.
