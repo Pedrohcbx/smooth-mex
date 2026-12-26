@@ -129,6 +129,18 @@ pub enum Tab {
     Notes,
 }
 
+/// The parts of the open island, each with what goes together.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Section {
+    #[default]
+    Sound,
+    Day,
+    Tools,
+}
+impl Section {
+    pub const ALL: [Section; 3] = [Section::Sound, Section::Day, Section::Tools];
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Field {
     Search,
@@ -216,6 +228,7 @@ pub enum Act {
     Snooze(usize),
     EventDone(usize),
     Tab(Tab),
+    Section(Section),
     /// Copy it and put it where the user was writing.
     Paste(u64),
     StashCopy(u64),
@@ -609,6 +622,7 @@ pub struct State {
 
     // The interface itself.
     pub tab: Tab,
+    pub section: Section,
     pub day: Date,
     pub month: bool,
     pub drafts: BTreeMap<Field, TextBox>,
@@ -726,6 +740,7 @@ impl State {
             asks: vec![],
             ringing: None,
             tab: Tab::Stash,
+            section: Section::Sound,
             day: Date::of(now),
             month: false,
             drafts: Default::default(),
@@ -875,6 +890,25 @@ impl State {
         let shelf = || (!self.shelf.items.is_empty()).then_some(Live::Shelf);
         self.dragging.then_some(Live::Drop).or_else(|| self.live()).or_else(shelf)
     }
+    /// Which section the island opens with: the one of what it shows, or else the last one.
+    pub fn section_first(&self) -> Section {
+        match self.live() {
+            Some(Live::Reminder(_)) => Section::Day,
+            _ if self.track.is_some() => Section::Sound,
+            Some(Live::Timer | Live::Next(_) | Live::Rain(..)) => Section::Day,
+            Some(Live::Ask) => Section::Tools,
+            _ if !self.shelf.items.is_empty() => Section::Tools,
+            _ => self.section,
+        }
+    }
+    /// Does something go on there that is worth a sign while another section is open?
+    pub fn busy(&self, s: Section) -> bool {
+        match s {
+            Section::Sound => self.track.as_ref().is_some_and(|t| t.playing) || self.mic.there && self.mic.muted,
+            Section::Day => self.timer.is_some() || remind::waiting(&self.own, self.now).is_some() || remind::soon(&self.events, &self.own, self.now).is_some(),
+            Section::Tools => !self.asks.is_empty() || !self.shelf.items.is_empty(),
+        }
+    }
     /// The island the shelf opens from, if nobody pointed at one.
     pub fn shelf_at(&self) -> Island {
         if self.cfg.bar.on_top() {
@@ -1022,6 +1056,22 @@ mod tests {
         st.code = Some(Code { digits: "123456".into(), from: String::new(), copied: false, until: Instant::now() + Duration::from_secs(60) });
         st.cfg.bar.tuck(Island::Music, true);
         assert_eq!(st.pill(), Pill::Live(Live::Notice));
+    }
+    #[test]
+    fn the_island_opens_with_what_it_shows() {
+        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true });
+        let d = Date::new(2026, 12, 24);
+        st.now = d.at(600);
+        st.section = Section::Tools;
+        assert_eq!(st.section_first(), Section::Tools, "the last one, if nothing goes on");
+        st.timer = Some(Timer { total: 60, ends: Instant::now() + Duration::from_secs(60), paused: None, focus: false });
+        assert_eq!(st.section_first(), Section::Day);
+        // The timer is only beside the music, but a reminder takes its place.
+        st.track = Some(crate::render::track(None));
+        assert_eq!(st.section_first(), Section::Sound);
+        assert!(st.busy(Section::Day) && !st.busy(Section::Tools));
+        st.own = vec![OwnEvent::new("Call".into(), d.at(600))];
+        assert_eq!(st.section_first(), Section::Day);
     }
     #[test]
     fn a_question_waits_behind_a_reminder() {

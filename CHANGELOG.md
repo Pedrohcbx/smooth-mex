@@ -2,6 +2,13 @@
 
 Written for those who use Smooth: what they will notice, in plain words.
 
+## Next
+
+### Changed
+
+- The open island at the top has three sections instead of everything in one: *Music and sound*, *My day* and *Tools*. It opens with the one that fits what it
+  shows, and a dot marks another one where something goes on.
+
 ## 0.6.0
 
 From 0.5.0, only this once: download `atualizar-smooth.cmd` of this version and open it, instead of the shortcut. It updates the Smooth that is installed.
