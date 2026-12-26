@@ -238,6 +238,7 @@ pub enum Act {
     Town(Town),
     /// Ask an integration of the companion for one of its actions.
     Mate(&'static str, &'static str),
+    Phone(PhoneAct),
     MateAgain,
     Set(Change),
     Autostart(bool),
@@ -300,12 +301,30 @@ pub struct Toast {
     /// Where a click leads.
     pub to: To,
 }
+/// What the user does about paired phones.
+#[derive(Clone, Debug, PartialEq)]
+pub enum PhoneAct {
+    Pair,
+    StopPairing,
+    Forget(String),
+    Folder,
+    /// Neither sleep nor shut down after all.
+    Stay,
+}
+/// A phone has asked for it, and there is still time to say no.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Leaving {
+    pub what: Session,
+    pub at: Instant,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum To {
     /// Whoever sent it.
     Sender,
     /// A thread of T3 Code.
     Thread(String),
+    Folder(String),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -359,6 +378,8 @@ pub struct Notice {
 /// What the pill is showing while closed; the first that applies.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Pill {
+    /// The computer goes to sleep or off in a moment.
+    Leaving(Session),
     /// Agents that wait or work, when there is nothing else to tell.
     Agents,
     Volume,
@@ -407,6 +428,13 @@ pub struct State {
     pub parts: HashMap<String, (smooth_core::companion::Phase, Option<String>)>,
     /// The last answer of the one that is there for trying.
     pub mate_time: String,
+    /// Paired iPhones: what the companion calls them, and their names.
+    pub phones: Vec<(String, String)>,
+    /// To be scanned by a new one.
+    pub phone_qr: Option<smooth_core::phone::Qr>,
+    /// Percent, and when it said so.
+    pub phone_battery: Option<(u8, i64)>,
+    pub leaving: Option<Leaving>,
     /// What Windows Update says at its own icon, with how long it is going to take.
     pub update_says: String,
     pub cover: Option<(Arc<Pixels>, Rc<Bitmap>, Option<Color>)>,
@@ -516,6 +544,10 @@ impl State {
             node: None,
             parts: Default::default(),
             mate_time: String::new(),
+            phones: vec![],
+            phone_qr: None,
+            phone_battery: None,
+            leaving: None,
             update_says: String::new(),
             cover: None,
             levels: Default::default(),
@@ -684,7 +716,9 @@ impl State {
         let now = Instant::now();
         let toast = self.toast.as_ref().map(|t| t.until).filter(|t| *t > now);
         let shot = self.shot.map(|s| s.until).filter(|t| *t > now);
-        if self.volume_until.is_some_and(|t| t > now) {
+        if let Some(l) = self.leaving {
+            Pill::Leaving(l.what)
+        } else if self.volume_until.is_some_and(|t| t > now) {
             Pill::Volume
         } else if shot.is_some() && shot > toast {
             // Of these two whichever came last.

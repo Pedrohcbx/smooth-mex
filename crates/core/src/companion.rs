@@ -79,6 +79,11 @@ pub fn format(m: &ToNode) -> Vec<u8> {
     b
 }
 
+/// The first line to the companion, by way of its standard input. `folder`: the one it may write to.
+pub fn greeting(pipe: &str, key: &str, folder: Option<&str>) -> String {
+    serde_json::json!({ "pipe": pipe, "key": key, "folder": folder }).to_string() + "\n"
+}
+
 /// Nobody honest sends that much.
 #[derive(Debug, PartialEq)]
 pub struct TooMuch;

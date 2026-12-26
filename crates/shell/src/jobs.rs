@@ -66,6 +66,7 @@ pub enum Msg {
     /// A small picture of the desktop, its colour, and blurred ones for glass, by screen.
     Wallpaper(Pixels, Option<Color>, Vec<(isize, Pixels)>),
     Wallpapers(Vec<String>),
+    ChosenFolder(String),
     ChosenIcon(String, String),
     /// Colour under the pointer while picking; `true` when it was clicked.
     Picked(Option<(Color, i32, i32, bool)>),
@@ -526,6 +527,16 @@ pub fn wallpaper(link: &Link, main: (i32, i32), screens: Vec<(isize, i32, i32, i
             })
             .collect();
         link.send(Msg::Wallpaper(small, accent, blurred));
+    });
+}
+
+/// Let the user choose where files from the iPhone go.
+pub fn choose_folder(link: &Link) {
+    let link = link.clone();
+    thread("folder", move || {
+        if let Some(p) = crate::pick::folder() {
+            link.send(Msg::ChosenFolder(p));
+        }
     });
 }
 

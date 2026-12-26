@@ -153,6 +153,7 @@ the network only after you switch it on. This is all of it, always encrypted:
 | AI plan limits | a request to each `https://` address you add, if any |
 | Telling you about new versions; off under *Settings → Updates* | a request for the list of releases of this fork to `api.github.com`, 40 seconds after the start and once a day |
 | Updating, only when you press the button or open `atualizar-smooth.cmd` | a request for a release of this fork to `github.com`, which sends it on to `release-assets.githubusercontent.com` for the files |
+| An iPhone, if you let one in | nothing goes out: the companion listens on port 41780, only at this PC's address in your own Tailscale network, for the phones you have paired. Buttons there open `nodejs.org` and `tailscale.com` in your browser |
 
 Web searches and links open in your browser.
 

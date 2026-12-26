@@ -147,6 +147,14 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             }
         }
         "about" => What::Settings(Page::About),
+        "settings-iphone" => {
+            st.cfg.companion.iphone = true;
+            st.mate = crate::companion::Mate::On;
+            st.parts.insert("iphone".into(), (smooth_core::companion::Phase::Ready, None));
+            st.phones = vec![("a".into(), "iPhone".into())];
+            st.phone_qr = smooth_core::phone::qr(r#"{"url":"http://100.100.100.100:41780","code":"abcdefghijklmnopqrstuvwxyz0"}"#);
+            What::Settings(Page::Feeds)
+        }
         // The bar tells of a new version, and so do the settings.
         "bar-update" | "settings-updates" => {
             let own = Version::own();
@@ -191,6 +199,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                     "agent" => st.agents = Some(vec![agent("Dark theme for the settings", Phase::Question)]),
                     "agents" => st.agents = Some(vec![agent("Dark theme for the settings", Phase::Working), agent("Release notes", Phase::Working)]),
                     "code" => {}
+                    "leaving" => st.leaving = Some(Leaving { what: Session::ShutDown, at: soon - Duration::from_secs(33) }),
                     "volume" => st.volume_until = Some(soon),
                     "timer" | "focus" => st.timer = Some(Timer { total: 1500, ends: Instant::now() + Duration::from_secs(1112), paused: None, focus: true }),
                     _ => {}

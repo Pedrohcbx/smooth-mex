@@ -179,6 +179,28 @@ impl List<'_, '_, '_> {
             }
         }
     }
+    /// Dark on white in both themes, with the margin that cameras look for.
+    fn qr(&mut self, q: &smooth_core::phone::Qr) {
+        const SQUARE: f32 = 5.0;
+        let side = (q.side + 8) as f32 * SQUARE;
+        let r = self.a.cut_top(side + 12.0);
+        if self.dry {
+            return;
+        }
+        let r = r.center(side, side);
+        self.ui.p.fill(r, 10.0, smooth_core::color::rgb(0xffffff));
+        for (y, row) in q.dark.chunks(q.side).enumerate() {
+            let mut x = 0;
+            // Squares beside each other in one go, or fine lines show between them.
+            for run in row.chunk_by(|a, b| a == b) {
+                if run[0] {
+                    let at = |n: usize| (n + 4) as f32 * SQUARE;
+                    self.ui.p.fill(rect(r.x + at(x), r.y + at(y), run.len() as f32 * SQUARE, SQUARE + 0.3), 0.0, smooth_core::color::rgb(0x000000));
+                }
+                x += run.len();
+            }
+        }
+    }
     fn note(&mut self, s: &str) {
         let w = self.a.w - 8.0;
         let h = self.ui.p.shared().measure(s, 12.5, 400, Some(w)).1;
@@ -602,6 +624,7 @@ fn rows(l: &mut List, p: Page) {
                     l.row(tr("Companion"), how, 0.0);
                 }
             }
+            iphone(l);
             l.section("Claude");
             l.toggle(tr("Let Claude look at this computer"), tr("Load, temperature, programs and alerts of the last 24 hours. It can only read"), cfg.companion.claude, |c| c.companion.claude ^= true);
             if cfg.companion.claude {
@@ -674,6 +697,49 @@ fn rows(l: &mut List, p: Page) {
 
 /// Limits from anywhere, in the format of `usage::own`.
 const EXAMPLE: &str = r#"{"name": "Budget", "windows": [{"label": "Tokens", "used": 40, "of": 200, "resets_at": "2027-02-01", "minutes": 43200}]}"#;
+
+fn iphone(l: &mut List) {
+    let st = l.ui.st;
+    let cfg = &st.cfg.companion;
+    l.section("iPhone");
+    l.toggle(tr("Let an iPhone in"), tr("Files, texts and music, by its Shortcuts and your own Tailscale network"), cfg.iphone, |c| c.companion.iphone ^= true);
+    if !cfg.iphone {
+        return;
+    }
+    let (how, again) = companion(st.mate);
+    let part = st.parts.get("iphone");
+    let ready = part.is_some_and(|p| p.0 == Phase::Ready);
+    match (st.mate, part.and_then(|p| p.1.as_deref())) {
+        (Mate::NoNode | Mate::OldNode, _) => l.button(tr("Companion"), how, "nodejs.org", Act::Url("https://nodejs.org/en/download".into())),
+        (Mate::On, _) if ready => match &st.phone_qr {
+            None => l.button(tr("Add an iPhone"), tr("Shows a code for the shortcut “Smooth: parear”. It is good for five minutes"), tr("Show code"), Act::Phone(PhoneAct::Pair)),
+            Some(q) => {
+                l.button(tr("Add an iPhone"), tr("Scan it with the shortcut “Smooth: parear”, not with the camera"), tr("Cancel"), Act::Phone(PhoneAct::StopPairing));
+                l.qr(q);
+            }
+        },
+        (Mate::On, Some("no-tailscale")) => {
+            l.button("Tailscale", tr("Not connected on this PC. Nothing listens until it is"), "tailscale.com", Act::Url("https://tailscale.com/download/windows".into()))
+        }
+        (Mate::On, Some("port-in-use")) => l.row("iPhone", tr("Another program uses its port, 41780"), 0.0).map_or((), drop),
+        (Mate::On, Some("no-folder")) => l.row("iPhone", tr("The folder cannot be used. Choose another one"), 0.0).map_or((), drop),
+        _ if again => l.button(tr("Companion"), how, tr("Try again"), Act::MateAgain),
+        _ => l.row(tr("Companion"), how, 0.0).map_or((), drop),
+    }
+    for (id, name) in &st.phones {
+        l.press(name, tr("Paired"), tr("Remove"), Kind::Normal, Act::Phone(PhoneAct::Forget(id.clone())));
+    }
+    if let Some(f) = crate::phone::folder(&cfg.iphone_folder) {
+        let f = f.to_string_lossy().into_owned();
+        l.buttons(tr("Folder"), &f, &[(tr("Open"), Kind::Normal, Act::Url(f.clone())), (tr("Change"), Kind::Normal, Act::Phone(PhoneAct::Folder))]);
+    }
+    l.toggle(tr("It may switch this PC off"), tr("Lock, sleep, restart and shut down, with 30 seconds to cancel"), cfg.iphone_power, |c| c.companion.iphone_power ^= true);
+    let log = crate::phone::log();
+    if log.is_file() {
+        l.button(tr("What it did"), tr("Times and kinds, never contents"), tr("Open"), Act::Url(log.to_string_lossy().into_owned()));
+    }
+    l.note(tr("Files are only stored, never opened, and replace nothing. What you put into the folder “To iPhone” can be fetched from there."));
+}
 
 fn accent(l: &mut List) {
     let st = l.ui.st;
