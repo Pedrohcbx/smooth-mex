@@ -25,7 +25,15 @@ pub struct Cx<'a> {
     pub motion: Motion,
     pub ctx: Ctx,
     pub scale: f32,
+    /// How much of `scale` is for this piece alone.
+    pub zoom: f32,
     pub lens: &'a Lens,
+}
+impl<'a> Cx<'a> {
+    /// The same for a piece that is larger or smaller than the rest of the screen.
+    pub fn at(&self, zoom: f32) -> Cx<'a> {
+        Cx { gfx: self.gfx, st: self.st, motion: self.motion, ctx: self.ctx.at(zoom), scale: self.scale * zoom, zoom: self.zoom * zoom, lens: self.lens }
+    }
 }
 
 const TILE: f32 = 480.0;
@@ -769,6 +777,13 @@ pub struct Surface {
     old: Vec<(Page, Instant)>,
     /// Where it is or is heading, in units of the interface.
     pub rect: Rect,
+    /// How many of those a unit of its page is.
+    pub zoom: f32,
+}
+
+/// A place on the screen in the units of a page that is that much larger.
+fn own(r: Rect, zoom: f32) -> Rect {
+    rect(r.x / zoom, r.y / zoom, r.w / zoom, r.h / zoom)
 }
 
 impl Surface {
@@ -780,12 +795,13 @@ impl Surface {
         }
         glass.style(style, &cx.st.pal)?;
         glass.set_anchor(anchor.0, anchor.1)?;
-        let mut s = Surface { what: what.clone(), key: views::key(cx.st, what), swapped: false, page: Page::new(cx, &glass)?, glass, old: vec![], rect: r };
+        let mut s = Surface { what: what.clone(), key: views::key(cx.st, what), swapped: false, page: Page::new(cx, &glass)?, glass, old: vec![], rect: r, zoom: cx.zoom };
         s.glass.move_to(s.shape(cx, r), None)?;
-        s.page.paint(cx, &s.glass, what, r, false)?;
+        s.page.paint(cx, &s.glass, what, own(r, cx.zoom), false)?;
         Ok(s)
     }
     fn shape(&self, cx: &Cx, r: Rect) -> Shape {
+        let r = own(r, cx.zoom);
         Shape { rect: px(r, cx.scale), radius: views::radius(&self.what, r.h) * cx.scale }
     }
     /// Show `what` at `r`. Paints only when `dirty` touches what is shown.
@@ -796,7 +812,14 @@ impl Surface {
         if change == views::Change::InPlace && other && !views::flows(&self.what, what) {
             change = views::Change::Page;
         }
+        if self.zoom != cx.zoom {
+            // Nothing on the old page has the right size.
+            change = views::Change::Page;
+        }
+        self.zoom = cx.zoom;
         self.what = what.clone();
+        let place = r;
+        let r = own(r, cx.zoom);
         let sized = (px(r, cx.scale).w, px(r, cx.scale).h) != (self.page.size.w, self.page.size.h);
         if change == views::Change::Content {
             // The chrome is painted again where it stands; only the list cross-fades.
@@ -834,8 +857,8 @@ impl Surface {
         } else if sized || other || dirty & views::topics(what) != 0 {
             self.page.paint(cx, &self.glass, what, r, false)?;
         }
-        self.rect = r;
-        self.glass.move_to(self.shape(cx, r), spring)
+        self.rect = place;
+        self.glass.move_to(self.shape(cx, place), spring)
     }
     /// Colours or sizes changed: start over, without a transition.
     pub fn redo(&mut self, cx: &Cx, style: &GlassStyle) -> Result<()> {
@@ -844,13 +867,21 @@ impl Surface {
             p.remove(&self.glass);
         }
         let mut next = Page::new(cx, &self.glass)?;
-        next.paint(cx, &self.glass, &self.what, self.rect, false)?;
+        next.paint(cx, &self.glass, &self.what, own(self.rect, cx.zoom), false)?;
         std::mem::replace(&mut self.page, next).remove(&self.glass);
         Ok(())
     }
     /// A point of the overlay as a point of the page, if it is on this glass.
     pub fn local(&self, x: f32, y: f32) -> Option<(f32, f32)> {
-        self.rect.contains(x, y).then_some((x - self.rect.x, y - self.rect.y))
+        self.rect.contains(x, y).then(|| self.inward(x, y))
+    }
+    /// The same, wherever it is.
+    pub fn inward(&self, x: f32, y: f32) -> (f32, f32) {
+        ((x - self.rect.x) / self.zoom, (y - self.rect.y) / self.zoom)
+    }
+    /// A place on the page as one on the overlay.
+    pub fn outward(&self, r: Rect) -> Rect {
+        rect(self.rect.x + r.x * self.zoom, self.rect.y + r.y * self.zoom, r.w * self.zoom, r.h * self.zoom)
     }
     pub fn tick(&mut self, now: Instant) -> Option<Instant> {
         let glass = &self.glass;

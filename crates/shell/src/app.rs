@@ -1280,13 +1280,18 @@ impl App {
             crate::drop::accept(s.input);
         }
         self.st.monitor = self.screens.iter().find(|s| self.st.island_on(Island::Pill, s.m.id)).or(self.screens.first()).map_or(0, |s| s.m.id);
-        let px = if self.screens.iter().any(|s| s.scale > 1.55) { 96 } else { 64 };
-        if crate::icons::SIZE.swap(px, Relaxed) != px {
-            self.st.icons.borrow_mut().retain(|k, _| k.starts_with("tray:"));
-        }
+        self.sharpen();
         self.restyle();
         self.reserve();
         Ok(())
+    }
+    /// Load the icons as large as they are shown.
+    fn sharpen(&mut self) {
+        let zoom = self.st.cfg.bar.groups.iter().map(|g| self.st.cfg.zoom(g)).fold(1.0, f32::max);
+        let px = if self.screens.iter().any(|s| s.scale * zoom > 1.55) { 96 } else { 64 };
+        if crate::icons::SIZE.swap(px, Relaxed) != px {
+            self.st.icons.borrow_mut().retain(|k, _| k.starts_with("tray:"));
+        }
     }
     /// Screens came, went or changed size.
     fn rebuild(&mut self) {
@@ -1376,7 +1381,7 @@ impl App {
         let on = c.bar.reserve_space && c.general.replace_taskbar && !self.run.trial;
         for s in &mut self.screens {
             let id = s.m.id;
-            s.reserve(|e| on && c.bar.stays(e, |g| self.st.on(g, id)));
+            s.reserve(|e| c.kept(e, |g| self.st.on(g, id)).filter(|_| on));
         }
     }
     /// Does the bar lie over the windows, and look for a place where it is not in the way of what is in them?
@@ -2301,6 +2306,9 @@ impl App {
             self.st.drafts.insert(Field::LayoutName, TextBox::new(&now.bar.layout));
             self.dirty |= topic::VIEW | topic::EDIT;
         }
+        if was.bar.music != now.bar.music {
+            self.dirty |= topic::MEDIA;
+        }
         if !was.bar.has(Island::Gpu) && now.bar.has(Island::Gpu) {
             self.gpu_asked = false;
         }
@@ -2321,7 +2329,8 @@ impl App {
             self.after(Tick::Look, 60);
         }
         if was.bar.groups != now.bar.groups {
-            let stays = |c: &Config, m: isize| [Edge::Bottom, Edge::Top].map(|e| c.bar.stays(e, |g| self.st.on(g, m)));
+            self.sharpen();
+            let stays = |c: &Config, m: isize| [Edge::Bottom, Edge::Top].map(|e| c.kept(e, |g| self.st.on(g, m)));
             if self.screens.iter().any(|s| stays(&was, s.m.id) != stays(&now, s.m.id)) {
                 self.reserve();
             } else {

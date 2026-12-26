@@ -45,6 +45,8 @@ Written for those who use Smooth: what they will notice, in plain words.
 - A companion in Node.js, for what will need a login or the network. For now it only says what time it is, to see that it works. It is off, it
   runs only while something needs it, and it needs Node.js 26 from its installer. *Settings → Weather and accounts → Companion*.
 - Layouts: keep several arrangements of the islands, each with a name, and change between them in *Settings → Bar* or by a right-click on the bar.
+- Every group of islands can be smaller or larger than the rest, and what opens from it goes along. *Settings → Bar* has the choice.
+- Choose what the closed music island shows: cover, title, artist, sound wave, and buttons to pause and skip.
 - Claude can look at this computer, if you let it: load, temperature, the hungriest programs, alerts and what starts with Windows, over the last
   24 hours. It can only read. *Settings → Weather and accounts → Claude* has the setup for Claude Code and Claude Desktop.
 - The open player has a volume of its own. It is that of the app that plays, such as Spotify, and leaves the volume of Windows and of every
