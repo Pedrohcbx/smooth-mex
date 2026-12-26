@@ -13,6 +13,8 @@ pub mod layout;
 pub mod mic;
 pub mod player;
 pub mod quickadd;
+pub mod release;
+pub mod remind;
 pub mod removal;
 pub mod search;
 pub mod shortcut;

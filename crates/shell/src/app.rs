@@ -5,6 +5,7 @@ use crate::jobs::{self, Link, Loader, Msg};
 use crate::overlay::{belongs_to, in_the_middle, Overlay, Panel, Scene, Shown, Side, Sides, Slot};
 use crate::state::*;
 use crate::surface::{Place, Poke, LEAP};
+use crate::ui::g;
 use crate::views::topic;
 use crate::win::{self, Call, Ev};
 use smooth_compose::{Bitmap, Gfx};
@@ -14,6 +15,7 @@ use smooth_core::config::{Agents, Config, Edge, Glass, Hide, Island, Lang, Motio
 use smooth_core::edit::TextBox;
 use smooth_core::gear;
 use smooth_core::i18n::tr;
+use smooth_core::remind;
 use smooth_core::shortcut::Shortcut;
 use smooth_core::store;
 use smooth_core::usage::{self, Turn};
@@ -74,6 +76,7 @@ pub enum Tick {
     Weather,
     Calendars,
     Github,
+    Releases,
     Limits,
     Updates,
     /// Is anything of this computer worth a word?
@@ -93,6 +96,8 @@ pub enum Tick {
 const GIVE_BACK: u32 = 3;
 /// How long a login code is offered.
 const CODE: Duration = Duration::from_secs(45);
+/// How long the pill of a hidden bar stays out for a reminder.
+const RING: Duration = Duration::from_secs(60);
 
 /// What must be written to disk.
 #[derive(Default)]
@@ -100,6 +105,7 @@ pub struct Unsaved {
     pub config: bool,
     pub todos: bool,
     pub own: bool,
+    pub timer: bool,
     pub stash: bool,
     pub screen: bool,
 }
@@ -212,6 +218,10 @@ pub struct App {
     pub taking: Option<crate::clips::Taking>,
     /// Bring what is selected into view after the next painting.
     pub reveal: bool,
+    /// Whether the island at the top had something to show.
+    top: bool,
+    /// The reminder the pill came out for: its name and its time.
+    rang: Option<(String, i64)>,
     apps_at: Option<Instant>,
     /// How long to wait before each further look at them, the next one last.
     apps_again: Vec<u64>,
@@ -247,6 +257,7 @@ impl App {
         st.user = util::user_name();
         st.todos = store::load(&file("todos.json"));
         st.own = store::load(&file("events.json"));
+        st.timer = store::load::<Option<store::KeptTimer>>(&file("timer.json")).and_then(|k| Timer::kept(&k, util::now()));
         st.stash = store::load(&file("stash.json"));
         let kept = st.stash.items.len();
         st.stash.drop_codes();
@@ -319,6 +330,8 @@ impl App {
             sketch: None,
             taking: None,
             reveal: false,
+            top: false,
+            rang: None,
             apps_at: None,
             apps_again: vec![],
             pins_were: vec![],
@@ -348,6 +361,8 @@ impl App {
         for t in [Tick::Minute, Tick::Weather, Tick::Calendars, Tick::Github, Tick::Limits, Tick::Agents, Tick::Look, Tick::Pads] {
             a.at(t, now);
         }
+        // Later than all of these: the start is busy enough, and this one can wait.
+        a.after(Tick::Releases, 40_000);
         // It takes a while, and nobody waits for it.
         a.after(Tick::Updates, 45_000);
         a.after(Tick::Watch, 60_000);
@@ -431,6 +446,7 @@ impl App {
     /// Repaint what changed and find out when something happens next.
     fn settle(&mut self) -> Option<Instant> {
         if self.dirty != 0 {
+            self.come_and_go();
             self.aside();
             let dirty = std::mem::take(&mut self.dirty);
             self.refresh(dirty);
@@ -445,6 +461,20 @@ impl App {
         self.timers.iter().map(|t| t.1).chain(next).min()
     }
 
+    /// The island at the top is there only while it has something to show.
+    fn come_and_go(&mut self) {
+        if self.panel() == Some(&What::Music) && self.st.track.is_none() && !self.st.cfg.bar.on_top() {
+            self.close(false);
+        }
+        // Nor does it leave while it is open: a timer can be started there.
+        self.st.top_open = self.st.cfg.bar.on_top() && self.panel().is_some_and(|w| crate::overlay::grows_from(w) == Some(Island::Music));
+        let there = self.st.present(Island::Music);
+        if std::mem::replace(&mut self.top, there) != there {
+            // It has to know whether something is in its way.
+            self.follow();
+            self.later(Tick::Look, 60);
+        }
+    }
     fn refresh(&mut self, dirty: u32) {
         let mut failed = false;
         for s in &mut self.screens {
@@ -517,7 +547,14 @@ impl App {
         }
         // When does what the pill shows run out?
         let now = Instant::now();
-        let ends = [self.st.volume_until, self.st.notice.as_ref().map(|n| n.1), self.st.toast.as_ref().map(|t| t.until), self.st.code.as_ref().map(|c| c.until), self.st.shot.map(|s| s.until)];
+        let ends = [
+            self.st.volume_until,
+            self.st.toast.as_ref().map(|t| t.until),
+            self.st.code.as_ref().map(|c| c.until),
+            self.st.shot.map(|s| s.until),
+            self.st.notice.as_ref().map(|n| n.until),
+            self.st.ringing,
+        ];
         if let Some(t) = ends.into_iter().flatten().filter(|t| *t > now).min() {
             self.cancel(Tick::Pill);
             self.at(Tick::Pill, t);
@@ -541,6 +578,7 @@ impl App {
             Tick::Minute => {
                 self.st.now = util::local_now();
                 self.dirty |= topic::CLOCK | topic::AGENDA;
+                self.remind();
                 self.power();
                 self.screen_time();
                 if self.st.now / 60 % 10 == 0 && self.st.stats.gpu.is_none() {
@@ -582,6 +620,9 @@ impl App {
                     if self.soft && self.panel() == Some(&What::Code) {
                         self.close(false);
                     }
+                }
+                if self.st.notice.as_ref().is_some_and(|n| n.until <= now) {
+                    self.st.notice = None;
                 }
                 self.shot_expires();
                 self.dirty |= topic::PILL | topic::NOTES;
@@ -669,6 +710,11 @@ impl App {
                 if !self.st.cfg.feeds.github.is_empty() {
                     jobs::github(&self.link, &self.st.cfg.feeds.github);
                     self.after(Tick::Github, 60 * 60_000);
+                }
+            }
+            Tick::Releases => {
+                if self.st.cfg.general.updates && !self.run.hands_off {
+                    self.look_for_releases();
                 }
             }
             Tick::Updates if self.st.cfg.bar.has(Island::Updates) => {
@@ -905,17 +951,8 @@ impl App {
                     }
                     None => st.cover = None,
                 }
-                let other = st.track.is_some() != t.is_some();
                 st.track = t;
                 self.dirty |= topic::MEDIA;
-                if other {
-                    // Its island comes or goes, and has to know whether something is in its way.
-                    if self.st.track.is_none() && self.panel() == Some(&What::Music) {
-                        self.close(false);
-                    }
-                    self.follow();
-                    self.later(Tick::Look, 60);
-                }
             }
             Msg::Levels(v) => {
                 st.levels = v;
@@ -955,7 +992,7 @@ impl App {
                 st.mic = m;
                 self.dirty |= topic::SOUND;
                 if ours {
-                    self.notice(Notice::Mic, Duration::from_secs(2));
+                    self.tell(mic_notice(&self.st));
                 }
             }
             Msg::Screens(v) => {
@@ -1098,6 +1135,15 @@ impl App {
             Msg::Github(v) => {
                 st.github = v;
                 self.dirty |= topic::GITHUB;
+            }
+            Msg::Releases(v) => {
+                let again = if v.is_some() { 24 * 60 } else { 60 };
+                match v {
+                    Some(v) => (st.releases, st.looked) = (v, Looked::At(st.now)),
+                    None => st.looked = Looked::Failed,
+                }
+                self.dirty |= topic::RELEASES;
+                self.later(Tick::Releases, again * 60_000);
             }
             Msg::Updates(f) => {
                 if st.updates != f {
@@ -1487,7 +1533,12 @@ impl App {
                 let was = s.sides.of(k);
                 // One that has just come up waits until it is known whether something is in its place.
                 let unknown = hide == Hide::Covered && s.reach(&self.st, k).is_none();
-                let away = full || hide == Hide::Always || unknown || self.reached.contains(&(id, k));
+                // Something new brings the island at the top out, as it does the pill.
+                let top = g.islands == [Island::Music] && self.st.cfg.bar.on_top();
+                let rings = top && self.st.ringing.is_some_and(|t| t > Instant::now());
+                // Whether they hear you matters in a game above all.
+                let urgent = top && self.st.notice.as_ref().is_some_and(|n| n.urgent && n.until > Instant::now());
+                let away = !urgent && full || !rings && (hide == Hide::Always || unknown || self.reached.contains(&(id, k)));
                 // It does not leave from under the pointer, except for something that is full screen.
                 if away && !full && was == Side::Here && revealed.is_none() && self.near(s, k) {
                     revealed = Some((id, g.edge));
@@ -1523,8 +1574,10 @@ impl App {
         // A code is offered for longer than anyone wants the pill in the way.
         let code = st.code.as_ref().is_some_and(|c| c.until > now && (c.copied || c.until - now + secs > CODE));
         let shot = st.shot.is_some_and(|s| s.until > now);
-        let notice = st.notice.as_ref().filter(|n| n.1 > now).map(|n| &n.0);
-        st.volume_until.is_some_and(|t| t > now) || notice.is_some_and(|n| !full || *n == Notice::Mic) || !full && (shot || st.toast.as_ref().is_some_and(|t| t.until > now) || code)
+        let notice = st.notice.as_ref().filter(|n| n.until > now && !st.cfg.bar.on_top());
+        st.volume_until.is_some_and(|t| t > now)
+            || notice.is_some_and(|n| !full || n.urgent)
+            || !full && (shot || !st.cfg.bar.on_top() && st.ringing.is_some_and(|t| t > now) || st.toast.as_ref().is_some_and(|t| t.until > now) || code)
     }
     /// Where the pointer is on the desktop. Automatic checks only pretend to have one.
     pub fn pointer(&self) -> (i32, i32) {
@@ -1581,14 +1634,6 @@ impl App {
             self.mic_key();
         }
     }
-    /// Let the island say something small.
-    fn notice(&mut self, n: Notice, time: Duration) {
-        self.st.notice = Some((n.clone(), Instant::now() + time));
-        self.st.volume_until = None;
-        let (_, _, title, sub) = crate::views::bar::notice(&self.st, &n);
-        crate::uia::announce(self, &format!("{title} {sub}"));
-        self.dirty |= topic::PILL;
-    }
     /// Ask everybody who knows about batteries.
     fn look_at_gear(&mut self) {
         let _ = self.to.net.send(net::Cmd::Devices);
@@ -1600,13 +1645,20 @@ impl App {
         if old != self.st.gear {
             self.dirty |= topic::NET | topic::PILL;
         }
+        // The battery is often known a moment later.
+        if let Some(n) = &mut self.st.notice {
+            if let Some(g) = self.st.gear.iter().find(|g| g.name == n.title) {
+                n.body = crate::views::bar::connected(g);
+            }
+        }
         // What was there before us is no news.
         let Some(g) = gear::arrived(&old, &self.st.gear).filter(|_| Instant::now() > self.settled).cloned() else { return };
         if g.charge.is_none() {
             self.after(Tick::Charge, 3000);
         }
         if self.st.cfg.alerts.gear && !self.quiet() {
-            self.notice(Notice::Gear(g.name), Duration::from_secs(self.st.cfg.alerts.seconds as u64));
+            let icon = IconRef::Glyph(crate::views::bar::gear_glyph(g.kind));
+            self.notice(icon, &g.name, &crate::views::bar::connected(&g), Act::Toggle(What::Quick(Quick::Main)));
         }
     }
 
@@ -1788,7 +1840,7 @@ impl App {
             }
             What::Settings(_) => {
                 let c = &self.st.cfg;
-                for (f, t) in [(Field::Name, &c.general.name), (Field::Font, &c.look.font), (Field::Github, &c.feeds.github)] {
+                for (f, t) in [(Field::Name, &c.general.name), (Field::LayoutName, &c.bar.layout), (Field::Font, &c.look.font), (Field::Github, &c.feeds.github)] {
                     self.st.drafts.insert(f, TextBox::new(t));
                 }
                 self.st.autostart = crate::install::autostart();
@@ -1901,6 +1953,13 @@ impl App {
         }
     }
     /// A message of our own.
+    pub fn look_for_releases(&mut self) {
+        if self.st.looked != Looked::Now {
+            self.st.looked = Looked::Now;
+            self.dirty |= topic::RELEASES;
+            jobs::releases(&self.link);
+        }
+    }
     pub fn say(&mut self, title: &str, body: &str) {
         let n = notify::Note { id: 0, app: smooth_core::APP.into(), aumid: String::new(), title: title.into(), body: body.into(), at: util::now(), face: None };
         self.st.toast = Some(Toast { note: n, until: Instant::now() + Duration::from_secs(self.st.cfg.alerts.seconds as u64), to: To::Sender });
@@ -2036,14 +2095,49 @@ impl App {
             (t.note.app, t.note.aumid, t.to) = ("T3 Code".into(), app, To::Thread(a.id));
         }
     }
+    /// Say something for as long as the settings have messages stay, in the island at the top or else in the pill. An island that is hidden
+    /// comes out for it. It takes the place of the one before.
+    pub fn notice(&mut self, icon: IconRef, title: &str, body: &str, act: Act) {
+        let until = Instant::now() + Duration::from_secs(self.st.cfg.alerts.seconds as u64);
+        self.tell(Notice { icon, title: title.into(), body: body.into(), act, until, tint: None, urgent: false });
+    }
+    fn tell(&mut self, n: Notice) {
+        self.st.ringing = Some(self.st.ringing.map_or(n.until, |t| t.max(n.until)));
+        if n.urgent {
+            self.st.volume_until = None;
+        }
+        crate::uia::announce(self, &format!("{} {}", n.title, n.body));
+        self.st.notice = Some(n);
+        self.dirty |= topic::PILL;
+    }
+    /// Let the island come out if the time of something has come. It stays there until it is answered.
+    pub fn remind(&mut self) {
+        let due = remind::waiting(&self.st.own, self.st.now).map(|i| &self.st.own[i]);
+        let due = due.and_then(|e| Some((e.title.clone(), remind::due(e)?)));
+        if due == self.rang {
+            return;
+        }
+        self.st.ringing = due.as_ref().map(|_| Instant::now() + RING).or(self.st.notice.as_ref().map(|n| n.until));
+        if let Some((title, _)) = &due {
+            if !self.quiet() {
+                unsafe {
+                    let _ = windows::Win32::System::Diagnostics::Debug::MessageBeep(MB_ICONASTERISK);
+                }
+            }
+            crate::uia::announce(self, &format!("{}: {title}", tr("Reminder")));
+        }
+        self.rang = due;
+        self.dirty |= topic::PILL;
+    }
     fn timer_done(&mut self) {
         let Some(t) = self.st.timer.take() else { return };
+        self.timer_changed();
         unsafe {
             let _ = windows::Win32::System::Diagnostics::Debug::MessageBeep(MB_ICONASTERISK);
         }
         let len = smooth_core::date::exact(t.total);
-        self.say(if t.focus { tr("Focus is over") } else { tr("Time is up") }, &len);
-        self.dirty |= topic::TIMER;
+        let (icon, title) = if t.focus { (g::FOCUS, tr("Focus is over")) } else { (g::TIMER, tr("Time is up")) };
+        self.notice(IconRef::Glyph(icon), title, &len, Act::Toggle(What::Home));
     }
 
     // Settings and files.
@@ -2089,6 +2183,10 @@ impl App {
         }
         if was.general.mic_key != now.general.mic_key {
             self.mic_key();
+        }
+        if was.bar.layout != now.bar.layout {
+            self.st.drafts.insert(Field::LayoutName, TextBox::new(&now.bar.layout));
+            self.dirty |= topic::VIEW | topic::EDIT;
         }
         if !was.bar.has(Island::Gpu) && now.bar.has(Island::Gpu) {
             self.gpu_asked = false;
@@ -2141,6 +2239,10 @@ impl App {
             self.st.github.clear();
             self.later(Tick::Github, 0);
         }
+        if was.general.updates != now.general.updates {
+            self.later(Tick::Releases, 0);
+            self.dirty |= topic::RELEASES;
+        }
         if was.bar.pins != now.bar.pins || was.bar.hidden_apps != now.bar.hidden_apps {
             self.windows();
         }
@@ -2165,6 +2267,9 @@ impl App {
         }
         if u.own {
             ok &= store::save(&file("events.json"), &st.own).is_ok();
+        }
+        if u.timer {
+            ok &= store::save(&file("timer.json"), &st.timer.as_ref().map(|t| t.keep(util::now()))).is_ok();
         }
         if u.stash {
             ok &= store::save(&file("stash.json"), &st.stash).is_ok();

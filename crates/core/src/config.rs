@@ -151,6 +151,14 @@ pub struct Group {
     pub monitor: Option<String>,
     pub islands: Vec<Island>,
 }
+/// A whole arrangement of islands that waits for its turn.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Layout {
+    pub name: String,
+    pub hide: Hide,
+    pub groups: Vec<Group>,
+}
 /// Whichever screen is the main one.
 pub const MAIN: &str = "main";
 
@@ -189,6 +197,8 @@ pub struct General {
     pub welcomed: bool,
     /// The user has chosen to run instead of the Windows taskbar. Until then a start asks first.
     pub full_mode: bool,
+    /// Ask GitHub now and then whether there is a new version. It is only fetched after a click.
+    pub updates: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -210,8 +220,11 @@ pub struct Look {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Bar {
+    /// What the layout in use is called. `groups` and `hide` are that layout; it is not among the `layouts`.
+    pub layout: String,
     pub groups: Vec<Group>,
     pub hide: Hide,
+    pub layouts: Vec<Layout>,
     /// Only while the bar never hides.
     pub reserve_space: bool,
     /// Keep to the page while a panel stands beside it in the browser; only where the bar lies over the windows.
@@ -264,8 +277,12 @@ pub struct Alerts {
     pub agents: Agents,
     /// Screenshots wait in the pill for a moment, to be dragged somewhere.
     pub shots: bool,
-    /// Headphones and controllers say hello in the pill, with their battery.
+    /// Headphones and controllers say hello on the island, with their battery.
     pub gear: bool,
+    /// With nothing else to tell, the pill shows what comes later today.
+    pub later: bool,
+    /// Or that rain is on its way.
+    pub rain: bool,
     pub muted: Vec<String>,
 }
 
@@ -320,6 +337,7 @@ impl Default for General {
             week_starts_monday: true,
             welcomed: false,
             full_mode: false,
+            updates: true,
         }
     }
 }
@@ -343,7 +361,9 @@ impl Default for Bar {
         use Island::*;
         Self {
             groups: vec![Group { islands: vec![Disk, Memory, Cpu, Gpu, Weather, Status, Pill, Apps, Ai, Updates], ..Default::default() }, Group::music()],
+            layout: String::new(),
             hide: Hide::Never,
+            layouts: vec![],
             reserve_space: true,
             follow_page: true,
             magnify: true,
@@ -398,6 +418,10 @@ impl Bar {
     /// Is only the mark left of that island?
     pub fn tucked(&self, i: Island) -> bool {
         self.home(i).is_some_and(|k| self.groups[k].tucked)
+    }
+    /// Is there an island at the top, on its own and whole? What goes on is shown there then, and not in the pill.
+    pub fn on_top(&self) -> bool {
+        self.home(Island::Music).is_some_and(|k| self.groups[k].edge == Edge::Top && self.groups[k].can_tuck() && !self.groups[k].tucked)
     }
     /// Leave only the mark of an island, or bring it back.
     pub fn tuck(&mut self, i: Island, on: bool) {
@@ -459,6 +483,81 @@ impl Bar {
     fn tidy(&mut self) {
         self.groups.retain(|g| !g.islands.is_empty());
     }
+    /// What all layouts are called, in an order that stays when another one is used.
+    pub fn layout_names(&self) -> Vec<&str> {
+        let mut v: Vec<_> = self.layouts.iter().map(|l| l.name.as_str()).chain([self.layout.as_str()]).collect();
+        v.sort_by_key(|n| n.to_lowercase());
+        v
+    }
+    /// The name as it can be used: short, and with a number if another layout has it.
+    fn free_name(&self, name: &str) -> String {
+        let name: String = name.trim().chars().take(40).collect();
+        let taken = |n: &str| self.layout_names().iter().any(|x| x.to_lowercase() == n.to_lowercase());
+        if !taken(&name) {
+            return name;
+        }
+        (2..).map(|n| format!("{name} {n}").trim().to_string()).find(|n| !taken(n)).unwrap()
+    }
+    /// Keep the layout as it is and go on with a copy of it.
+    pub fn new_layout(&mut self, name: &str) {
+        let name = self.free_name(name);
+        let was = Layout { name: std::mem::replace(&mut self.layout, name), hide: self.hide, groups: self.groups.clone() };
+        self.layouts.push(was);
+    }
+    pub fn rename_layout(&mut self, name: &str) {
+        let was = std::mem::take(&mut self.layout);
+        // Its own name is no reason for a number. Without layouts beside it, it needs none.
+        let others: Vec<_> = self.layouts.iter().map(|l| l.name.to_lowercase()).collect();
+        self.layout = if name.trim().to_lowercase() == was.to_lowercase() || !others.contains(&name.trim().to_lowercase()) { name.trim().chars().take(40).collect() } else { self.free_name(name) };
+    }
+    /// Change places with that layout.
+    pub fn use_layout(&mut self, name: &str) {
+        if let Some(l) = self.layouts.iter_mut().find(|l| l.name == name) {
+            std::mem::swap(&mut l.name, &mut self.layout);
+            std::mem::swap(&mut l.hide, &mut self.hide);
+            std::mem::swap(&mut l.groups, &mut self.groups);
+        }
+    }
+    /// The one in use cannot go.
+    pub fn drop_layout(&mut self, name: &str) {
+        self.layouts.retain(|l| l.name != name);
+    }
+    /// Every island once, and those that must be there.
+    fn mend(&mut self) {
+        let mut seen = std::collections::HashSet::new();
+        for g in &mut self.groups {
+            g.islands.retain(|i| seen.insert(*i));
+            g.offset = if g.offset.is_finite() { g.offset.clamp(-10_000.0, 10_000.0).round() } else { 0.0 };
+        }
+        self.tidy();
+        for g in &mut self.groups {
+            g.monitor = g.monitor.take().filter(|m| !m.trim().is_empty());
+            g.tucked &= g.can_tuck();
+        }
+        // What is missing goes to the others of its kind.
+        let with = [Island::Apps, Island::Pill, Island::Status].into_iter().find_map(|i| self.home(i));
+        let k = with.unwrap_or_else(|| {
+            self.groups.insert(0, Group::default());
+            0
+        });
+        for (must, at) in [(Island::Pill, self.groups[k].islands.len() / 2), (Island::Status, 0), (Island::Apps, usize::MAX)] {
+            if !self.has(must) {
+                let v = &mut self.groups[k].islands;
+                v.insert(at.min(v.len()), must);
+            }
+        }
+    }
+    fn repair(&mut self) {
+        self.mend();
+        self.layout = self.layout.trim().chars().take(40).collect();
+        for mut l in std::mem::take(&mut self.layouts) {
+            l.name = self.free_name(&l.name);
+            std::mem::swap(&mut l.groups, &mut self.groups);
+            self.mend();
+            std::mem::swap(&mut l.groups, &mut self.groups);
+            self.layouts.push(l);
+        }
+    }
     /// Before there were groups: one row at one edge, and the music in the pill.
     fn from_row(t: &toml::Table) -> Option<Vec<Group>> {
         if !t.contains_key("order") && !t.contains_key("edge") {
@@ -517,7 +616,7 @@ impl Default for SearchCfg {
 }
 impl Default for Alerts {
     fn default() -> Self {
-        Self { do_not_disturb: false, in_pill: true, codes: true, seconds: 6, agents: Agents::Off, shots: true, gear: true, muted: vec![] }
+        Self { do_not_disturb: false, in_pill: true, codes: true, seconds: 6, agents: Agents::Off, shots: true, gear: true, later: true, rain: true, muted: vec![] }
     }
 }
 impl Default for Games {
@@ -571,6 +670,11 @@ impl Config {
             } else if let Some(g) = Bar::from_row(bar) {
                 c.bar.groups = g;
             }
+            if let Some(v) = bar.get("layouts").and_then(|v| v.as_array()) {
+                let groups = |l: &toml::Value| l.get("groups").and_then(|v| v.as_array()).map_or(vec![], |v| v.iter().map(Group::read).collect());
+                // Without an island it was nothing anybody arranged.
+                c.bar.layouts = v.iter().map(|l| Layout { groups: groups(l), ..salvage(l) }).filter(|l| l.groups.iter().any(|g| !g.islands.is_empty())).collect();
+            }
             // Before every group had a screen of its own, all were on every one or on the main one.
             if bar.get("all_screens").and_then(|v| v.as_bool()) == Some(false) {
                 for g in &mut c.bar.groups {
@@ -582,28 +686,7 @@ impl Config {
         c
     }
     pub fn repair(&mut self) {
-        let mut seen = std::collections::HashSet::new();
-        for g in &mut self.bar.groups {
-            g.islands.retain(|i| seen.insert(*i));
-            g.offset = if g.offset.is_finite() { g.offset.clamp(-10_000.0, 10_000.0).round() } else { 0.0 };
-        }
-        self.bar.tidy();
-        for g in &mut self.bar.groups {
-            g.monitor = g.monitor.take().filter(|m| !m.trim().is_empty());
-            g.tucked &= g.can_tuck();
-        }
-        // What is missing goes to the others of its kind.
-        let with = [Island::Apps, Island::Pill, Island::Status].into_iter().find_map(|i| self.bar.home(i));
-        let k = with.unwrap_or_else(|| {
-            self.bar.groups.insert(0, Group::default());
-            0
-        });
-        for (must, at) in [(Island::Pill, self.bar.groups[k].islands.len() / 2), (Island::Status, 0), (Island::Apps, usize::MAX)] {
-            if !self.bar.has(must) {
-                let v = &mut self.bar.groups[k].islands;
-                v.insert(at.min(v.len()), must);
-            }
-        }
+        self.bar.repair();
         self.look.tint = if self.look.tint.is_finite() { self.look.tint.clamp(0.3, 0.95) } else { 0.62 };
         if !self.look.accent.is_empty() && Color::parse(&self.look.accent).is_none() {
             self.look.accent.clear();
@@ -707,6 +790,21 @@ mod tests {
         assert_eq!((g.float, g.hide), (false, Some(Hide::Covered)));
     }
     #[test]
+    fn the_island_at_the_top_is_alone_there() {
+        use Island::*;
+        let changed = |f: fn(&mut Bar)| {
+            let mut b = Bar::default();
+            f(&mut b);
+            b.on_top()
+        };
+        assert!(Bar::default().on_top());
+        assert!(!changed(|b| b.tuck(Music, true)));
+        assert!(!changed(|b| b.switch(Music, false)));
+        assert!(!changed(|b| b.join(Cpu, 1, 0)));
+        assert!(!changed(|b| b.join(Music, 0, 0)));
+        assert!(!changed(|b| b.part(Music, Edge::Bottom, Align::Left, 0.0)));
+    }
+    #[test]
     fn every_group_has_its_screens() {
         use Island::*;
         let of = |s: &str| Config::parse(s).bar.groups.into_iter().map(|g| g.monitor).collect::<Vec<_>>();
@@ -724,6 +822,46 @@ mod tests {
         c.bar.part(Cpu, Edge::Top, Align::Left, 0.0);
         assert_eq!(c.bar.groups.last().unwrap().monitor, None);
         assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
+    }
+    #[test]
+    fn layouts_change_places() {
+        use Island::*;
+        let mut b = Bar::default();
+        b.new_layout(" Games ");
+        assert_eq!((b.layout.as_str(), b.layouts[0].name.as_str(), b.layouts[0].groups == b.groups), ("Games", "", true));
+        b.switch(Cpu, false);
+        b.hide = Hide::Always;
+        b.groups[1].monitor = Some(MAIN.into());
+        let games = b.clone();
+        b.use_layout("");
+        assert_eq!((b.groups.clone(), b.hide, b.layout.as_str()), (Bar::default().groups, Hide::Never, ""));
+        assert_eq!(b.layout_names(), ["", "Games"]);
+        b.use_layout("what");
+        b.use_layout("Games");
+        assert_eq!(b, games, "there and back changes nothing");
+        // Names are what they are known by.
+        b.new_layout("games");
+        assert_eq!(b.layout, "games 2");
+        b.rename_layout("Games");
+        assert_eq!(b.layout, "Games 2");
+        b.rename_layout("GAMES 2");
+        assert_eq!(b.layout, "GAMES 2");
+        b.drop_layout("GAMES 2");
+        b.drop_layout("");
+        assert_eq!(b.layout_names(), ["Games", "GAMES 2"]);
+        let c = Config { bar: b, ..Default::default() };
+        assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
+    }
+    #[test]
+    fn a_bad_layout_costs_little() {
+        use Island::*;
+        let l = "[[bar.layouts]]\nname = \"A\"\nhide = \"what\"\n[[bar.layouts.groups]]\nislands = [\"cpu\", \"cpu\", \"clock\"]\n[[bar.layouts.groups]]\nedge = \"top\"\nislands = [\"music\"]\n";
+        let b = Config::parse(&format!("[bar]\nlayout = \"a\"\n{l}{l}[[bar.layouts]]\nname = \"empty\"\n")).bar;
+        assert_eq!(b.layout_names(), ["a", "A 2", "A 3"]);
+        assert_eq!((b.layouts[0].hide, b.groups.clone()), (Hide::Never, Bar::default().groups));
+        let g = &b.layouts[0].groups;
+        assert_eq!((g.len(), &g[0].islands, &g[1].islands, g[2].float), (3, &vec![Status, Pill, Apps], &vec![Cpu], true));
+        assert_eq!(Config::parse("[bar]\nlayouts = 3\n").bar, Bar::default());
     }
     #[test]
     fn older_settings_are_kept_once() {

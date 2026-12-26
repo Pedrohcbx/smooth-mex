@@ -3,6 +3,7 @@
 use crate::first::RESCUE;
 use crate::win::{call, Call};
 use smooth_core::i18n::tr;
+use smooth_core::release::Version;
 use smooth_core::store::write_atomic;
 use smooth_core::APP;
 use smooth_platform::{apps, taskbar, util};
@@ -139,6 +140,14 @@ pub fn refresh() {
 pub fn fresh() -> bool {
     let age = |p: PathBuf| p.metadata().ok()?.modified().ok()?.elapsed().ok();
     [shortcut(), update_shortcut()].into_iter().filter_map(age).any(|t| t < Duration::from_secs(60))
+}
+
+/// The script that puts `v` in place, and what to tell it. An older script knows only the way to the newest
+/// version, and takes that one whatever it is told; so for another one there is no script then.
+pub fn updater(v: Version, newest: bool) -> Option<(PathBuf, String)> {
+    let script = exe().with_file_name(UPDATE);
+    let text = std::fs::read_to_string(&script).ok()?;
+    (newest || text.contains("\"/version\"")).then(|| (script, format!("/version {v}{}", if newest { " /newest" } else { "" })))
 }
 
 /// Undo all of it. Settings and lists are deleted only when the user says so.

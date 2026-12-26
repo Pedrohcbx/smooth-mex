@@ -108,6 +108,26 @@ fn drop_joiner(words: &mut Vec<&str>) {
     }
 }
 
+/// "Call Ana in 20 min" / "Ligar para a Ana daqui a 2 horas" → a title and seconds.
+pub fn after(text: &str) -> Option<(String, i64)> {
+    let toks: Vec<&str> = text.split_whitespace().collect();
+    let low = |i: usize| toks.get(i).map_or(String::new(), |t| t.to_lowercase());
+    (0..toks.len()).find_map(|i| {
+        let from = match low(i).as_str() {
+            "in" | "em" => i + 1,
+            "daqui" if ["a", "à"].contains(&low(i + 1).as_str()) => i + 2,
+            _ => return None,
+        };
+        // "20 min" before "20min".
+        [from + 2, from + 1].into_iter().find_map(|to| {
+            let long = toks.get(from..to)?.join(" ");
+            let secs = duration(&long).filter(|_| long.starts_with(|c: char| c.is_ascii_digit()) && long.contains(char::is_alphabetic))?;
+            let title = [&toks[..i], &toks[to..]].concat().join(" ");
+            (!title.is_empty()).then_some((title, secs))
+        })
+    })
+}
+
 /// `25`, `10m`, `1h 30m`, `90s`, `1:30` → seconds.
 pub fn duration(text: &str) -> Option<i64> {
     let t = text.trim().to_lowercase();
@@ -169,6 +189,17 @@ mod tests {
         assert_eq!(p("Lunch 999999999999999999:00"), Some(("Lunch 999999999999999999:00".into(), t, None)));
         assert_eq!(p("15:00"), None);
         assert_eq!(p("  "), None);
+    }
+    #[test]
+    fn from_now() {
+        let a = |s: &str| after(s);
+        assert_eq!(a("Call Ana in 20 min"), Some(("Call Ana".into(), 1200)));
+        assert_eq!(a("Ligar para a Ana daqui a 2 horas"), Some(("Ligar para a Ana".into(), 7200)));
+        assert_eq!(a("em 10min tirar o bolo"), Some(("tirar o bolo".into(), 600)));
+        assert_eq!(a("Leave in 1h 30m"), Some(("Leave".into(), 5400)));
+        for s in ["in 20 min", "Meet in 20", "Study 2h", "Lunch in Rome", "Check in", "daqui a", "", "x in 99999999999999999999 h"] {
+            assert_eq!(a(s), None, "{s}");
+        }
     }
     #[test]
     fn durations() {

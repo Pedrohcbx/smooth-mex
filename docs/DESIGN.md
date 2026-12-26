@@ -123,7 +123,7 @@ hook is gone. `core/shortcut.rs` refuses what other programs live on, such as Ct
 
 Programs choose their microphone themselves, so all of them are muted, where Windows keeps the switch. `core/mic.rs` remembers which ones we switched off:
 one that was off before stays off, one plugged in meanwhile joins them, and one switched on elsewhere ends the silence. The island says what Windows
-answers, never what was asked for. When Smooth ends, nothing is switched back: better muted by mistake than heard by mistake.
+answers, never what was asked for, and as the notice is `urgent` it does so over a full screen, too. When Smooth ends, nothing is switched back: better muted by mistake than heard by mistake.
 
 `core/gear.rs` makes one list of three sources: Bluetooth (a `DeviceWatcher` for paired devices, which searches for nothing), XInput (asked after Windows
 says that some device came or went) and the outputs that are worn on the head. Batteries are read when something is connected and when the quick settings
@@ -194,10 +194,18 @@ A group that never hides has the windows end next to it, or lies over them (`flo
 island shrinks to a mark at the edge, which stays whatever `hide` says and goes only when something is full screen. The mark is the island itself, painted
 as a line, so the same springs take it there and back.
 
+The groups and the rule for hiding are a layout. The one in use is `[[bar.groups]]`, so whatever changes the bar changes it and nothing else. The others
+wait in `[[bar.layouts]]`. Using one makes the two change places, so no layout is ever there twice.
+
 The volume in the player is that of one app, the same as in the volume mixer of Windows. Windows names what plays by an app id and what sounds by a
 program, and `core/player.rs` puts the two together. If they do not fit there is no slider, rather than one for the wrong app. The mixer does not
 announce changes to us, so it is read every 0.9 seconds, and only while the player, the pill's panel or the sound settings are open. The wheel changes this
 volume only over the slider, because over the closed island it tucks the music away.
+
+Shuffle and repeat are there only if the player says that others may change them. A click asks for the opposite of what the player says at that moment, and the
+button changes when the player announces it, so it never claims what did not happen. Which app is shown is up to Windows until one is chosen. A
+chosen app that stopped and names no title makes way for another, or the island would go and take the way to choose with it; it is tried again
+whenever the players or the current one change.
 
 ## The settings
 
@@ -291,6 +299,27 @@ Windows gives other programs the words of a notification but not its picture. Th
 `wpndatabase.db`; it is opened read-only, with the SQLite that comes with Windows, and only when there is a new notification. If that ever stops working, the icon of the app
 is shown instead.
 
+## What goes on
+
+`State::live` names the one thing that goes on (`Live`), the first of its list that applies. Its place is the island at the top (`Island::Music` in the
+code, since the music was there first), or the pill if that island is off, tucked away, or not alone at the top (`Bar::on_top`). It is never in both.
+
+A new kind needs a variant of `Live`, its rank in `State::live`, and what it looks like in `views/bar.rs`: on its own (`live`), next to the
+music (`beside`) and in words (`told`). If it has to have the island to itself, `Live::alone` says so. For something to say once there is no
+need for that: `App::notice` takes a picture, two lines and what a click does, and lets a hidden island out.
+
+The island is there while `State::present` says so. Its panel shows the player, and below it what is in `extras` (`views/home.rs`).
+
+## Reminders
+
+An event of one's own asks when its time comes; `core/remind.rs` decides which one and when. The clock is looked at once a minute anyway, so nothing
+else has to run for that, and “in ten minutes” means the full minute after. It stays on show, before the timer, until it is
+answered. `App::remind` only notices that it is a new one: it rings (not during focus) and lets a hidden island out for a minute. What waited for
+twelve hours is dropped, or a holiday would end with a pile of them. Events from calendars at an address are only announced, as there is no way to tick them off.
+
+The forecast of rain comes from the hours that are fetched for the weather panel. An hour that is not where the clock says it should be means an old
+forecast or a town in another time zone, and nothing is said.
+
 ## Uninstalling
 
 Windows has a list of apps and a list of uninstallers, and nothing that ties one to the other. `core/removal.rs` does, by the name without its
@@ -303,7 +332,8 @@ process means nothing. An app counts as gone when its entry is, and only then do
 
 ## Updating
 
-The program does none of it. `atualizar-smooth.cmd` does, when somebody opens it, with the `curl` and `certutil` of Windows. A script can be read before it is run,
+The program only asks GitHub which versions there are (`core/release.rs`), after the start and once a day, and shows it. `atualizar-smooth.cmd` does the rest, when somebody opens it or
+presses the button in *Settings → Updates*, with the `curl` and `certutil` of Windows. A script can be read before it is run,
 and a second unsigned program that downloads others could not.
 
 - Everything that can fail without a trace comes first: the list of sums, the download, the comparison. Smooth runs on until then.
@@ -315,8 +345,11 @@ and a second unsigned program that downloads others could not.
   taken as the virus scanner's decision: the script stops, and does not try another way.
 - The sum comes from the same place as the program. It finds a broken download, not somebody who can publish in this repository. Publishing is therefore
   only done by hand (`release.yml`), and the job that may write runs nothing from the repository.
-- The scripts do not replace themselves; they say when the release has another one.
-- A copy of the script in another folder hands over to the installed one. Otherwise it would update the downloaded program and then start that.
+- A copy of the script in another folder works on the installed Smooth. Otherwise it would update the downloaded program and then start that.
+- `/version X.Y.Z` takes another published version. The settings are kept as `config.X.Y.Z.toml` when a version is left, and a chosen version gets its own back.
+- The scripts are not inside the program: one that carries scripts and writes them to the disk looks like what virus scanners search for. The updater
+  renews them instead, itself last, each compared with the published sums. The one of 0.5.0 cannot, so a newer one has to be downloaded and opened once;
+  until then the settings say so when another version than the newest is chosen (`install::updater`).
 
 `install::refresh` only corrects the version *Installed apps* shows. `.github/update-test.ps1` tries all of this with a stand-in for the program.
 
@@ -344,7 +377,9 @@ In `%LOCALAPPDATA%\Smooth` (or the folder in `SMOOTH_HOME`):
 |---|---|
 | `config.toml` | settings; a wrong value falls back alone, an unreadable file is kept as `config.broken.toml`, the last one of an older version as `config.before.toml` |
 | `todos.json`, `events.json`, `stash.json`, `screen.json` | your data |
+| `timer.json` | the running timer, so that a restart does not end it |
 | `stash` | the pictures that were copied |
+| `config.X.Y.Z.toml` | the settings version X.Y.Z had when it was left |
 | `config.anterior.toml` | the settings from before the last update, for `voltar-versao.cmd` |
 | `taskbar.txt` | there only while the taskbar is hidden |
 | `claude.json` | the last plan limits Claude Code reported |
