@@ -384,11 +384,8 @@ fn rows(l: &mut List, p: Page) {
             );
             l.section("Claude Code");
             let to = |s: &str, a: Agents| (s.to_string(), st.claude_tells == a, Act::ClaudeTells(a));
-            l.choose(
-                tr("Tell me"),
-                tr("Adds hooks to its settings, and Off removes them. Never reads a conversation"),
-                vec![to(tr("Off"), Agents::Off), to(tr("When needed"), Agents::Needed), to(tr("Also when done"), Agents::All)],
-            );
+            l.choose(tr("Tell me"), tr("A click opens its window"), vec![to(tr("Off"), Agents::Off), to(tr("When needed"), Agents::Needed), to(tr("Also when done"), Agents::All)]);
+            l.note(tr("This adds hooks to the settings of Claude Code, and Off removes them. Smooth never reads the conversation."));
             l.section(tr("From other programs"));
             for id in &cfg.alerts.muted {
                 let k = id.clone();
