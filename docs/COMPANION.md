@@ -104,6 +104,7 @@ Só responde a hora, sem usar internet. Serve para ver o companheiro ligar, desl
 2. No Smooth: um interruptor em `Companion` (`crates/core/src/config.rs`), e o que mostrar em `App::companion`.
 3. Rode `npm ci`, `npm run check` e `npm test` na pasta `companion`.
 
-## O que falta
+## Atualizar
 
-O `atualizar-smooth.cmd` ainda não atualiza a pasta `companion`. Enquanto isso, ao trocar de versão rode `smooth.exe --install` da pasta baixada.
+O `atualizar-smooth.cmd` traz também o `companion.zip` da versão e confere o SHA-256. A pasta de antes fica como `companion.anterior`, e o
+`voltar-versao.cmd` a devolve. O que você tiver mudado nos arquivos `.ts` instalados fica só nessa pasta, e some na atualização seguinte.

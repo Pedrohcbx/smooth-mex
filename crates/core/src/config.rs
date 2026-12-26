@@ -201,6 +201,8 @@ pub struct General {
     pub welcomed: bool,
     /// The user has chosen to run instead of the Windows taskbar. Until then a start asks first.
     pub full_mode: bool,
+    /// Ask GitHub now and then whether there is a new version. It is only fetched after a click.
+    pub updates: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -328,6 +330,7 @@ impl Default for General {
             week_starts_monday: true,
             welcomed: false,
             full_mode: false,
+            updates: true,
         }
     }
 }

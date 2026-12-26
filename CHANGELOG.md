@@ -6,6 +6,10 @@ Written for those who use Smooth: what they will notice, in plain words.
 
 ### New
 
+- When a newer version is out, a small sign appears next to the clock. It opens *Settings → Updates*, with the version you have, the newest one
+  and a button that puts it in place.
+- *Settings → Updates* lists the other published versions too. Each one gets back the settings it had when you used it last.
+- The side of the settings always shows which version is running.
 - When Windows has an update waiting, a small island with two arrows appears. Click it to see what it is and how long Windows expects it
   to take, with a button to Windows Update. It asks only what Windows has already found and installs nothing itself. If you have used
   Smooth before, switch it on under *Settings → Bar → Windows updates*.
@@ -25,6 +29,16 @@ Written for those who use Smooth: what they will notice, in plain words.
   runs only while something needs it, and it needs Node.js 26 from its installer. *Settings → Weather and accounts → Companion*.
 - The open player has a volume of its own. It is that of the app that plays, such as Spotify, and leaves the volume of Windows and of every
   other app alone. Drag it, turn the wheel over it, or click the speaker to mute.
+- The open player has shuffle and repeat, if the app that plays lets others change them. Repeat goes from off to everything to this song.
+- With more than one app playing, a button with the icon of the app is in the corner of the player. It lists them all, to choose which one
+  the island shows, or *Whichever plays* to leave it to Windows. The choice lasts until Smooth ends. A right click on the island has the same list.
+- *Colour from the album cover* is also there with a right click on the music, and has a place of its own under *Settings → Appearance → Music*.
+
+### Changed
+
+- The updater renews the scripts too. The one of 0.5.0 cannot do that: download `atualizar-smooth.cmd` of this version and open it, only this once.
+- Smooth asks GitHub for new versions, after its start and once a day. Nothing is downloaded until you press the button.
+  *Settings → Updates → Look by itself* turns that off.
 
 ### Fixed
 

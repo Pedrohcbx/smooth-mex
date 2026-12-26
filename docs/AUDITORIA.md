@@ -49,7 +49,12 @@ enviado. `shell/src/install.rs:143` faz `ping 127.0.0.1` só como espera. Pesqui
 você clica.
 
 **Depois da fase 1:** o `atualizar-smooth.cmd` acessa `github.com` e `release-assets.githubusercontent.com`, só quando você o abre, para
-baixar a última versão deste fork. O `smooth.exe` continua sem procurar nem baixar versões.
+baixar a última versão deste fork. O `smooth.exe` não baixa nada.
+
+**Com a tela de atualização:** o `smooth.exe` consulta `api.github.com/repos/Pedrohcbx/smooth-mex/releases` (`shell/src/jobs.rs`, `releases`),
+40 s depois de abrir e a cada 24 h, para avisar que há versão nova e listar as publicadas. Vem ligado e desliga em *Settings → Updates*. O pedido não
+leva nome, conta nem identificador, só a versão do Smooth (`User-Agent`), e o GitHub vê o endereço IP, como em qualquer site. O botão abre o
+`atualizar-smooth.cmd` pelo Windows, com os avisos de sempre; quem baixa, confere e troca é ele.
 
 ## Arquivos
 

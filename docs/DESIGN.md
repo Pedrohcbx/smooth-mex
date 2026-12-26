@@ -183,6 +183,11 @@ program, and `core/player.rs` puts the two together. If they do not fit there is
 announce changes to us, so it is read every 0.9 seconds, and only while the player, the pill's panel or the sound settings are open. The wheel changes this
 volume only over the slider, because over the closed island it tucks the music away.
 
+Shuffle and repeat are there only if the player says that others may change them. A click asks for the opposite of what the player says at that moment, and the
+button changes when the player announces it, so it never claims what did not happen. Which app is shown is up to Windows until one is chosen. A
+chosen app that stopped and names no title makes way for another, or the island would go and take the way to choose with it; it is tried again
+whenever the players or the current one change.
+
 ## The settings
 
 Panels close when the keyboard goes elsewhere, and there is only one at a time. The settings are not one of them: they have a layer of their own
@@ -293,7 +298,8 @@ process means nothing. An app counts as gone when its entry is, and only then do
 
 ## Updating
 
-The program does none of it. `atualizar-smooth.cmd` does, when somebody opens it, with the `curl` and `certutil` of Windows. A script can be read before it is run,
+The program only asks GitHub which versions there are (`core/release.rs`), after the start and once a day, and shows it. `atualizar-smooth.cmd` does the rest, when somebody opens it or
+presses the button in *Settings → Updates*, with the `curl` and `certutil` of Windows. A script can be read before it is run,
 and a second unsigned program that downloads others could not.
 
 - Everything that can fail without a trace comes first: the list of sums, the download, the comparison. Smooth runs on until then.
@@ -305,8 +311,11 @@ and a second unsigned program that downloads others could not.
   taken as the virus scanner's decision: the script stops, and does not try another way.
 - The sum comes from the same place as the program. It finds a broken download, not somebody who can publish in this repository. Publishing is therefore
   only done by hand (`release.yml`), and the job that may write runs nothing from the repository.
-- The scripts do not replace themselves; they say when the release has another one.
-- A copy of the script in another folder hands over to the installed one. Otherwise it would update the downloaded program and then start that.
+- A copy of the script in another folder works on the installed Smooth. Otherwise it would update the downloaded program and then start that.
+- `/version X.Y.Z` takes another published version. The settings are kept as `config.X.Y.Z.toml` when a version is left, and a chosen version gets its own back.
+- The scripts are not inside the program: one that carries scripts and writes them to the disk looks like what virus scanners search for. The updater
+  renews them instead, itself last, each compared with the published sums. The one of 0.5.0 cannot, so a newer one has to be downloaded and opened once;
+  until then the settings say so when another version than the newest is chosen (`install::updater`).
 
 `install::refresh` only corrects the version *Installed apps* shows. `.github/update-test.ps1` tries all of this with a stand-in for the program.
 
@@ -335,6 +344,7 @@ In `%LOCALAPPDATA%\Smooth` (or the folder in `SMOOTH_HOME`):
 | `config.toml` | settings; a wrong value falls back alone, an unreadable file is kept as `config.broken.toml`, the last one of an older version as `config.before.toml` |
 | `todos.json`, `events.json`, `stash.json`, `screen.json` | your data |
 | `stash` | the pictures that were copied |
+| `config.X.Y.Z.toml` | the settings version X.Y.Z had when it was left |
 | `config.anterior.toml` | the settings from before the last update, for `voltar-versao.cmd` |
 | `taskbar.txt` | there only while the taskbar is hidden |
 | `claude.json` | the last plan limits Claude Code reported |

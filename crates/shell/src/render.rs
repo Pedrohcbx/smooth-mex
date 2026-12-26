@@ -11,6 +11,7 @@ use smooth_core::date::Date;
 use smooth_core::edit::TextBox;
 use smooth_core::feeds::{Sky, Town, Weather};
 use smooth_core::ics::Event;
+use smooth_core::release::{Release, Version};
 use smooth_core::removal::{Entry, Remove};
 use smooth_core::stash::{Picture, Sort, StashKind};
 use smooth_core::store::{OwnEvent, Todo};
@@ -92,6 +93,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             What::Home
         }
         "music" => What::Music,
+        "menu-player" => What::Menu(Menu::Player),
         "island-music" => What::Island(Island::Music),
         "menu-music" | "settings-bar" => {
             let display =
@@ -137,6 +139,18 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             }
         }
         "about" => What::Settings(Page::About),
+        // The bar tells of a new version, and so do the settings.
+        "bar-update" | "settings-updates" => {
+            let own = Version::own();
+            let day = Date::of(st.now);
+            let r = |v, n: i64| Release { version: v, day: Some(day.add(-n)) };
+            st.releases = vec![r(Version(own.0, own.1 + 1, 0), 0), r(own, 12), r(Version(0, 4, 9), 30)];
+            st.looked = Looked::At(st.now);
+            if name == "bar-update" {
+                return Some(vec![]);
+            }
+            What::Settings(Page::Updates)
+        }
         "switcher" => What::Switcher,
         "windows" => What::Windows("Notes".into()),
         "carried" => What::Carried(61),
@@ -526,7 +540,10 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
         can_next: true,
         can_prev: true,
         can_seek: true,
-        sources: 2,
+        shuffle: Some(true),
+        repeat: Some(smooth_core::player::Repeat::One),
+        players: vec!["MSEdge".into(), "Notes".into()],
+        picked: None,
     });
     let dev = |id: &str, name: &str, h| os::audio::Device { id: id.into(), name: name.into(), headphones: h };
     let ses = |exe: &str, volume, muted| os::audio::Session { exe: exe.into(), volume, muted, playing: true };

@@ -3,6 +3,7 @@
 use crate::first::RESCUE;
 use crate::win::{call, Call};
 use smooth_core::i18n::tr;
+use smooth_core::release::Version;
 use smooth_core::store::write_atomic;
 use smooth_core::APP;
 use smooth_platform::{apps, taskbar, util};
@@ -159,6 +160,14 @@ pub fn fresh() -> bool {
     [shortcut(), update_shortcut()].into_iter().filter_map(age).any(|t| t < Duration::from_secs(60))
 }
 
+/// The script that puts `v` in place, and what to tell it. An older script knows only the way to the newest
+/// version, and takes that one whatever it is told; so for another one there is no script then.
+pub fn updater(v: Version, newest: bool) -> Option<(PathBuf, String)> {
+    let script = exe().with_file_name(UPDATE);
+    let text = std::fs::read_to_string(&script).ok()?;
+    (newest || text.contains("\"/version\"")).then(|| (script, format!("/version {v}{}", if newest { " /newest" } else { "" })))
+}
+
 /// Undo all of it. Settings and lists are deleted only when the user says so.
 pub fn uninstall() -> Done {
     let ask = |text: &str, kind| unsafe { MessageBoxW(None, &HSTRING::from(text), &HSTRING::from(APP), kind | MB_SETFOREGROUND) };
@@ -185,13 +194,14 @@ pub fn uninstall() -> Done {
         // A running program cannot delete itself, so a command does it a moment later:
         // our files, and their folder if nothing else is in it.
         let list: String = files.iter().map(|f| format!(" \"{}\"", f.display())).collect();
-        let line = format!("/C ping -n 4 127.0.0.1 >nul & del /q{list} & rmdir /s /q \"{}\" & rmdir \"{}\"", home().join(COMPANION).display(), home().display());
+        let line = format!("/C ping -n 4 127.0.0.1 >nul & del /q{list} & rmdir /s /q \"{0}\" \"{0}.anterior\" & rmdir \"{1}\"", home().join(COMPANION).display(), home().display());
         Command::new("cmd.exe").raw_arg(line).current_dir(std::env::temp_dir()).creation_flags(CREATE_NO_WINDOW.0).spawn().map_err(wrong)?;
     } else {
         for f in &files {
             let _ = std::fs::remove_file(f);
         }
         let _ = std::fs::remove_dir_all(home().join(COMPANION));
+        let _ = std::fs::remove_dir_all(home().join("companion.anterior"));
         let _ = std::fs::remove_dir(home());
     }
     Ok(())
