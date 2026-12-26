@@ -7,7 +7,7 @@
 Smooth takes the place of the taskbar, the Start menu, Alt+Tab and the quick settings. It is one native program
 written in Rust, drawn by the compositor that Windows itself uses. No browser engine, no background service, no account.
 
-> **This is a personal fork** of [fursonek/smooth](https://github.com/fursonek/smooth). It never updates itself, asks before it takes the place of
+> **This is a personal fork** of [fursonek/smooth](https://github.com/fursonek/smooth). It never updates itself without a click, asks before it takes the place of
 > the taskbar for the first time, and comes with a way back that does not need the program: [`restaurar-barra.cmd`](docs/RECUPERAR.md).
 > What the code reaches is written down in [docs/AUDITORIA.md](docs/AUDITORIA.md) (in Portuguese).
 
@@ -116,8 +116,9 @@ Visual Studio C++ build tools, and run `cargo build --release`; the program is t
 
 Needs Windows 11 on x64. So far it has run on one build of Windows, 26300.
 
-**Updates** are something you do. Smooth never looks for a new version. `atualizar-smooth.cmd`, or *Atualizar Smooth* in Start after `--install`, does it
-when you open it: it fetches the last release while Smooth keeps running, compares its SHA-256, keeps the version from before, swaps the two and asks whether
+**Updates** wait for your click. Smooth asks GitHub after its start and once a day whether there is a new version, and shows a small sign next to the clock.
+*Settings → Updates* has the button, the list of all published versions to choose from, and the switch that turns the question off. The button opens
+`atualizar-smooth.cmd`, which does the rest; after `--install` it is also in Start, as *Atualizar Smooth*. It fetches the release while Smooth keeps running, compares its SHA-256, keeps the version from before, swaps the two and asks whether
 the new one started well. If not, it goes back at once; `voltar-versao.cmd` does the same later. Settings changed since the update are lost on the way
 back. All of these scripts are plain text. If a virus scanner objects to a file, stop there and make no exception.
 
@@ -141,7 +142,8 @@ time at rest comes from reading the load for the islands every two seconds, and 
 
 ## Privacy
 
-There is no telemetry and no account. Nothing goes over the network until you switch it on, and then only this does, always encrypted:
+There is no telemetry and no account. One question is on from the start, and can be switched off: whether there is a new version. Everything else goes over
+the network only after you switch it on. This is all of it, always encrypted:
 
 | What for | What is sent, and where |
 |---|---|
@@ -149,7 +151,8 @@ There is no telemetry and no account. Nothing goes over the network until you sw
 | GitHub activity | the user name you enter, to `github.com`, for its public contributions page |
 | Calendars | a request to each `.ics` address you add |
 | AI plan limits | a request to each `https://` address you add, if any |
-| Updating, only when you open `atualizar-smooth.cmd` | a request for the last release of this fork to `github.com`, which sends it on to `release-assets.githubusercontent.com` for the files |
+| Telling you about new versions; off under *Settings → Updates* | a request for the list of releases of this fork to `api.github.com`, 40 seconds after the start and once a day |
+| Updating, only when you press the button or open `atualizar-smooth.cmd` | a request for a release of this fork to `github.com`, which sends it on to `release-assets.githubusercontent.com` for the files |
 
 Web searches and links open in your browser.
 
