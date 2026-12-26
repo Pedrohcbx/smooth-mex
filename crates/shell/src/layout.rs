@@ -361,7 +361,8 @@ mod tests {
             let (a, b) = (find(&was, Island::Cpu), find(&v, Island::Cpu));
             assert!((b.w - a.w * zoom).abs() < 0.01 && (b.h - a.h * zoom).abs() < 0.01 && b.x == MARGIN, "{a:?} {b:?}");
             assert_eq!(find(&was, Island::Apps), find(&v, Island::Apps));
-            assert!(b.bottom() <= strip(zoom) && largest(&st, ctx, Edge::Top) == zoom);
+            // The music is up there too, as large as the rest.
+            assert!(b.bottom() <= strip(zoom) && largest(&st, ctx, Edge::Top) == zoom.max(1.0));
         }
         // The bar itself, too: whatever its size, it stays on the screen.
         let main = st.cfg.bar.main();
