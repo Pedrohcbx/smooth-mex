@@ -3,6 +3,7 @@ mod acts;
 mod app;
 mod arrange;
 mod clips;
+mod companion;
 mod drop;
 mod first;
 mod fit;
@@ -16,6 +17,9 @@ mod overlay;
 mod pick;
 mod render;
 mod search;
+mod share;
+mod shelf;
+mod spotify;
 mod state;
 mod surface;
 mod take;
@@ -98,6 +102,7 @@ fn main() {
         "--install" => end(install::install()),
         "--uninstall" => end(install::uninstall()),
         "--claude-statusline" => install::claude_line(),
+        smooth_core::claude::FLAG => install::claude_hook(arg(1)),
         "--version" => println!("{} {}", smooth_core::APP, env!("CARGO_PKG_VERSION")),
         "--help" | "-h" | "/?" => println!("{HELP}"),
         other => {

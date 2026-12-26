@@ -6,6 +6,15 @@ Written for those who use Smooth: what they will notice, in plain words.
 
 ### New
 
+- A shelf for files: drop them on the island, and drag them into another program later, one by one or all at once. The files stay where
+  they are, only their places are remembered, and one that has gone since is shown as such.
+- Claude Code can tell you when it is done, asks something, needs your permission or stops with an error. The island at the top says so, also
+  without music, and a question waits there until you look. A click brings its window to the front. Switch it on under
+  *Settings → Notifications → Claude Code*; *Off* takes everything out of its settings again.
+- <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>M</kbd> switches the microphone off and on, for every app at once, and the island at the top tells which of the two it is, over a game or video as well. A sign next to
+  the clock stays while it is off. There is a button in the quick settings, too, and *Settings → Shortcuts* has other keys, or none.
+- Connect headphones or a controller, and the island says so, with the battery if the device tells. The quick settings keep showing it.
+- The sound output is closer: right-click the music, or click the volume while the pill shows it. The sound settings of Windows are one click from there.
 - The island at the top is there for more than the music: a running timer or focus, a reminder, what starts within the hour, and rain on its way. With
   music they stand next to it, without music the island comes for them alone. Click it for the timer, the reminder and the next event. Tucked
   away, switched off or moved elsewhere, it leaves all that to the pill, as before.
@@ -33,6 +42,8 @@ Written for those who use Smooth: what they will notice, in plain words.
   processor busy. Limits, how long it has to last and when it is told again are under *Settings → Notifications → This computer*.
 - With more than one screen, *Settings → Bar* says where the bar and every group of islands is: on every screen, on the main one, or on one of
   them. While a screen is not connected, its islands are on the main one.
+- A companion in Node.js, for what will need a login or the network. For now it only says what time it is, to see that it works. It is off, it
+  runs only while something needs it, and it needs Node.js 26 from its installer. *Settings → Weather and accounts → Companion*.
 - Layouts: keep several arrangements of the islands, each with a name, and change between them in *Settings → Bar* or by a right-click on the bar.
 - Every group of islands can be smaller or larger than the rest, and what opens from it goes along. *Settings → Bar* has the choice.
 - Fit windows: drag one to the top of the screen, and shapes come out: halves, thirds, quarters. Let it go on a part, and it goes there. Windows has a
@@ -40,8 +51,12 @@ Written for those who use Smooth: what they will notice, in plain words.
 - Arrange the bar on the screen itself: right-click it and choose *Arrange the bar*. Drag whole groups, with lines at the middle, the corners and
   the groups next to them, and choose their size and screen. Nothing is kept until you save; Esc has everything back where it was.
 - Choose what the closed music island shows: cover, title, artist, sound wave, and buttons to pause and skip.
+- Claude can look at this computer, if you let it: load, temperature, the hungriest programs, alerts and what starts with Windows, over the last
+  24 hours. It can only read. *Settings → Weather and accounts → Claude* has the setup for Claude Code and Claude Desktop.
 - The open player has a volume of its own. It is that of the app that plays, such as Spotify, and leaves the volume of Windows and of every
   other app alone. Drag it, turn the wheel over it, or click the speaker to mute.
+- A heart in the player saves the song to your Spotify library, and takes it out again. For that you connect Spotify under *Settings → Weather and accounts*
+  with an app of your own there, which needs Premium. Smooth first makes sure that Spotify is playing the song you see.
 - The open player has shuffle and repeat, if the app that plays lets others change them. Repeat goes from off to everything to this song.
 - With more than one app playing, a button with the icon of the app is in the corner of the player. It lists them all, to choose which one
   the island shows, or *Whichever plays* to leave it to Windows. The choice lasts until Smooth ends. A right click on the island has the same list.

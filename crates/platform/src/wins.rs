@@ -259,8 +259,6 @@ pub fn landing(h: isize, x: i32, y: i32) -> Option<Landing> {
         Some(Landing { monitor: id_of(to), seen: if maximized { from(new.rcWork) } else { seen }, place, maximized })
     }
 }
-/// Move it there. `false` when Windows does not allow it, because the program
-/// runs as administrator. A program that hangs moves when it is back.
 /// The part of a screen that windows may use, on the desktop.
 pub fn work(monitor: isize) -> Option<Rect> {
     let mut i = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
@@ -289,6 +287,8 @@ pub fn fit(h: isize, seen: Rect) -> bool {
         SetWindowPos(w, None, place.x as i32, place.y as i32, place.w as i32, place.h as i32, SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS).is_ok()
     }
 }
+/// Move it there. `false` when Windows does not allow it, because the program
+/// runs as administrator. A program that hangs moves when it is back.
 pub fn move_to(h: isize, l: &Landing) -> bool {
     unsafe {
         let (w, r) = (hwnd(h), l.place);
@@ -469,7 +469,12 @@ pub enum Change {
     Dropped(isize),
     /// A taskbar window of Explorer was shown.
     Taskbar,
+    /// Another program began to drag something that can be dropped elsewhere, or let go of it.
+    Drag(bool),
 }
+
+/// The hidden window of OLE. It holds the mouse for as long as something is dragged, whichever program it comes from.
+const DRAGS: &str = "CLIPBRDWNDCLASS";
 
 /// Report `Change::Moved` as well.
 pub static FOLLOW: AtomicBool = AtomicBool::new(false);
@@ -481,6 +486,24 @@ thread_local! {
     static FOLLOWED: Cell<Option<HWINEVENTHOOK>> = const { Cell::new(None) };
     static MOVED: Cell<Option<Instant>> = const { Cell::new(None) };
     static SHOWN: Cell<Option<Instant>> = const { Cell::new(None) };
+    /// The window that holds the mouse for a drag.
+    static HOLDS: Cell<isize> = const { Cell::new(0) };
+}
+
+/// Does this window begin or end a drag by holding the mouse? At the end it may be gone already, class and all.
+fn drags(ev: u32, h: HWND) -> Option<bool> {
+    let w = h.0 as isize;
+    match ev == EVENT_SYSTEM_CAPTURESTART {
+        true if class(h) == DRAGS => {
+            HOLDS.set(w);
+            Some(true)
+        }
+        false if HOLDS.get() == w => {
+            HOLDS.set(0);
+            Some(false)
+        }
+        _ => None,
+    }
 }
 
 /// Watch for what the shell hook does not report. Runs on its own thread; costs nothing while nothing happens.
@@ -517,6 +540,10 @@ pub fn watch(post: Post<Change>) {
                 SHOWN.set(Some(now));
                 Change::Taskbar
             }
+            EVENT_SYSTEM_CAPTURESTART | EVENT_SYSTEM_CAPTUREEND => match drags(ev, h) {
+                Some(on) => Change::Drag(on),
+                None => return,
+            },
             _ => Change::List,
         };
         send(what);
@@ -551,6 +578,7 @@ pub fn watch(post: Post<Change>) {
             (EVENT_SYSTEM_MOVESIZESTART, EVENT_SYSTEM_MOVESIZEEND),
             (EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND),
             (EVENT_OBJECT_SHOW, EVENT_OBJECT_SHOW),
+            (EVENT_SYSTEM_CAPTURESTART, EVENT_SYSTEM_CAPTUREEND),
         ] {
             SetWinEventHook(a, b, None, Some(hook), 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
         }
@@ -604,6 +632,52 @@ mod tests {
         assert!(!is_fullscreen_window("Chrome_WidgetWin_1", WS_THICKFRAME, false, screen, screen));
         assert!(!is_fullscreen_window("IslandWindow", WS_POPUP, false, screen, screen));
         assert!(!is_fullscreen_window("Windows.UI.Core.CoreWindow", WS_POPUP, false, screen, screen));
+    }
+    /// Windows does not document which window holds the mouse during a drag, so ask it.
+    #[test]
+    fn a_drag_is_noticed() {
+        use windows::Win32::System::Com::*;
+        use windows::Win32::System::Ole::*;
+        use windows::Win32::System::SystemServices::MODIFIERKEYS_FLAGS;
+        #[implement(IDropSource)]
+        struct Never;
+        impl IDropSource_Impl for Never_Impl {
+            fn QueryContinueDrag(&self, _: BOOL, _: MODIFIERKEYS_FLAGS) -> HRESULT {
+                DRAGDROP_S_CANCEL
+            }
+            fn GiveFeedback(&self, _: DROPEFFECT) -> HRESULT {
+                DRAGDROP_S_USEDEFAULTCURSORS
+            }
+        }
+        thread_local!(static SEEN: RefCell<Vec<bool>> = const { RefCell::new(vec![]) });
+        unsafe extern "system" fn hook(_: HWINEVENTHOOK, ev: u32, h: HWND, _: i32, _: i32, _: u32, _: u32) {
+            SEEN.with_borrow_mut(|s| s.extend(drags(ev, h)));
+        }
+        let (tx, ended) = std::sync::mpsc::channel();
+        let on = unsafe { SetWinEventHook(EVENT_SYSTEM_CAPTURESTART, EVENT_SYSTEM_CAPTUREEND, None, Some(hook), GetCurrentProcessId(), 0, WINEVENT_OUTOFCONTEXT) };
+        std::thread::spawn(move || unsafe {
+            OleInitialize(None).unwrap();
+            let data: IDataObject = SHCreateDataObject(None, None, None).unwrap();
+            let mut effect = DROPEFFECT_NONE;
+            let _ = tx.send(DoDragDrop(&data, &IDropSource::from(Never), DROPEFFECT_COPY, &mut effect));
+        });
+        let (since, mut result) = (Instant::now(), None);
+        let mut m = MSG::default();
+        while since.elapsed() < Duration::from_secs(15) && (result.is_none() || SEEN.with_borrow(|s| s.len() < 2)) {
+            // The loop of a drag asks how to go on only when the mouse or a key says something. Nobody moves the mouse here, so
+            // tell its window that somebody did.
+            if HOLDS.get() != 0 {
+                let _ = unsafe { PostMessageW(Some(hwnd(HOLDS.get())), WM_MOUSEMOVE, WPARAM(0), LPARAM(0)) };
+            }
+            while unsafe { PeekMessageW(&mut m, None, 0, 0, PM_REMOVE) }.as_bool() {
+                unsafe { DispatchMessageW(&m) };
+            }
+            result = result.or(ended.try_recv().ok());
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let _ = unsafe { UnhookWinEvent(on) };
+        let seen = SEEN.with_borrow(|s| s.clone());
+        assert_eq!((result, seen), (Some(DRAGDROP_S_CANCEL), vec![true, false]));
     }
     #[test]
     fn click_through_and_overlay_styles() {

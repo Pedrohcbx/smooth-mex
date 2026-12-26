@@ -37,6 +37,7 @@ $two = (Get-FileHash "$root\build\two.exe").Hash
 
 function Check($ok, $what) { if (-not $ok) { throw "Failed: $what" } }
 function Text($file) { (Get-Content -Raw "$env:SMOOTH_HOME\$file").Trim() }
+function Companion { (Get-Content -Raw "$here\companion\src\main.ts").Trim() }
 function Sum($file) { (Get-FileHash "$here\$file").Hash }
 # Starting goes through the shell, so it takes a moment.
 function Runs($version) {
@@ -60,6 +61,10 @@ function Fresh($name) {
   Copy-Item "$root\build\one.exe" "$here\smooth.exe"
   Copy-Item "$root\build\two.exe" "$from\smooth.exe"
   Set-Content "$env:SMOOTH_HOME\config.toml" 'settings of one'
+  New-Item -ItemType Directory "$here\companion\src", "$root\$name\companion\src" | Out-Null
+  Set-Content "$here\companion\src\main.ts" 'one'
+  Set-Content "$root\$name\companion\src\main.ts" 'two'
+  Compress-Archive "$root\$name\companion" "$from\companion.zip"
   Publish
   Start-Process "$here\smooth.exe"
   Check (Runs 'one') 'version one runs'
@@ -88,6 +93,8 @@ function Untouched {
   Check ((Sum 'smooth.exe') -eq $one) 'the program is the one from before'
   Check ((Text 'config.toml') -eq 'settings of one') 'the settings are the ones from before'
   Check (-not (Test-Path "$here\smooth.new.exe")) 'nothing is left over'
+  Check ((Companion) -eq 'one') 'the companion is the one from before'
+  Check ((Test-Path "$here\companion.new", "$here\companion.new.zip", "$here\companion.anterior") -notcontains $true) 'nothing of the companion is left over'
   Check (-not (Test-Path "$here\SHA256SUMS.new.txt")) 'no list is left over'
 }
 
@@ -100,6 +107,8 @@ try {
   Check ((Update 'S') -eq 0) 'it ends well'
   Check ((Sum 'smooth.exe') -eq $two) 'version two is in place'
   Check ((Sum 'smooth.anterior.exe') -eq $one) 'version one is kept'
+  Check ((Companion) -eq 'two') 'the companion is the new one'
+  Check ((Get-Content -Raw "$here\companion.anterior\src\main.ts").Trim() -eq 'one') 'its companion is kept'
   Check ((Text 'config.anterior.toml') -eq 'settings of one') 'its settings are kept'
   Check ((Get-Content -Raw "$here\smooth.exe:Zone.Identifier") -match 'ZoneId=3') 'Windows is told where it came from'
   foreach ($f in 'atualizar-smooth.cmd', 'voltar-versao.cmd') {
@@ -148,6 +157,18 @@ try {
   Check ((Update '' '/version 1.0.0..\x') -eq 1) 'anything but a number stops it'
   Check ($said -match 'O numero da versao') 'it says why'
   Untouched
+
+  Fresh 'companion-with-a-wrong-sum'
+  Add-Content "$from\companion.zip" 'x'
+  Check ((Update 'S') -eq 0) 'the program is updated all the same'
+  Check ((Sum 'smooth.exe') -eq $two) 'version two is in place'
+  Check ((Companion) -eq 'one') 'the companion is not taken'
+  Check ($said -match 'O companheiro ficou como estava') 'it says so'
+  Copy-Item "$root\update\from\companion.zip" $from
+  Publish
+  Remove-Item "$here\companion" -Recurse
+  Check ((Update) -eq 0) 'with the newest version, too'
+  Check ((Companion) -eq 'two') 'one that is missing is fetched'
 
   Fresh 'refused'
   Check ((Update 'N') -eq 2) 'it says that it went back'

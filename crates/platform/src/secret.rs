@@ -23,6 +23,18 @@ pub fn open(sealed: &str) -> Result<String> {
     String::from_utf8(b).map_err(|_| Error::from(E_FAIL))
 }
 
+/// Bytes nobody can guess.
+pub fn random<const N: usize>() -> Result<[u8; N]> {
+    let mut b = [0u8; N];
+    unsafe { BCryptGenRandom(None, &mut b, BCRYPT_USE_SYSTEM_PREFERRED_RNG).ok()? };
+    Ok(b)
+}
+pub fn sha256(data: &[u8]) -> Result<[u8; 32]> {
+    let mut b = [0u8; 32];
+    unsafe { BCryptHash(BCRYPT_SHA256_ALG_HANDLE, None, data, &mut b).ok()? };
+    Ok(b)
+}
+
 fn ask(data: &[u8], f: impl FnOnce(&CRYPT_INTEGER_BLOB, &mut CRYPT_INTEGER_BLOB) -> Result<()>) -> Result<Vec<u8>> {
     // Windows only reads from it, although its type does not say so.
     let from = CRYPT_INTEGER_BLOB { cbData: data.len() as u32, pbData: data.as_ptr() as *mut u8 };
@@ -41,6 +53,13 @@ fn ask(data: &[u8], f: impl FnOnce(&CRYPT_INTEGER_BLOB, &mut CRYPT_INTEGER_BLOB)
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn hashes_and_chance() {
+        // From RFC 7636, appendix B.
+        let h = sha256(b"dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk").unwrap();
+        assert_eq!(smooth_core::spotify::base64url(&h), "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM");
+        assert_ne!(random::<32>().unwrap(), random::<32>().unwrap());
+    }
     #[test]
     fn only_what_was_sealed_opens() {
         let url = "https://calendar.example/private-łódź/basic.ics";

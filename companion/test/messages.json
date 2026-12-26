@@ -1,0 +1,73 @@
+{
+  "to_node": {
+    "good": [
+      { "v": 1, "type": "welcome", "on": [] },
+      { "v": 1, "type": "welcome", "on": ["test", "spotify"] },
+      { "v": 1, "type": "enable", "name": "test" },
+      { "v": 1, "type": "disable", "name": "test" },
+      { "v": 1, "type": "action", "id": 7, "name": "spotify", "action": "like", "args": {} },
+      { "v": 1, "type": "action", "id": 4294967295, "name": "test", "action": "time", "args": { "a": [1, null, "ł"] } },
+      { "v": 1, "type": "secret", "id": 1, "value": null },
+      { "v": 1, "type": "secret", "id": 1, "value": "token" },
+      { "v": 1, "type": "ping", "id": 3 },
+      { "v": 1, "type": "bye" }
+    ],
+    "bad": [
+      null,
+      [],
+      "bye",
+      {},
+      { "type": "bye" },
+      { "v": 2, "type": "bye" },
+      { "v": "1", "type": "bye" },
+      { "v": 1, "type": "run" },
+      { "v": 1, "type": "constructor" },
+      { "v": 1, "type": "bye", "more": 1 },
+      { "v": 1, "type": "enable" },
+      { "v": 1, "type": "enable", "name": "Test" },
+      { "v": 1, "type": "enable", "name": "../test" },
+      { "v": 1, "type": "enable", "name": "" },
+      { "v": 1, "type": "welcome", "on": [1] },
+      { "v": 1, "type": "ping", "id": 0 },
+      { "v": 1, "type": "ping", "id": 1.5 },
+      { "v": 1, "type": "ping", "id": 4294967296 },
+      { "v": 1, "type": "action", "id": 1, "name": "test", "action": "time", "args": [] },
+      { "v": 1, "type": "action", "id": 1, "name": "test", "action": "time" },
+      { "v": 1, "type": "secret", "id": 1 }
+    ]
+  },
+  "from_node": {
+    "good": [
+      { "v": 1, "type": "hello", "key": "0123456789abcdef" },
+      { "v": 1, "type": "state", "name": "test", "state": "ready" },
+      { "v": 1, "type": "state", "name": "spotify", "state": "needs-login", "code": "signed-out" },
+      { "v": 1, "type": "data", "name": "test", "data": { "time": "12:00:00" } },
+      { "v": 1, "type": "result", "id": 7, "ok": true },
+      { "v": 1, "type": "result", "id": 7, "ok": false, "code": "failed" },
+      { "v": 1, "type": "secret-get", "id": 1, "name": "spotify", "key": "refresh-token" },
+      { "v": 1, "type": "secret-set", "name": "spotify", "key": "refresh-token", "value": "x" },
+      { "v": 1, "type": "secret-delete", "name": "spotify", "key": "refresh-token" },
+      { "v": 1, "type": "pong", "id": 3 }
+    ],
+    "bad": [
+      null,
+      7,
+      [1],
+      {},
+      { "type": "pong", "id": 3 },
+      { "v": 0, "type": "pong", "id": 3 },
+      { "v": 1, "type": "open", "url": "https://example.com" },
+      { "v": 1, "type": "pong", "id": 3, "more": 1 },
+      { "v": 1, "type": "pong", "id": 0 },
+      { "v": 1, "type": "pong", "id": -1 },
+      { "v": 1, "type": "pong", "id": "3" },
+      { "v": 1, "type": "state", "name": "test", "state": "fine" },
+      { "v": 1, "type": "state", "name": "test", "state": "error", "code": "Could not open https://example.com" },
+      { "v": 1, "type": "state", "name": "TEST", "state": "ready" },
+      { "v": 1, "type": "data", "name": "test", "data": "12:00" },
+      { "v": 1, "type": "result", "id": 7 },
+      { "v": 1, "type": "secret-get", "id": 1, "name": "spotify", "key": "a b" },
+      { "v": 1, "type": "secret-set", "name": "spotify", "key": "k", "value": 1 }
+    ]
+  }
+}

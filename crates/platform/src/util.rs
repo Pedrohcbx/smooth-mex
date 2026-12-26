@@ -97,6 +97,23 @@ pub fn reg_keys(root: HKEY, path: &str) -> Vec<String> {
     }
     out
 }
+/// The names of the values in a key.
+pub fn reg_values(root: HKEY, path: &str) -> Vec<String> {
+    let mut out = vec![];
+    unsafe {
+        let mut k = HKEY::default();
+        if RegOpenKeyExW(root, &HSTRING::from(path), None, KEY_READ, &mut k).is_ok() {
+            let mut b = vec![0u16; 16384];
+            let mut n = b.len() as u32;
+            while RegEnumValueW(k, out.len() as u32, Some(PWSTR(b.as_mut_ptr())), &mut n, None, None, None, None).is_ok() {
+                out.push(String::from_utf16_lossy(&b[..n as usize]));
+                n = b.len() as u32;
+            }
+            let _ = RegCloseKey(k);
+        }
+    }
+    out
+}
 pub fn reg_text(root: HKEY, path: &str, name: &str) -> Option<String> {
     let b = reg_bytes(root, path, name)?;
     Some(text(&b.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).collect::<Vec<_>>()))
@@ -256,6 +273,10 @@ pub fn cursor() -> (i32, i32) {
 pub fn pressed(k: VIRTUAL_KEY) -> bool {
     unsafe { GetAsyncKeyState(k.0 as i32) != 0 }
 }
+/// Is a button of the mouse down?
+pub fn holding() -> bool {
+    [VK_LBUTTON, VK_RBUTTON].iter().any(|k| unsafe { GetAsyncKeyState(k.0 as i32) } < 0)
+}
 pub fn monitor_at(x: i32, y: i32) -> isize {
     unsafe { MonitorFromPoint(POINT { x, y }, MONITOR_DEFAULTTONEAREST).0 as isize }
 }
@@ -305,6 +326,43 @@ pub fn process_path(pid: u32) -> Option<String> {
         let _ = CloseHandle(p);
         r.ok()?;
         Some(String::from_utf16_lossy(&b[..n as usize]))
+    }
+}
+/// The processes this one was started from, the closest first. The desktop is not one of them: it starts everything.
+pub fn started_from() -> Vec<u32> {
+    use windows::Win32::System::Diagnostics::ToolHelp::*;
+    let mut all = std::collections::HashMap::new();
+    unsafe {
+        let Ok(s) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else { return vec![] };
+        let mut e = PROCESSENTRY32W { dwSize: size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
+        let mut more = Process32FirstW(s, &mut e).is_ok();
+        while more {
+            all.insert(e.th32ProcessID, (e.th32ParentProcessID, text(&e.szExeFile).to_lowercase()));
+            more = Process32NextW(s, &mut e).is_ok();
+        }
+        let _ = CloseHandle(s);
+    }
+    let mut out: Vec<u32> = vec![];
+    let mut at = std::process::id();
+    while let Some((parent, _)) = all.get(&at) {
+        // A number is given out again once its process is gone, and then may belong to a later one.
+        let later = born(*parent).zip(born(at)).is_some_and(|(p, me)| p > me);
+        if later || out.contains(parent) || all.get(parent).is_none_or(|p| p.1 == "explorer.exe") {
+            break;
+        }
+        at = *parent;
+        out.push(at);
+    }
+    out
+}
+fn born(pid: u32) -> Option<u64> {
+    unsafe {
+        let p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+        let (mut a, mut b, mut k, mut u) = Default::default();
+        let r = GetProcessTimes(p, &mut a, &mut b, &mut k, &mut u);
+        let _ = CloseHandle(p);
+        r.ok()?;
+        Some((a.dwHighDateTime as u64) << 32 | a.dwLowDateTime as u64)
     }
 }
 pub fn file_stem(path: &str) -> String {

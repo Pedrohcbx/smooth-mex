@@ -16,6 +16,7 @@ set "PICK="
 set "NEWEST="
 set "PROTO==https"
 set "QUIET="
+set "COMP="
 set "SELF="
 :args
 if "%~1"=="" goto ready
@@ -77,6 +78,7 @@ call :hash smooth.new.exe
 if not defined HASH goto blocked
 if /I not "%HASH%"=="%NEW%" goto wrong
 echo  SHA-256 conferido: %NEW%
+call :companion
 
 echo  Fechando o Smooth. A barra do Windows volta por alguns segundos.
 call :stop || goto busy
@@ -95,6 +97,9 @@ rem One step: there is no moment without a smooth.exe.
 move /y smooth.new.exe smooth.exe >nul || goto unchanged
 call :hash smooth.exe
 if /I not "%HASH%"=="%NEW%" goto blockedlate
+rem The one from before stays, too. Without a new one there is nothing to go back to.
+if exist companion.anterior rmdir /s /q companion.anterior
+if defined COMP call :swap
 
 if not defined PICK goto open
 if exist "%DATA%\config.%PICK%.toml" (
@@ -128,6 +133,8 @@ goto end
 
 :current
 if defined PICK (echo  Voce ja esta na versao %PICK%.) else echo  Voce ja tem a ultima versao.
+if not exist companion\src\main.ts call :companion
+if defined COMP call :swap
 if defined NEWEST for %%f in (voltar-versao.cmd restaurar-barra.cmd atualizar-smooth.cmd) do call :renew %%f
 set "CODE=0"
 goto end
@@ -176,6 +183,8 @@ set "CODE=1"
 :end
 if exist smooth.new.exe del /q smooth.new.exe
 if exist SHA256SUMS.new.txt del /q SHA256SUMS.new.txt
+if exist companion.new.zip del /q companion.new.zip
+if exist companion.new rmdir /s /q companion.new
 echo.
 rem One block, read as a whole before it runs: after the move there is another text in this file.
 if defined SELF (
@@ -233,6 +242,31 @@ exit /b 0
 :notrenewed
 if exist %1.new del /q %1.new
 echo  O %~1 ficou como estava: o novo nao chegou, foi bloqueado ou nao confere.
+exit /b 0
+
+rem :companion: the text files for Node.js, unpacked and ready in companion.new. Smooth works without them, so nothing here stops an update.
+:companion
+set "COMP="
+call :published companion.zip
+if not defined WANT exit /b 0
+if exist companion.new rmdir /s /q companion.new
+call :fetch companion.zip companion.new.zip || goto nocompanion
+call :hash companion.new.zip
+if not defined HASH goto nocompanion
+if /I not "%HASH%"=="%WANT%" goto nocompanion
+mkdir companion.new || goto nocompanion
+"%SYS%\tar.exe" -xf companion.new.zip -C companion.new || goto nocompanion
+if not exist companion.new\companion\src\main.ts goto nocompanion
+set "COMP=1"
+echo  Companheiro baixado, SHA-256 conferido.
+exit /b 0
+:nocompanion
+echo  O companheiro ficou como estava: o novo nao chegou, foi bloqueado ou nao confere.
+exit /b 0
+
+:swap
+if exist companion move companion companion.anterior >nul || exit /b 0
+move companion.new\companion companion >nul
 exit /b 0
 
 rem Ask Smooth to leave, and wait for its guard too: by then the Windows taskbar is back.

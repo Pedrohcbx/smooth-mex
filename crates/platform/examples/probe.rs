@@ -59,6 +59,12 @@ fn main() {
                 wait(700);
                 audio::stop_listening();
             }
+            // Only looks; nothing is switched.
+            "mic" => {
+                let _tx = mic::start(show("microphone"));
+                wait(700);
+            }
+            "pads" => println!("{:?}", pads::list()),
             "media" => {
                 let _tx = media::start(show("track"));
                 wait(900);
@@ -85,6 +91,7 @@ fn main() {
                 let t = Instant::now();
                 println!("{:#?} in {:?}", s.top(4, false), t.elapsed());
             }
+            "parents" => println!("{:?}", util::started_from()),
             "clip" => println!(
                 "{}",
                 match clipboard::read(0) {
