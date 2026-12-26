@@ -184,6 +184,8 @@ pub struct Config {
 pub struct Companion {
     /// Says what time it is, to see whether the companion works.
     pub test: bool,
+    /// Write down how the computer is doing, for Claude to read. Claude starts the companion itself for this.
+    pub claude: bool,
 }
 impl Companion {
     /// The names of what is switched on.

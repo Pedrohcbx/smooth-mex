@@ -1,6 +1,6 @@
 # Companheiro em Node.js: desenho e protocolo
 
-Desenho da fase 4. O canal e a integração de teste existem; Spotify, iPhone e MCP vêm nas próximas fases.
+Desenho da fase 4. O canal, a integração de teste e o servidor para o Claude (`docs/CLAUDE-MCP.md`) existem.
 
 O companheiro é um processo separado, em TypeScript, para o que precisa de internet, login ou rede: Spotify, iPhone, MCP. O Smooth continua
 pequeno e funciona inteiro sem ele.
