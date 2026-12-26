@@ -126,6 +126,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             st.edit = Some(Draft { was: vec![], group: st.cfg.bar.main(), monitor: 0 });
             What::Arrange
         }
+        "fit" => What::Fit(Some((1, 0))),
         "start" => What::Start,
         "search" => {
             st.drafts.insert(Field::Search, TextBox::new("no"));

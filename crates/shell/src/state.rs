@@ -52,6 +52,8 @@ pub enum What {
     Settings(Page),
     /// The buttons for arranging the bar.
     Arrange,
+    /// Shapes for the window on the pointer, and the part it is over.
+    Fit(Option<crate::views::fit::Spot>),
     Welcome(u8),
 }
 
@@ -626,6 +628,8 @@ pub struct State {
     /// Which news Claude Code sends here, as its own settings say.
     pub claude_tells: Agents,
     pub autostart: bool,
+    /// Windows shows its own shapes for windows at the top as well.
+    pub snap_bar: bool,
 }
 
 impl State {
@@ -740,6 +744,7 @@ impl State {
             claude_ready: false,
             claude_tells: Agents::Off,
             autostart: false,
+            snap_bar: false,
         }
     }
     pub fn today(&self) -> Date {

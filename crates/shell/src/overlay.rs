@@ -169,6 +169,17 @@ pub struct Moved {
     pub lines: Vec<(f32, bool)>,
 }
 
+/// The shapes for the window on the pointer.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Fitting {
+    pub monitor: isize,
+    /// Around this place along the top.
+    pub x: f32,
+    pub over: Option<views::fit::Spot>,
+    /// Where on the desktop the window goes when it is let go now.
+    pub to: Option<Rect>,
+}
+
 #[derive(Default, Clone)]
 pub struct Shown {
     pub panel: Option<Panel>,
@@ -182,6 +193,7 @@ pub struct Shown {
     pub picker: Option<Panel>,
     pub held: Option<Carried>,
     pub moved: Option<Moved>,
+    pub fit: Option<Fitting>,
     pub cargo: Option<Cargo>,
 }
 
@@ -411,6 +423,7 @@ impl Overlay {
                 Some(s) if on(s) => self.pop_edge,
                 _ => st.cfg.bar.edge(self.bar.iter().find(|b| on(&b.1)).map_or(Island::Apps, |b| b.0)),
             },
+            What::Fit(_) => Edge::Top,
             w => st.cfg.bar.edge(belongs_to(w)),
         }
     }
@@ -419,7 +432,9 @@ impl Overlay {
     pub fn refresh(&mut self, st: &State, motion: Motion, shown: &Shown, dirty: u32) -> Result<()> {
         let sh = self.gfx.shared.clone();
         let mine = |p: &Option<Panel>| p.clone().filter(|p| p.monitor == self.m.id);
-        let (panel, menu, tip) = (mine(&shown.panel), mine(&shown.menu), mine(&shown.picker).or_else(|| mine(&shown.tip)));
+        let fit = shown.fit.filter(|f| f.monitor == self.m.id);
+        let shapes = fit.map(|f| Panel { what: What::Fit(f.over), monitor: f.monitor, from: rect(f.x, 0.0, 0.0, 0.0) });
+        let (panel, menu, tip) = (mine(&shown.panel), mine(&shown.menu), shapes.or_else(|| mine(&shown.picker)).or_else(|| mine(&shown.tip)));
         let grown = panel.as_ref().and_then(|p| Some((grows_from(&p.what)?, size_of(st, &sh, self.ctx, &p.what))));
         let mut places = layout::islands(st, &sh, &mut self.ctx, grown);
         if self.alone {
@@ -442,6 +457,8 @@ impl Overlay {
             }
         }
         self.place = held.and_then(|h| h.place).or(moved.and_then(|m| m.place));
+        let to = fit.and_then(|f| f.to).map(|r| r.offset(-self.m.x as f32, -self.m.y as f32));
+        self.place = self.place.or(to.map(|r| rect(r.x / self.scale, r.y / self.scale, r.w / self.scale, r.h / self.scale).inset(4.0, 4.0)));
         let anchor = |e: Edge| if e == Edge::Bottom { (0.5, 1.0) } else { (0.5, 0.0) };
         let edges = [&panel, &menu, &tip].map(|p| p.as_ref().map_or(Edge::Bottom, |p| self.edge_of(st, p)));
         if panel.is_some() {
@@ -523,6 +540,7 @@ impl Overlay {
             match &p.what {
                 What::Settings(_) => layout::put(cx.ctx, shown.at, s),
                 w if in_the_middle(w) || *w == What::Arrange => layout::middle(cx.ctx, s),
+                What::Fit(_) => views::fit::place(cx.ctx, p.from.x),
                 What::Menu(_) => layout::at(edge, cx.ctx, zoom, p.from.x, p.from.y, s),
                 // Magnified apps reach above the bar.
                 What::Tip(_) => layout::above(edge, cx.ctx, zoom, p.from, s, if apps.is_some_and(|a| a.contains(p.from.cx(), p.from.cy())) { 19.0 } else { 9.0 }),

@@ -259,6 +259,34 @@ pub fn landing(h: isize, x: i32, y: i32) -> Option<Landing> {
         Some(Landing { monitor: id_of(to), seen: if maximized { from(new.rcWork) } else { seen }, place, maximized })
     }
 }
+/// The part of a screen that windows may use, on the desktop.
+pub fn work(monitor: isize) -> Option<Rect> {
+    let mut i = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+    unsafe { GetMonitorInfoW(HMONITOR(monitor as _), &mut i) }.as_bool().then(|| from(i.rcWork))
+}
+/// Whether the hand that has just taken hold of a window moves it, rather than changing its size.
+pub fn moving(h: isize) -> bool {
+    let maximized = unsafe { IsZoomed(hwnd(h)) }.as_bool();
+    let rim = 6 * unsafe { GetDpiForWindow(hwnd(h)) }.max(96) as i32 / 96;
+    frame(h).is_some_and(|f| smooth_core::fit::by_the_title(f, crate::util::cursor(), rim, maximized))
+}
+/// Put a window there, so that exactly this is seen of it.
+pub fn fit(h: isize, seen: Rect) -> bool {
+    unsafe {
+        let w = hwnd(h);
+        if IsZoomed(w).as_bool() || IsIconic(w).as_bool() {
+            let _ = ShowWindowAsync(w, SW_RESTORE);
+        }
+        let mut r = RECT::default();
+        if GetWindowRect(w, &mut r).is_err() {
+            return false;
+        }
+        let edges = frame(h).map_or([0; 4], |f| [f.0 - r.left, f.1 - r.top, r.right - f.2, r.bottom - f.3]);
+        let [l, t, right, b] = edges.map(|e| e.clamp(0, 32) as f32);
+        let place = rect(seen.x - l, seen.y - t, seen.w + l + right, seen.h + t + b);
+        SetWindowPos(w, None, place.x as i32, place.y as i32, place.w as i32, place.h as i32, SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS).is_ok()
+    }
+}
 /// Move it there. `false` when Windows does not allow it, because the program
 /// runs as administrator. A program that hangs moves when it is back.
 pub fn move_to(h: isize, l: &Landing) -> bool {
@@ -436,6 +464,9 @@ pub enum Change {
     List,
     /// The window in front moved or changed size, or a page in it did; only with `FOLLOW`.
     Moved,
+    /// Somebody has begun to move that window or to change its size, and has let go of it.
+    Taken(isize),
+    Dropped(isize),
     /// A taskbar window of Explorer was shown.
     Taskbar,
     /// Another program began to drag something that can be dropped elsewhere, or let go of it.
@@ -481,8 +512,12 @@ pub fn watch(post: Post<Change>) {
         if obj != OBJID_WINDOW.0 || child != 0 || h.is_invalid() {
             return;
         }
+        if ev == EVENT_SYSTEM_MOVESIZEEND {
+            send(Change::Dropped(id(h)));
+        }
         let what = match ev {
             EVENT_SYSTEM_FOREGROUND => return follow(h),
+            EVENT_SYSTEM_MOVESIZESTART => Change::Taken(id(h)),
             EVENT_SYSTEM_MOVESIZEEND if !FOLLOW.load(Relaxed) => return,
             EVENT_SYSTEM_MOVESIZEEND => Change::Moved,
             EVENT_OBJECT_LOCATIONCHANGE => {
@@ -511,6 +546,9 @@ pub fn watch(post: Post<Change>) {
             },
             _ => Change::List,
         };
+        send(what);
+    }
+    fn send(what: Change) {
         POST.with_borrow(|p| {
             if let Some(p) = p {
                 p(what)
@@ -537,7 +575,7 @@ pub fn watch(post: Post<Change>) {
         for (a, b) in [
             (EVENT_OBJECT_CLOAKED, EVENT_OBJECT_UNCLOAKED),
             (EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZEEND),
-            (EVENT_SYSTEM_MOVESIZEEND, EVENT_SYSTEM_MOVESIZEEND),
+            (EVENT_SYSTEM_MOVESIZESTART, EVENT_SYSTEM_MOVESIZEEND),
             (EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND),
             (EVENT_OBJECT_SHOW, EVENT_OBJECT_SHOW),
             (EVENT_SYSTEM_CAPTURESTART, EVENT_SYSTEM_CAPTUREEND),

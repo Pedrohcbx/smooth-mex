@@ -219,6 +219,8 @@ pub struct General {
     pub media_keys: bool,
     /// Win+V opens our list of copied things.
     pub clips_key: bool,
+    /// A window that is dragged to the top finds shapes to be fitted into.
+    pub fit_windows: bool,
     /// Switches the microphone off and on, as `shortcut` writes it; empty for none.
     pub mic_key: String,
     pub clock: Clock,
@@ -364,6 +366,7 @@ impl Default for General {
             alt_tab: true,
             media_keys: true,
             clips_key: true,
+            fit_windows: true,
             mic_key: MIC_KEY.into(),
             clock: Clock::Auto,
             week_starts_monday: true,

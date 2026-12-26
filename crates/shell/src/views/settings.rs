@@ -341,6 +341,10 @@ fn rows(l: &mut List, p: Page) {
             l.section("Windows");
             l.switch(tr("Start with Windows"), "", st.autostart, Act::Autostart(!st.autostart));
             l.toggle(tr("Replace the taskbar"), tr("The Windows taskbar hides while this runs"), cfg.general.replace_taskbar, |c| c.general.replace_taskbar ^= true);
+            l.toggle(tr("Fit windows"), tr("Drag a window to the top and let it go on a part of the screen"), cfg.general.fit_windows, |c| c.general.fit_windows ^= true);
+            if cfg.general.fit_windows && st.snap_bar {
+                l.button(tr("Windows shows its own shapes too"), tr("Switch them off there, under Snap windows"), tr("Open"), Act::Url("ms-settings:multitasking".into()));
+            }
             l.toggle(tr("Step aside for games"), tr("Hides everything and lets go of the keyboard while a game is full screen"), cfg.games.step_aside, |c| c.games.step_aside ^= true);
         }
         Page::Look => {
