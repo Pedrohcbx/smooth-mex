@@ -26,7 +26,11 @@ pipe.on("data", (b: Buffer | string) => {
     const m = parse(line);
     if (!m) continue;
     companion.take(m);
-    if (m.type === "bye") pipe.end();
+    if (m.type === "bye") {
+      // On Windows the end of a pipe waits until everything was read, and nobody may be reading.
+      pipe.end(() => process.exit(0));
+      setTimeout(() => process.exit(0), 500);
+    }
   }
 });
 pipe.on("error", () => process.exit(1));

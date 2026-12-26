@@ -238,6 +238,7 @@ mod tests {
         assert!(c.pipe.write(&format(&ToNode::Welcome { on: vec!["test".into()] })));
         assert_eq!(next(&c), FromNode::State { name: "test".into(), state: Phase::Ready, code: None });
         assert!(c.pipe.write(&format(&ToNode::Bye)));
+        assert_eq!(next(&c), FromNode::State { name: "test".into(), state: Phase::Off, code: None });
         assert_eq!(c.over(5000), Some(0));
         // And one that is not asked nicely.
         let c = Companion::start(Path::new(&node), &dir).unwrap();
