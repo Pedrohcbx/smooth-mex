@@ -400,8 +400,9 @@ impl App {
             Act::Set(f) => self.set(|c| f(c)),
             Act::Arrange(a) => self.arrange(a, at.monitor),
             Act::Mate(name, action) => {
-                let _ = self.to.mate.send(Cmd::Act(name.into(), action.into()));
+                let _ = self.to.mate.send(Cmd::Act(name.into(), action.into(), Default::default()));
             }
+            Act::Phone(a) => self.phone_act(a),
             Act::MateAgain => {
                 let _ = self.to.mate.send(Cmd::Retry);
             }

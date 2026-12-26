@@ -365,6 +365,16 @@ pub fn body(ui: &mut Ui, q: Quick) {
             }
         }
         Quick::Bluetooth => {
+            // Not over Bluetooth, but this is where one looks for it.
+            if let Some((p, at)) = st.phone_battery {
+                let mut r = a.cut_top(48.0).inset(12.0, 2.0);
+                ui.p.icon(g::PHONE, r.cut_left(20.0), 15.0, c.accent);
+                r.cut_left(12.0);
+                ui.right(&format!("{p}%"), r.cut_right(44.0), 12.5, 600, c.dim);
+                ui.text(st.phones.first().map_or("iPhone", |d| &d.1), rect(r.x, r.y + 4.0, r.w, 20.0), 13.0, 600, c.text);
+                let when = st.clock(smooth_core::date::minutes(st.now - (smooth_platform::util::now() - at)));
+                ui.text(&tr("As of {}").replace("{}", &when), rect(r.x, r.y + 22.0, r.w, 16.0), 11.5, 400, c.dim);
+            }
             for d in &st.net.devices {
                 let mut r = a.cut_top(48.0).inset(12.0, 2.0);
                 ui.p.icon(g::BLUETOOTH, r.cut_left(20.0), 15.0, if d.connected { c.accent } else { c.dim });

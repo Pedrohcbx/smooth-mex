@@ -193,11 +193,17 @@ pub struct Companion {
     pub test: bool,
     /// Write down how the computer is doing, for Claude to read. Claude starts the companion itself for this.
     pub claude: bool,
+    /// Let paired iPhones in, over the user's own Tailscale network.
+    pub iphone: bool,
+    /// Where its files go. Empty: "iPhone" among the downloads.
+    pub iphone_folder: String,
+    /// It may also lock, sleep, restart and shut down.
+    pub iphone_power: bool,
 }
 impl Companion {
     /// The names of what is switched on.
     pub fn on(&self) -> Vec<String> {
-        [(self.test, "test")].iter().filter(|x| x.0).map(|x| x.1.to_string()).collect()
+        [(self.test, "test"), (self.iphone, "iphone")].iter().filter(|x| x.0).map(|x| x.1.to_string()).collect()
     }
 }
 

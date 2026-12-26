@@ -380,9 +380,8 @@ impl App {
         // It takes a while, and nobody waits for it.
         a.after(Tick::Updates, 45_000);
         a.after(Tick::Watch, 60_000);
-        let on = a.st.cfg.companion.on();
-        if !on.is_empty() {
-            let _ = a.to.mate.send(companion::Cmd::Want(on));
+        if !a.st.cfg.companion.on().is_empty() {
+            a.want_mate();
         }
         crate::install::refresh();
         if crate::install::fresh() {
@@ -560,7 +559,7 @@ impl App {
         if let Some(left) = running {
             let ms = left.subsec_millis() as u64 + 2;
             self.after(Tick::Second, if ms > 990 || left.is_zero() { 1 } else { ms });
-        } else if player && playing {
+        } else if player && playing || self.st.leaving.is_some() {
             self.after(Tick::Second, 1000);
         }
         // When does what the pill shows run out?
@@ -605,6 +604,7 @@ impl App {
                 self.after(Tick::Minute, (60 - self.st.now.rem_euclid(60)) as u64 * 1000 + 20);
             }
             Tick::Second => {
+                self.countdown();
                 if self.st.timer.as_ref().is_some_and(|t| t.paused.is_none() && t.left().is_zero()) {
                     self.timer_done();
                 }
@@ -1214,6 +1214,13 @@ impl App {
             Msg::ChosenIcon(id, path) => self.set(move |c| {
                 c.bar.icons.insert(id.clone(), path.clone());
             }),
+            Msg::ChosenFolder(p) => {
+                if crate::phone::ready(&p).is_some() {
+                    self.set(move |c| c.companion.iphone_folder = p.clone());
+                } else {
+                    self.say(tr("That did not work"), tr("Choose a folder of its own, not a whole disk"));
+                }
+            }
             Msg::Picked(p) => self.picked(p),
         }
     }
@@ -2091,6 +2098,7 @@ impl App {
                 if m != Mate::On {
                     st.parts.clear();
                     st.mate_time.clear();
+                    st.phone_qr = None;
                 }
             }
             News::Part(name, phase, code) => {
@@ -2100,6 +2108,8 @@ impl App {
                 // Text from outside: only what is expected, and not more of it.
                 if let ("test", Some(t)) = (name.as_str(), data.get("time").and_then(|t| t.as_str())) {
                     st.mate_time = t.chars().take(8).collect();
+                } else if name == "iphone" {
+                    self.phone(data);
                 }
             }
             News::Failed(name, code) => self.say(tr("That did not work"), &format!("{} ({name}: {code})", tr("The companion did not answer as expected"))),
@@ -2331,8 +2341,12 @@ impl App {
         if !was.bar.has(Island::Gpu) && now.bar.has(Island::Gpu) {
             self.gpu_asked = false;
         }
-        if was.companion.on() != now.companion.on() {
-            let _ = self.to.mate.send(companion::Cmd::Want(now.companion.on()));
+        if was.companion.on() != now.companion.on() || was.companion.iphone_folder != now.companion.iphone_folder {
+            self.want_mate();
+            if !now.companion.iphone {
+                (self.st.leaving, self.st.phone_qr, self.st.phone_battery) = (None, None, None);
+                self.st.phones.clear();
+            }
         }
         if was.companion.claude && !now.companion.claude {
             let _ = self.to.stats.send(jobs::Ask::Unshare);

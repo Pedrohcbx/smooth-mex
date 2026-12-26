@@ -85,6 +85,21 @@ jobs:
           Copy-Item companion\src, companion\package.json out\companion -Recurse
           $sums
           "### SHA-256", '```', $sums, '```' | Add-Content $env:GITHUB_STEP_SUMMARY
+      # A trial of its own, not a part of Smooth.
+      - run: cargo build --release --locked -p smooth-platform --example iphone
+      - name: The trial for the iPhone, with its SHA-256
+        run: |
+          New-Item -ItemType Directory trial | Out-Null
+          Copy-Item target\release\examples\iphone.exe trial\iphone-teste.exe
+          $sum = "$((Get-FileHash trial\iphone-teste.exe -Algorithm SHA256).Hash.ToLower())  iphone-teste.exe"
+          $sum | Set-Content -Encoding ascii trial\SHA256SUMS.txt
+          $sum
+          "### iphone-teste", '```', $sum, '```' | Add-Content $env:GITHUB_STEP_SUMMARY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: iphone-teste
+          path: trial
+          if-no-files-found: error
       - name: Updating and going back work, and a failure changes nothing
         run: .github\update-test.ps1
       # The list Windows keeps, which Smooth reads. It takes some seconds to hear about a new shortcut.
@@ -93,7 +108,7 @@ jobs:
           $installed = "$env:LOCALAPPDATA\Programs\Smooth"
           $p = Start-Process out\smooth.exe -ArgumentList '--install' -PassThru
           if (-not $p.WaitForExit(60000)) { throw 'Installing did not end' }
-          if (-not (Test-Path "$installed\companion\src\integrations\test.ts")) { throw 'The companion was not installed' }
+          if (-not (Test-Path "$installed\companion\src\integrations\iphone.ts")) { throw 'The companion was not installed' }
           $missing = 'Smooth', 'Atualizar Smooth'
           foreach ($i in 1..15) {
             Start-Sleep 2
@@ -137,7 +152,7 @@ jobs:
             }
           }
           # Portuguese texts are longer, so more of them are looked at.
-          foreach ($v in 'month', 'notes', 'start', 'clips-pictures', 'quick', 'wifi', 'sound', 'power', 'weather', 'menu', 'menu-start', 'welcome0', 'welcome1', 'welcome2', 'widget-ai', 'widget-memory', 'pill-timer', 'pill-remind', 'pill-next', 'pill-later', 'pill-rain', 'island-focus', 'island-timer', 'island-remind', 'island-next', 'island-rain', 'island-notice', 'island-mic', 'island-gear', 'pill-mic', 'island-claude', 'top-focus', 'top-timer', 'top-remind', 'top-next', 'settings-general', 'settings-look', 'settings-home', 'settings-search', 'settings-alerts', 'settings-keys', 'settings-feeds', 'settings-ai') {
+          foreach ($v in 'month', 'notes', 'start', 'clips-pictures', 'quick', 'wifi', 'sound', 'power', 'weather', 'menu', 'menu-start', 'welcome0', 'welcome1', 'welcome2', 'widget-ai', 'widget-memory', 'pill-timer', 'pill-remind', 'pill-next', 'pill-later', 'pill-rain', 'pill-leaving', 'settings-iphone', 'island-focus', 'island-timer', 'island-remind', 'island-next', 'island-rain', 'island-notice', 'island-mic', 'island-gear', 'pill-mic', 'island-claude', 'top-focus', 'top-timer', 'top-remind', 'top-next', 'settings-general', 'settings-look', 'settings-home', 'settings-search', 'settings-alerts', 'settings-keys', 'settings-feeds', 'settings-ai') {
             Start-Process out\smooth.exe -Wait -ArgumentList '--render', $v, "pictures\$v-pt.png", 'pt'
           }
           if (-not (Get-ChildItem pictures)) { throw 'No pictures' }

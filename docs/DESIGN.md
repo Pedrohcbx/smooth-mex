@@ -279,6 +279,14 @@ What needs a login or the network runs in Node.js, apart from Smooth (`docs/COMP
 with them, `platform/companion.rs` the process and the pipe, `shell/companion.rs` keeps it running. That thread sleeps until there is a message or
 something was not answered in time, and there is no process at all while every integration is off.
 
+## The iPhone
+
+`companion/src/iphone` answers HTTP on one address: that of this computer in the user's Tailscale network, which encrypts the way. No Tailscale, no
+server; the companion looks for it once a minute. It knows who may come in and puts files into the one folder it may write to. Everything else it asks
+of Smooth with a `data` message, and Smooth answers with the action `answer`. What may be asked is the list in `core/phone.rs`, and `shell/phone.rs`
+does it. Whether a phone may switch the computer off is decided there, not in the companion. Sleep and the like wait 30 seconds in the pill
+(`State::leaving`); if the computer slept in the meantime, nothing happens. `examples/iphone.rs` is a trial of Bluetooth and no part of Smooth.
+
 ## What Claude may see
 
 `shell/share.rs` writes `now.json` once a minute and adds a line to `history.jsonl`, with the measurement `Tick::Watch` makes anyway. Claude starts
@@ -432,6 +440,7 @@ In `%LOCALAPPDATA%\Smooth` (or the folder in `SMOOTH_HOME`):
 | `config.anterior.toml` | the settings from before the last update, for `voltar-versao.cmd` |
 | `spotify.txt` | the sign-in to Spotify, sealed with DPAPI |
 | `taskbar.txt` | there only while the taskbar is hidden |
+| `iphone.log` | when a paired phone asked for what kind of thing, without contents |
 | `claude` | how the computer is doing, for Claude to read; there only while that is switched on |
 | `claude.json` | the last plan limits Claude Code reported |
 | `crash.txt` | the last panic, if there was one; it is not sent anywhere |
