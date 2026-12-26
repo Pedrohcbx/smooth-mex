@@ -2,7 +2,10 @@
 
 Written for those who use Smooth: what they will notice, in plain words.
 
-## Next
+## 0.6.0
+
+From 0.5.0, only this once: download `atualizar-smooth.cmd` of this version and open it, instead of the shortcut. It updates the Smooth that is installed.
+Later versions come with a button under *Settings → Updates*.
 
 ### New
 
@@ -72,16 +75,13 @@ Written for those who use Smooth: what they will notice, in plain words.
 - The updater renews the scripts too. The one of 0.5.0 cannot do that: download `atualizar-smooth.cmd` of this version and open it, only this once.
 - Smooth asks GitHub for new versions, after its start and once a day. Nothing is downloaded until you press the button.
   *Settings → Updates → Look by itself* turns that off.
+- `config.toml` has a `monitor` for each of `[[bar.groups]]` instead of `all_screens`. Older files are converted, and the one from before is kept
+  as `config.before.toml`.
 
 ### Fixed
 
 - Right after installing, the search finds Smooth and *Atualizar Smooth*. It took ten minutes before.
 - `atualizar-smooth.cmd` from the downloaded files updates the installed Smooth, not the downloaded one.
-
-### Changed
-
-- `config.toml` has a `monitor` for each of `[[bar.groups]]` instead of `all_screens`. Older files are converted, and the one from before is kept
-  as `config.before.toml`.
 
 ## 0.5.0
 
