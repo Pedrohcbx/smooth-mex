@@ -251,6 +251,13 @@ What needs a login or the network runs in Node.js, apart from Smooth (`docs/COMP
 with them, `platform/companion.rs` the process and the pipe, `shell/companion.rs` keeps it running. That thread sleeps until there is a message or
 something was not answered in time, and there is no process at all while every integration is off.
 
+## What Claude may see
+
+`shell/share.rs` writes `now.json` once a minute and adds a line to `history.jsonl`, with the measurement `Tick::Watch` makes anyway. Claude starts
+`companion/src/mcp.ts` itself. That process reads those two files, and Node.js lets it do nothing else: no network, no writing, no other folder.
+So nothing asks Smooth for anything, and a server that is wrong cannot do more than show those files. They hold names of programs, never
+command lines, folders or titles. See `docs/CLAUDE-MCP.md`.
+
 ## Hiding
 
 What a screen shows of each group is one of three things (`Side` in `shell/overlay.rs`): all of it, only the pill, or nothing.
@@ -396,6 +403,7 @@ In `%LOCALAPPDATA%\Smooth` (or the folder in `SMOOTH_HOME`):
 | `config.X.Y.Z.toml` | the settings version X.Y.Z had when it was left |
 | `config.anterior.toml` | the settings from before the last update, for `voltar-versao.cmd` |
 | `taskbar.txt` | there only while the taskbar is hidden |
+| `claude` | how the computer is doing, for Claude to read; there only while that is switched on |
 | `claude.json` | the last plan limits Claude Code reported |
 | `crash.txt` | the last panic, if there was one; it is not sent anywhere |
 

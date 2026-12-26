@@ -616,8 +616,10 @@ impl App {
             }
             Tick::Watch => {
                 let r = &self.st.cfg.watch;
-                if r.any() {
-                    let _ = self.to.stats.send(jobs::Ask::Watch { gpu: r.gpu.limit > 0, processes: r.process.limit > 0 && !self.game });
+                let share = self.st.cfg.companion.claude;
+                if r.any() || share {
+                    let (gpu, processes) = (share || r.gpu.limit > 0, (share || r.process.limit > 0) && !self.game);
+                    let _ = self.to.stats.send(jobs::Ask::Watch { gpu, processes, share });
                     self.after(Tick::Watch, 60_000);
                 }
             }
@@ -1863,6 +1865,7 @@ impl App {
                     self.st.drafts.insert(f, TextBox::new(t));
                 }
                 self.st.autostart = crate::install::autostart();
+                self.st.node = os::companion::node().map(|p| p.to_string_lossy().into_owned());
                 (self.st.claude_ready, self.st.claude_tells) = (crate::install::claude_ready(), crate::install::claude_tells());
             }
             _ => {}
@@ -2070,7 +2073,11 @@ impl App {
         all.retain(|r| r.kind != Kind::Process || !r.what.eq_ignore_ascii_case(&front));
         let rules = self.st.cfg.watch;
         self.worth.retain(|w| rules.of(w.kind).limit > 0);
-        for r in self.watch.look(util::now(), &rules, &all) {
+        let news = self.watch.look(util::now(), &rules, &all);
+        if self.st.cfg.companion.claude && !news.is_empty() {
+            let _ = self.to.stats.send(jobs::Ask::Told(news.clone()));
+        }
+        for r in news {
             self.worth.retain(|w| (w.kind, &w.what) != (r.kind, &r.what));
             self.worth.push(r);
         }
@@ -2281,10 +2288,13 @@ impl App {
         if !was.bar.has(Island::Gpu) && now.bar.has(Island::Gpu) {
             self.gpu_asked = false;
         }
-        if was.companion != now.companion {
+        if was.companion.on() != now.companion.on() {
             let _ = self.to.mate.send(companion::Cmd::Want(now.companion.on()));
         }
-        if !was.watch.any() && now.watch.any() {
+        if was.companion.claude && !now.companion.claude {
+            let _ = self.to.stats.send(jobs::Ask::Unshare);
+        }
+        if !was.watch.any() && now.watch.any() || !was.companion.claude && now.companion.claude {
             self.later(Tick::Watch, 0);
         }
         if !was.bar.has(Island::Updates) && now.bar.has(Island::Updates) {

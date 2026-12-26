@@ -15,6 +15,18 @@ No seu PC, primeiro com `.\smooth.exe --try`. Se o Defender acusar, pare.
 7. Ligue **Não perturbe**: não deve vir aviso. Desligue.
 8. Escolha **Desligado** e abra o `settings.json`: não deve sobrar nada com `--claude-hook`, e o resto deve estar como antes.
 
+## Fase 7: o Claude vê o estado do PC
+
+No Sandbox dá para ver só os arquivos sendo criados e apagados. O resto é no seu PC, com Node.js 26.
+
+1. Em *Settings → Weather and accounts → Claude*, ligue **Let Claude look at this computer**. Em cerca de um minuto aparecem `now.json` e
+   `history.jsonl` em `%LOCALAPPDATA%\Smooth\claude`. Abra os dois no Bloco de Notas e confira que não há nada pessoal além de nomes de programas.
+2. Em **Claude Code**, clique em **Copy**, cole no Prompt de Comando e aperte Enter. Abra o Claude Code e pergunte "como está meu PC?".
+3. Compare a resposta com o Gerenciador de Tarefas. O uso é a média do último minuto.
+4. Peça "feche o programa que mais usa memória": pelo Smooth ele não consegue, porque só há ferramentas de leitura.
+5. Saia do Smooth, espere quatro minutos e pergunte de novo: ele deve dizer que o Smooth não está aberto.
+6. Desligue a opção: a pasta `claude` some.
+
 ## Fase 4: companheiro em Node.js
 
 O Sandbox serve para quase tudo aqui; só não vem com Node, então comece por ele sem instalar nada.
