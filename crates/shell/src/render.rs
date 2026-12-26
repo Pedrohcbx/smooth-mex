@@ -10,6 +10,7 @@ use smooth_core::config::{Agents, Config, Island};
 use smooth_core::date::Date;
 use smooth_core::edit::TextBox;
 use smooth_core::feeds::{Sky, Town, Weather};
+use smooth_core::gear::{Charge, Kind};
 use smooth_core::ics::Event;
 use smooth_core::release::{Release, Version};
 use smooth_core::removal::{Entry, Remove};
@@ -93,6 +94,12 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             What::Home
         }
         "music" => What::Music,
+        "heart" => {
+            st.spotify = Account::On;
+            st.track.as_mut()?.app = "Spotify.exe".into();
+            st.liked = st.track.as_ref().map(|t| (t.title.clone(), t.artist.clone(), String::new()));
+            What::Music
+        }
         "island-music" => {
             st.events.clear();
             What::Island(Island::Music)
@@ -150,6 +157,12 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                 _ => What::Clips,
             }
         }
+        "shelf" | "shelf-empty" => {
+            if name == "shelf" {
+                shelve(st);
+            }
+            What::Shelf(Island::Pill)
+        }
         "about" => What::Settings(Page::About),
         // The bar tells of a new version, and so do the settings.
         "bar-update" | "settings-updates" => {
@@ -195,7 +208,18 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                     "agent" => st.agents = Some(vec![agent("Dark theme for the settings", Phase::Question)]),
                     "agents" => st.agents = Some(vec![agent("Dark theme for the settings", Phase::Working), agent("Release notes", Phase::Working)]),
                     "code" => {}
+                    "shelf" => shelve(st),
+                    "drop" => st.dragging = true,
                     "volume" => st.volume_until = Some(soon),
+                    "mic" => {
+                        st.mic.muted = true;
+                        st.notice = Some(Notice { until: soon, ..mic_notice(st) });
+                    }
+                    "gear" => {
+                        let g = &st.gear[0];
+                        let icon = IconRef::Glyph(crate::views::bar::gear_glyph(g.kind));
+                        st.notice = Some(Notice { icon, title: g.name.clone(), body: crate::views::bar::connected(g), act: Act::None, until: soon, tint: None, urgent: false })
+                    }
                     "timer" | "focus" => st.timer = Some(Timer { total: 1500, ends: Instant::now() + Duration::from_secs(1112), paused: None, focus: true }),
                     _ => {}
                 }
@@ -205,7 +229,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                 }
                 if mode == "next" {
                     st.events[0].start = st.now + 720;
-                } else if matches!(mode, "idle" | "later" | "rain" | "remind" | "timer" | "focus" | "notice") {
+                } else if matches!(mode, "shelf" | "drop" | "idle" | "later" | "rain" | "remind" | "timer" | "focus" | "notice" | "mic" | "gear" | "claude") {
                     st.events.clear();
                 }
                 match mode {
@@ -216,9 +240,18 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                         }
                     }
                     "notice" => {
-                        st.notice = Some(Notice { icon: IconRef::Glyph(crate::ui::g::FOCUS), title: smooth_core::i18n::tr("Focus is over").into(), body: "25 min".into(), act: Act::None, until: soon })
+                        st.notice = Some(Notice {
+                            icon: IconRef::Glyph(crate::ui::g::FOCUS),
+                            title: smooth_core::i18n::tr("Focus is over").into(),
+                            body: "25 min".into(),
+                            act: Act::None,
+                            until: soon,
+                            tint: None,
+                            urgent: false,
+                        })
                     }
-                    "idle" => st.own.clear(),
+                    "claude" => st.asks.push(Ask { phase: Phase::Approval, project: "smooth".into(), window: st.wins.first().map(|w| w.hwnd) }),
+                    "idle" | "shelf" | "drop" => st.own.clear(),
                     _ => {}
                 }
                 match place {
@@ -230,6 +263,13 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             _ => return None,
         },
     }])
+}
+
+/// Files put aside, one of which is gone.
+fn shelve(st: &mut State) {
+    let files = [r"C:\Windows\Web\Screen\img105.jpg", r"C:\Windows\notepad.exe", r"C:\Windows\win.ini", r"C:\Windows\Fonts", r"D:\Photos\Harbour at night.jpg"].map(String::from);
+    st.shelf.add(&files);
+    st.shelf.looked(&files, &files[4..]);
 }
 
 /// Somebody has been copying for a while; the pictures are the ones Windows comes with.
@@ -458,6 +498,27 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], scale: f32) -> Result<(u32, u
     Ok((pw, ph, px))
 }
 
+/// A made-up song.
+pub fn track(cover: Option<Arc<Pixels>>) -> os::media::Track {
+    os::media::Track {
+        app: "MSEdge".into(),
+        title: "Northern Lights".into(),
+        artist: "The Quiet Hours".into(),
+        cover,
+        playing: true,
+        position: 83.0,
+        duration: 214.0,
+        at: Instant::now(),
+        can_next: true,
+        can_prev: true,
+        can_seek: true,
+        shuffle: Some(true),
+        repeat: Some(smooth_core::player::Repeat::One),
+        players: vec!["MSEdge".into(), "Notes".into()],
+        picked: None,
+    }
+}
+
 /// A made-up day, so that every view has something to show.
 fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     let mut cfg = Config::default();
@@ -561,23 +622,7 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     let cover = Arc::new(Pixels { w: 96, h: 96, bgra: cover });
     let tint = smooth_core::color::accent(&cover.rgba());
     st.cover = Some((cover.clone(), Bitmap::new(96, 96, cover.bgra.clone()), tint));
-    st.track = Some(os::media::Track {
-        app: "MSEdge".into(),
-        title: "Northern Lights".into(),
-        artist: "The Quiet Hours".into(),
-        cover: Some(cover),
-        playing: true,
-        position: 83.0,
-        duration: 214.0,
-        at: Instant::now(),
-        can_next: true,
-        can_prev: true,
-        can_seek: true,
-        shuffle: Some(true),
-        repeat: Some(smooth_core::player::Repeat::One),
-        players: vec!["MSEdge".into(), "Notes".into()],
-        picked: None,
-    });
+    st.track = Some(track(Some(cover)));
     let dev = |id: &str, name: &str, h| os::audio::Device { id: id.into(), name: name.into(), headphones: h };
     let ses = |exe: &str, volume, muted| os::audio::Session { exe: exe.into(), volume, muted, playing: true };
     st.sound = os::audio::Sound {
@@ -593,7 +638,7 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
         ],
     };
     let wifi = |s: &str, signal, secure, known, connected| os::net::Wifi { ssid: s.into(), signal, secure, known, connected, profile: String::new() };
-    let bt = |n: &str, connected, battery| os::net::Bluetooth { name: n.into(), connected, battery };
+    let bt = |n: &str, connected, battery, kind| os::net::Bluetooth { name: n.into(), connected, battery, kind };
     st.net = os::net::Net {
         online: true,
         name: "Lighthouse".into(),
@@ -604,8 +649,11 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
         networks: vec![wifi("Lighthouse", 90, true, true, true), wifi("Harbour Guest", 70, false, false, false), wifi("Library", 40, true, false, false)],
         blocked: false,
         failed: Some("Harbour Guest".into()),
-        devices: vec![bt("Headphones", true, Some(80)), bt("Keyboard", false, None)],
+        devices: vec![bt("Headphones", true, Some(80), Kind::Headphones), bt("Keyboard", false, None, Kind::Other)],
     };
+    st.mic.there = true;
+    st.pads = vec![Some(Charge::Medium)];
+    st.gear = st.find_gear();
     st.wifi_ask = Some("Library".into());
     st.battery = Some(os::power::Battery { percent: 78, charging: false, plugged: false, saver: false, minutes: Some(312) });
     st.screens = vec![os::power::Screen { monitor: 1, level: 0.7 }];

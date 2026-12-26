@@ -1,10 +1,13 @@
 //! Doing what was asked for.
 use crate::app::{file, App, Tick};
+use crate::companion::Cmd;
 use crate::jobs;
 use crate::overlay::{grows_from, Slot};
+use crate::spotify::{Did, Trouble};
 use crate::state::*;
 use crate::surface::{Poke, STEP};
 use crate::views::topic;
+use smooth_core::config::Agents;
 use smooth_core::date::Date;
 use smooth_core::edit::TextBox;
 use smooth_core::i18n::tr;
@@ -37,6 +40,9 @@ impl App {
             if self.is_island(n, at.slot) {
                 return self.choose_group(i);
             }
+        }
+        if !matches!(a, Act::MicKey) {
+            self.record(false);
         }
         match a {
             Act::None | Act::Slide(_) => {}
@@ -127,6 +133,11 @@ impl App {
                 }
             }
             Act::Window(h) => {
+                if self.st.notice.as_ref().is_some_and(|n| matches!(n.act, Act::Window(w) if w == h)) {
+                    self.st.notice = None;
+                    self.dirty |= topic::PILL;
+                }
+                self.seen(h);
                 self.close(false);
                 wins::activate(h);
             }
@@ -181,6 +192,15 @@ impl App {
             }
             Act::Paste(id) => self.paste(id),
             Act::StashCopy(id) => self.copy_item(id),
+            Act::ShelfCopy(id) => self.copy_shelved(id),
+            Act::ShelfRemove(id) => {
+                self.st.shelf.remove(id);
+                self.shelf_changed();
+            }
+            Act::ShelfClear => {
+                self.st.shelf.clear();
+                self.shelf_changed();
+            }
             Act::Sort(s) => self.sort_clips(s),
             Act::Edit(p) => self.draw_on(p),
             Act::StashPin(id) => {
@@ -311,6 +331,8 @@ impl App {
                 let _ = self.to.audio.send(audio::Cmd::ToggleMute);
                 self.dirty |= topic::SOUND;
             }
+            Act::Mic => self.act_mic(),
+            Act::MicKey => self.record(!self.st.recording),
             Act::MuteApp(exe, on) => {
                 for s in self.st.sound.sessions.iter_mut().filter(|s| s.exe == exe) {
                     s.muted = on;
@@ -377,6 +399,12 @@ impl App {
             }
             Act::Set(f) => self.set(|c| f(c)),
             Act::Arrange(a) => self.arrange(a, at.monitor),
+            Act::Mate(name, action) => {
+                let _ = self.to.mate.send(Cmd::Act(name.into(), action.into()));
+            }
+            Act::MateAgain => {
+                let _ = self.to.mate.send(Cmd::Retry);
+            }
             Act::Autostart(on) => {
                 if let Err(e) = crate::install::set_autostart(on) {
                     self.say(tr("That did not work"), &e.message());
@@ -407,6 +435,43 @@ impl App {
                 }
                 self.st.claude_ready = crate::install::claude_ready();
                 self.dirty |= topic::VIEW | topic::LIMITS;
+            }
+            Act::Spotify(true) => {
+                self.set_field(None);
+                if !self.st.cfg.feeds.spotify.is_empty() && self.st.spotify == Account::Off {
+                    self.st.spotify = Account::Waiting;
+                    self.expect();
+                    crate::spotify::sign_in(&self.link, self.st.cfg.feeds.spotify.clone());
+                }
+                self.dirty |= topic::VIEW;
+            }
+            Act::Spotify(false) => self.sign_out(),
+            Act::Like => {
+                if let (Some(on), Some(t), false) = (self.st.likes(), &self.st.track, self.st.liking) {
+                    let song = crate::spotify::Shown { title: t.title.clone(), artist: t.artist.clone(), seconds: t.duration };
+                    let out = self.st.liked.as_ref().filter(|_| on).map(|l| l.2.clone());
+                    self.st.liking = true;
+                    crate::spotify::like(&self.link, self.st.cfg.feeds.spotify.clone(), song, out);
+                    self.dirty |= topic::MEDIA;
+                }
+            }
+            Act::AskDrop(i) => {
+                if i < self.st.asks.len() {
+                    self.st.asks.remove(i);
+                }
+                self.dirty |= topic::PILL;
+            }
+            Act::ClaudeTells(what) => {
+                match crate::install::claude_tell(what) {
+                    Ok(()) if what != Agents::Off => self.say("Claude Code", tr("Connected. It counts from the next session you start.")),
+                    Ok(()) => {}
+                    Err(e) => self.say(tr("That did not work"), &e),
+                }
+                self.st.claude_tells = crate::install::claude_tells();
+                if self.st.claude_tells == Agents::Off {
+                    self.st.asks.clear();
+                }
+                self.dirty |= topic::VIEW | topic::PILL;
             }
             Act::ColorPicker => {
                 self.close(false);
@@ -620,8 +685,36 @@ impl App {
                     self.set(|c| c.bar.new_layout(&text));
                 }
             }
-            Field::Name | Field::LayoutName | Field::Font | Field::Github => self.set_field(None),
+            Field::Name | Field::LayoutName | Field::Font | Field::Github | Field::Spotify => self.set_field(None),
         }
+    }
+    pub fn sign_out(&mut self) {
+        crate::spotify::sign_out();
+        (self.st.spotify, self.st.liked, self.st.liking) = (Account::Off, None, false);
+        self.dirty |= topic::VIEW | topic::MEDIA;
+    }
+    /// What came of a sign-in or of a click on the heart.
+    pub fn spotify(&mut self, r: Result<Did, Trouble>) {
+        // Signed out in the meantime: nobody waits for it any more.
+        if self.st.spotify == Account::Off {
+            return;
+        }
+        self.st.liking = false;
+        match r {
+            Ok(Did::SignedIn) => {
+                self.st.spotify = Account::On;
+                self.say(tr("Spotify is connected"), "");
+            }
+            Ok(Did::Saved(s, uri)) => self.st.liked = Some((s.title, s.artist, uri)),
+            Ok(Did::Removed) => self.st.liked = None,
+            Err(t) => {
+                if t == Trouble::Over || self.st.spotify == Account::Waiting {
+                    self.sign_out();
+                }
+                self.say(if self.st.spotify == Account::Off { tr("Spotify is not connected") } else { tr("That did not work") }, t.words());
+            }
+        }
+        self.dirty |= topic::VIEW | topic::MEDIA;
     }
     /// Fields that hold a setting take effect when they are left.
     pub fn commit_field(&mut self) {
@@ -640,6 +733,8 @@ impl App {
                 let name = t.trim_end_matches('/').rsplit(['/', '@']).next().unwrap_or("").to_string();
                 self.set(|c| c.feeds.github = name)
             }
+            Field::Spotify if t.is_empty() || smooth_core::spotify::is_client(&t) => self.set(|c| c.feeds.spotify = t),
+            Field::Spotify => self.say(tr("That is not a Client ID"), tr("It has 32 letters and digits, on the page of your app at Spotify")),
             _ => {}
         }
     }

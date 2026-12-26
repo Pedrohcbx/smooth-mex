@@ -129,7 +129,7 @@ fn choice(ui: &mut Ui, i: &StashItem, q: Rect, radius: f32, n: usize) {
     let s = ui.spot(q, &label, radius, Act::Paste(i.id));
     s.role = Role::Radio(on);
     s.alt = Act::Open(What::Menu(Menu::Stash(i.id)));
-    s.take = Some(i.id);
+    s.take = Some(Take::Stash(i.id));
 }
 fn row(ui: &mut Ui, i: &StashItem, r: Rect, n: usize) {
     let (st, c) = (ui.st, ui.c);
@@ -367,7 +367,7 @@ pub fn shot(ui: &mut Ui) {
     }
     let s = ui.spot(a, &format!("{}: {}", tr("Screenshot"), tr("Draw on it")), 18.0, Act::Edit(p.into()));
     s.alt = Act::Open(What::Menu(Menu::Stash(i.id)));
-    s.take = Some(i.id);
+    s.take = Some(Take::Stash(i.id));
     // Light over it would only dull the picture.
     s.glow = None;
     let keep = if i.pinned { (g::UNPIN, tr("Unpin")) } else { (g::PIN, tr("Keep")) };

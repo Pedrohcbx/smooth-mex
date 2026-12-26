@@ -44,5 +44,9 @@ jobs:
         run: |
           tr -d '\r' < SHA256SUMS.txt | sha256sum --check --strict
           test "$(wc -l < SHA256SUMS.txt)" -eq 4
+      # One file for the companion, because a release has no folders.
+      - run: |
+          (cd out && zip -qr companion.zip companion && sha256sum companion.zip >> SHA256SUMS.txt)
+          rm -r out/companion
       # Uploaded as a draft first, and shown only when every file is there.
       - run: gh release create "v$VERSION" out/* --target "$GITHUB_SHA" --title "Smooth $VERSION" --notes-file notes.md

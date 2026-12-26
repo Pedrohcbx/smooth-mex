@@ -4,7 +4,7 @@ use crate::app::{App, Tick};
 use crate::overlay::{Cargo, Carried, Panel, Slot};
 use crate::state::*;
 use crate::surface::{Place, Poke};
-use crate::ui::Role;
+use crate::ui::{g, Role};
 use crate::uia::Ask;
 use crate::views::topic;
 use crate::win::{self, Button, Ev};
@@ -12,6 +12,7 @@ use smooth_core::config::{Align, Edge, Group, Island};
 use smooth_core::edit::{Move, TextBox};
 use smooth_core::i18n::tr;
 use smooth_core::layout::{drop_index, move_item};
+use smooth_core::shortcut::Shortcut;
 use smooth_core::{rect, Rect};
 use smooth_platform::{audio, clipboard, keys, util, wins};
 use std::sync::atomic::Ordering::Relaxed;
@@ -31,7 +32,7 @@ pub enum Grab {
         x: f32,
         y: f32,
         drag: Option<String>,
-        take: Option<u64>,
+        take: Option<Take>,
     },
     /// The slider and its box, and whether it is one of the thick ones.
     Slide(Slide, Rect, bool),
@@ -126,14 +127,14 @@ impl App {
                 self.point(n, Some((x, y)));
                 self.point_clip();
             }
-            Grab::Press { slot, place, x: px, y: py, take: Some(id), button: Button::Left, .. } => {
+            Grab::Press { slot, place, x: px, y: py, take: Some(what), button: Button::Left, .. } => {
                 if (x - px).hypot(y - py) > TAKE_DRAG {
-                    let (id, slot, place, scale) = (*id, *slot, *place, self.screens[n].scale * self.screens[n].surface(*slot).map_or(1.0, |s| s.zoom));
+                    let (what, slot, place, scale) = (*what, *slot, *place, self.screens[n].scale * self.screens[n].surface(*slot).map_or(1.0, |s| s.zoom));
                     self.grab = Grab::None;
                     self.squeeze(n, slot, false);
                     self.feel(n, slot, place, None);
                     self.point(n, None);
-                    self.take_out(id, scale);
+                    self.take_out(what, scale);
                 }
             }
             Grab::Press { slot, place, x: px, y: py, drag, button, .. } => {
@@ -796,6 +797,7 @@ impl App {
         self.slide_to(&Slide::App(exe), v.clamp(0.0, 1.0));
     }
     fn volume_shown(&mut self) {
+        self.st.notice = None;
         self.st.volume_until = Some(Instant::now() + Duration::from_millis(1500));
         self.dirty |= topic::SOUND | topic::PILL;
     }
@@ -863,7 +865,7 @@ impl App {
         self.st.drafts[&f].text != before
     }
     pub fn typed(&mut self, c: char) {
-        if c.is_control() || win::held(VK_CONTROL) && !win::held(VK_MENU) {
+        if self.st.recording || c.is_control() || win::held(VK_CONTROL) && !win::held(VK_MENU) {
             return;
         }
         if self.shown.menu.is_some() {
@@ -895,7 +897,30 @@ impl App {
 
     // The keyboard.
 
+    /// The next keys are the new shortcut for the microphone.
+    fn recorded(&mut self, k: VIRTUAL_KEY) {
+        let held = [VK_CONTROL, VK_MENU, VK_SHIFT].map(win::held);
+        let new = match k {
+            VK_ESCAPE => return self.record(false),
+            VK_DELETE | VK_BACK if held == [false; 3] => String::new(),
+            _ => match Shortcut::new(held[0], held[1], held[2], k.0) {
+                Some(s) => s.to_string(),
+                // Not all of them are down yet, or it is one that others need.
+                None => return,
+            },
+        };
+        self.st.recording = false;
+        self.set(|c| c.general.mic_key = new);
+        // The same ones again are no change, but have to be taken again.
+        self.mic_key();
+        if self.st.mic_key_taken {
+            self.say(tr("Another program has these keys"), tr("Choose others"));
+        }
+    }
     fn key_down(&mut self, k: u16) {
+        if self.st.recording {
+            return self.recorded(VIRTUAL_KEY(k));
+        }
         let k = VIRTUAL_KEY(k);
         let (ctrl, shift) = (win::held(VK_CONTROL), win::held(VK_SHIFT));
         if self.shown.panel.is_none() && self.shown.menu.is_none() && self.desk().is_none() {
@@ -1302,14 +1327,22 @@ impl App {
 
     // Dragging from other programs.
 
-    pub fn dragged(&mut self, h: isize, at: Option<(i32, i32)>) {
+    pub fn dragged(&mut self, h: isize, at: Option<(i32, i32)>, files: bool) {
         let Some(n) = self.index(h) else { return };
         match at {
             Some((x, y)) => {
                 self.at_the_edge(n);
                 let (x, y) = self.screens[n].point(x, y);
-                let on_pill = matches!(self.screens[n].hit(&self.st, x, y), Some((Slot::Bar(Island::Pill), _)));
-                if on_pill && self.shown.panel.is_none() && self.st.cfg.home.stash {
+                let over = match self.screens[n].hit(&self.st, x, y) {
+                    Some((Slot::Bar(i), _)) => Some(i),
+                    _ => None,
+                };
+                if files {
+                    // The music lies nearer to most windows than the bar does.
+                    if let Some(i) = over.filter(|i| matches!(i, Island::Pill | Island::Music) && self.shown.panel.is_none() && !self.st.cfg.bar.tucked(*i)) {
+                        self.show_shelf(n, i);
+                    }
+                } else if over == Some(Island::Pill) && self.shown.panel.is_none() && self.st.cfg.home.stash {
                     (self.st.tab, self.st.day) = (Tab::Stash, self.st.today());
                     if let (m, Some(r)) = (self.screens[n].m.id, self.screens[n].island(Island::Pill)) {
                         self.open_soft(What::Home, m, r);
@@ -1320,12 +1353,17 @@ impl App {
             None => self.after(Tick::Unhover, 350),
         }
     }
-    pub fn dropped(&mut self, _h: isize, files: Vec<String>, text: Option<String>) {
+    pub fn dropped(&mut self, h: isize, files: Vec<String>, text: Option<String>) {
         use smooth_core::stash::StashKind;
         if !files.is_empty() {
-            self.keep(StashKind::Files(files));
+            if let Some(n) = self.index(h) {
+                self.shelve(n, &files);
+            }
         } else if let Some(t) = text.filter(|t| !t.trim().is_empty()) {
             self.keep(StashKind::Text(t));
+            if self.panel().is_none() {
+                self.notice(IconRef::Glyph(g::STASH), tr("Stash"), "", Act::Open(What::Clips));
+            }
         }
         self.after(Tick::Unhover, 1200);
     }

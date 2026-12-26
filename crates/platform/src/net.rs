@@ -1,11 +1,15 @@
 //! Connection, Wi-Fi networks, Bluetooth.
 use crate::Post;
+use smooth_core::gear::{kind, Kind};
+use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::mpsc::{channel, Sender};
+use std::sync::Arc;
 use std::time::Duration;
 use windows::core::*;
 use windows::Devices::Bluetooth::*;
 use windows::Devices::Enumeration::*;
 use windows::Devices::Radios::*;
+use windows::Foundation::TypedEventHandler;
 use windows::Networking::Connectivity::*;
 use windows::Win32::Foundation::*;
 use windows::Win32::NetworkManagement::WiFi::*;
@@ -26,6 +30,7 @@ pub struct Bluetooth {
     pub name: String,
     pub connected: bool,
     pub battery: Option<u8>,
+    pub kind: Kind,
 }
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Net {
@@ -50,6 +55,8 @@ pub enum Cmd {
     Refresh,
     /// Look around for networks and devices.
     Scan,
+    /// Only the Bluetooth devices, which are known anyway.
+    Devices,
     WifiPower(bool),
     BluetoothPower(bool),
     Connect(String, Option<String>),
@@ -194,24 +201,71 @@ fn profile(ssid: &str, password: &str) -> String {
     format!("<?xml version=\"1.0\"?><WLANProfile xmlns=\"http://www.microsoft.com/networking/WLAN/profile/v1\"><name>{s}</name><SSIDConfig><SSID><name>{s}</name></SSID></SSIDConfig><connectionType>ESS</connectionType><connectionMode>{mode}</connectionMode><MSM><security>{security}</security></MSM></WLANProfile>")
 }
 
+const CONNECTED: &HSTRING = h!("System.Devices.Aep.IsConnected");
+/// A number, however wide it is written down.
+fn number(v: &IInspectable) -> Option<u32> {
+    use windows::Foundation::IReference;
+    let wide = || v.cast::<IReference<u32>>().ok()?.Value().ok();
+    let half = || v.cast::<IReference<u16>>().ok()?.Value().ok().map(u32::from);
+    let byte = || v.cast::<IReference<u8>>().ok()?.Value().ok().map(u32::from);
+    half().or_else(byte).or_else(wide)
+}
+/// Say when a paired device comes or goes. Nothing is searched for, and nothing runs in between.
+fn watch(selector: Result<HSTRING>, tx: &Sender<Cmd>, asked: &Arc<AtomicBool>) -> Result<()> {
+    let props: windows_collections::IIterable<HSTRING> = vec![CONNECTED.clone()].into();
+    let w = DeviceInformation::CreateWatcherAqsFilterAndAdditionalProperties(&selector?, &props)?;
+    let tell = |tx: &Sender<Cmd>, asked: &Arc<AtomicBool>| {
+        let (tx, asked) = (tx.clone(), asked.clone());
+        move || {
+            // One look answers any number of changes.
+            if !asked.swap(true, SeqCst) {
+                let _ = tx.send(Cmd::Devices);
+            }
+            Ok(())
+        }
+    };
+    // All that are known already come first, one by one; the end of that is enough. A new one is told by its connection.
+    w.Added(&TypedEventHandler::new(|_, _| Ok(())))?;
+    let t = tell(tx, asked);
+    w.EnumerationCompleted(&TypedEventHandler::new(move |_, _| t()))?;
+    let t = tell(tx, asked);
+    w.Updated(&TypedEventHandler::new(move |_, _| t()))?;
+    let t = tell(tx, asked);
+    w.Removed(&TypedEventHandler::new(move |_, _| t()))?;
+    w.Start()?;
+    // Keep it: the events die with the object.
+    std::mem::forget(w);
+    Ok(())
+}
+
 fn paired() -> Vec<Bluetooth> {
-    const CONNECTED: &HSTRING = h!("System.Devices.Aep.IsConnected");
+    const CLASS: [&str; 2] = ["System.Devices.Aep.Bluetooth.Cod.Major", "System.Devices.Aep.Bluetooth.Cod.Minor"];
+    const LOOKS: [&str; 2] = ["System.Devices.Aep.Bluetooth.Le.Appearance.Category", "System.Devices.Aep.Bluetooth.Le.Appearance.Subcategory"];
     const BATTERY: &HSTRING = h!("{104EA319-6EE2-4701-BD47-8DDBF425BBE5} 2");
     let ask = |selector: Result<HSTRING>| -> Result<Vec<Bluetooth>> {
-        let props: windows_collections::IIterable<HSTRING> = vec![CONNECTED.clone()].into();
+        let props: windows_collections::IIterable<HSTRING> = [vec![CONNECTED.clone()], CLASS.iter().chain(&LOOKS).map(|s| HSTRING::from(*s)).collect()].concat().into();
         let all = DeviceInformation::FindAllAsyncAqsFilterAndAdditionalProperties(&selector?, &props)?.join()?;
         Ok(all
             .into_iter()
             .filter_map(|d| {
                 let on = d.Properties().ok()?.Lookup(CONNECTED).ok().and_then(|v| v.cast::<windows::Foundation::IReference<bool>>().ok()?.Value().ok()).unwrap_or(false);
-                Some(Bluetooth { name: d.Name().ok()?.to_string(), connected: on, battery: None })
+                let pair = |names: [&str; 2]| {
+                    let [a, b] = names.map(|n| d.Properties().ok()?.Lookup(&HSTRING::from(n)).ok().and_then(|v| number(&v)));
+                    Some((a?, b.unwrap_or(0)))
+                };
+                Some(Bluetooth { name: d.Name().ok()?.to_string(), connected: on, battery: None, kind: kind(pair(CLASS), pair(LOOKS)) })
             })
             .collect())
     };
     let mut out = ask(BluetoothDevice::GetDeviceSelectorFromPairingState(true)).unwrap_or_default();
     for d in ask(BluetoothLEDevice::GetDeviceSelectorFromPairingState(true)).unwrap_or_default() {
         match out.iter_mut().find(|o| o.name == d.name) {
-            Some(o) => o.connected |= d.connected,
+            Some(o) => {
+                o.connected |= d.connected;
+                if o.kind == Kind::Other {
+                    o.kind = d.kind;
+                }
+            }
             None => out.push(d),
         }
     }
@@ -251,7 +305,7 @@ pub fn start(post: Post<Net>) -> Sender<Cmd> {
         for kind in [RadioKind::WiFi, RadioKind::Bluetooth] {
             if let Some(r) = radio(kind) {
                 let send = own.clone();
-                let _ = r.StateChanged(&windows::Foundation::TypedEventHandler::new(move |_, _| {
+                let _ = r.StateChanged(&TypedEventHandler::new(move |_, _| {
                     let _ = send.send(Cmd::Refresh);
                     Ok(())
                 }));
@@ -259,11 +313,16 @@ pub fn start(post: Post<Net>) -> Sender<Cmd> {
                 std::mem::forget(r);
             }
         }
+        let asked = Arc::new(AtomicBool::new(false));
+        // Without Bluetooth, or with a broken driver, there is nothing to hear about.
+        let _ = watch(BluetoothDevice::GetDeviceSelectorFromPairingState(true), &own, &asked);
+        let _ = watch(BluetoothLEDevice::GetDeviceSelectorFromPairingState(true), &own, &asked);
         let mut net = Net::default();
         let mut last = None;
         let mut cmd = Cmd::Refresh;
         loop {
             let scan = matches!(cmd, Cmd::Scan);
+            let devices = scan || matches!(cmd, Cmd::Devices);
             match cmd {
                 Cmd::WifiPower(on) => power(RadioKind::WiFi, on),
                 Cmd::BluetoothPower(on) => power(RadioKind::Bluetooth, on),
@@ -307,7 +366,15 @@ pub fn start(post: Post<Net>) -> Sender<Cmd> {
                         Err(e) => net.blocked = e == ERROR_ACCESS_DENIED.0,
                     }
                 }
-                net.devices = if net.bluetooth == Some(true) { paired() } else { vec![] };
+            }
+            if devices {
+                // Before the look, so that what changes during it is asked for again.
+                asked.store(false, SeqCst);
+            }
+            if net.bluetooth != Some(true) {
+                net.devices.clear();
+            } else if devices {
+                net.devices = paired();
             }
             if last.as_ref() != Some(&net) {
                 last = Some(net.clone());
