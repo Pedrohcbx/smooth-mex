@@ -269,6 +269,9 @@ impl App {
         let codes = kept != st.stash.items.len();
         st.open_calendars();
         st.screen = store::load(&file("screen.json"));
+        if crate::spotify::connected() {
+            st.spotify = Account::On;
+        }
         st.battery = power::battery();
         (st.claude_ready, st.claude_tells) = (crate::install::claude_ready(), crate::install::claude_tells());
         st.autostart = crate::install::autostart();
@@ -1152,6 +1155,7 @@ impl App {
                 st.github = v;
                 self.dirty |= topic::GITHUB;
             }
+            Msg::Spotify(r) => self.spotify(r),
             Msg::Releases(v) => {
                 let again = if v.is_some() { 24 * 60 } else { 60 };
                 match v {
@@ -1861,7 +1865,7 @@ impl App {
             }
             What::Settings(_) => {
                 let c = &self.st.cfg;
-                for (f, t) in [(Field::Name, &c.general.name), (Field::LayoutName, &c.bar.layout), (Field::Font, &c.look.font), (Field::Github, &c.feeds.github)] {
+                for (f, t) in [(Field::Name, &c.general.name), (Field::LayoutName, &c.bar.layout), (Field::Font, &c.look.font), (Field::Github, &c.feeds.github), (Field::Spotify, &c.feeds.spotify)] {
                     self.st.drafts.insert(f, TextBox::new(t));
                 }
                 self.st.autostart = crate::install::autostart();

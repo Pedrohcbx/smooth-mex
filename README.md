@@ -30,6 +30,7 @@ three speeds.
 
 **The island at the top** has the music, with the cover and a live sound wave, and what goes on right now: a timer, a reminder, what starts within
 the hour, rain on its way. It is there only while it has something to show. Click it and it grows into the player, which also has the volume of the app that plays.
+Once you have connected Spotify, a heart there saves the song to your library.
 
 **The pill** in the middle shows what matters now: what comes next today, a
 notification, a volume change, a microphone or camera in use, a login code to copy. Click it and it becomes the home panel:
@@ -144,13 +145,14 @@ time at rest comes from reading the load for the islands every two seconds, and 
 
 ## Privacy
 
-There is no telemetry and no account. One question is on from the start, and can be switched off: whether there is a new version. Everything else goes over
+There is no telemetry and no account of ours. One question is on from the start, and can be switched off: whether there is a new version. Everything else goes over
 the network only after you switch it on. This is all of it, always encrypted:
 
 | What for | What is sent, and where |
 |---|---|
 | Weather | what you type to find your town, to `geocoding-api.open-meteo.com`, then its coordinates, to `api.open-meteo.com` |
 | GitHub activity | the user name you enter, to `github.com`, for its public contributions page |
+| Saving songs to Spotify | the sign-in happens in your browser at `accounts.spotify.com`, which Smooth then asks for a key, and for a new one when it is needed. A click on the heart asks `api.spotify.com` what is playing and saves that song. Nothing is sent without a click |
 | Calendars | a request to each `.ics` address you add |
 | AI plan limits | a request to each `https://` address you add, if any |
 | Telling you about new versions; off under *Settings → Updates* | a request for the list of releases of this fork to `api.github.com`, 40 seconds after the start and once a day |

@@ -56,6 +56,12 @@ baixar a última versão deste fork. O `smooth.exe` não baixa nada.
 leva nome, conta nem identificador, só a versão do Smooth (`User-Agent`), e o GitHub vê o endereço IP, como em qualquer site. O botão abre o
 `atualizar-smooth.cmd` pelo Windows, com os avisos de sempre; quem baixa, confere e troca é ele.
 
+**Curtir no Spotify:** só depois de conectar em *Configurações → Clima e contas* e só com um clique no coração. `shell/src/spotify.rs` abre o
+navegador em `accounts.spotify.com`, espera a volta em `127.0.0.1` numa porta livre por no máximo 5 minutos e fecha a porta em seguida. Depois usa `POST`
+em `accounts.spotify.com/api/token` e `GET`, `PUT` e `DELETE` em `api.spotify.com`, sempre por `https`. O fluxo é OAuth com PKCE, sem client secret,
+e pede só `user-read-currently-playing` e `user-library-modify`. O refresh token fica em `spotify.txt`, protegido por DPAPI; o access token fica só na
+memória. Com cabeçalho de autorização, `platform/src/web.rs` não segue redirecionamentos.
+
 ## Arquivos
 
 Os dados ficam em `%LOCALAPPDATA%\Smooth` (`platform/src/util.rs:39`; `SMOOTH_HOME` muda o lugar).

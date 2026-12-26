@@ -202,6 +202,12 @@ program, and `core/player.rs` puts the two together. If they do not fit there is
 announce changes to us, so it is read every 0.9 seconds, and only while the player, the pill's panel or the sound settings are open. The wheel changes this
 volume only over the slider, because over the closed island it tucks the music away.
 
+The heart needs Spotify's own service (`shell/spotify.rs`, `core/spotify.rs`), with the client id of an app the user has made there. There is no secret in the
+program, so the sign-in uses PKCE and comes back to a port of this computer that is open only meanwhile. Windows tells what a song is called, not which one it is
+for Spotify, and the account may be playing on a phone. So a click first asks what is playing, and saves only if title, artist and length agree. The
+library is never read: that would take one more permission and a question for every song. So the heart is full only for what was saved just now.
+After 180 days Spotify wants a new sign-in; the sealed one is then thrown away and the pill says so.
+
 Shuffle and repeat are there only if the player says that others may change them. A click asks for the opposite of what the player says at that moment, and the
 button changes when the player announces it, so it never claims what did not happen. Which app is shown is up to Windows until one is chosen. A
 chosen app that stopped and names no title makes way for another, or the island would go and take the way to choose with it; it is tried again
@@ -402,6 +408,7 @@ In `%LOCALAPPDATA%\Smooth` (or the folder in `SMOOTH_HOME`):
 | `stash` | the pictures that were copied |
 | `config.X.Y.Z.toml` | the settings version X.Y.Z had when it was left |
 | `config.anterior.toml` | the settings from before the last update, for `voltar-versao.cmd` |
+| `spotify.txt` | the sign-in to Spotify, sealed with DPAPI |
 | `taskbar.txt` | there only while the taskbar is hidden |
 | `claude` | how the computer is doing, for Claude to read; there only while that is switched on |
 | `claude.json` | the last plan limits Claude Code reported |

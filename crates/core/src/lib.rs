@@ -21,6 +21,7 @@ pub mod removal;
 pub mod search;
 pub mod share;
 pub mod shortcut;
+pub mod spotify;
 pub mod stash;
 pub mod store;
 pub mod tasks;

@@ -220,6 +220,12 @@ fn media(ui: &mut Ui, r: Rect) {
         ui.p.icon(g::DOWN, rect(b.x + 28.0, b.y, 12.0, b.h), 9.0, c.dim);
         ui.spot(b, tr("Choose the player"), 14.0, Act::Open(What::Menu(Menu::Player))).detail = st.app_name(&t.app);
     }
+    if let Some(on) = st.likes() {
+        let b = top.cut_right(32.0);
+        let b = rect(b.x + 2.0, b.y, 28.0, 28.0);
+        ui.p.icon(if on { g::HEART_FULL } else { g::HEART }, b, 15.0, if on { tint.mix(c.text, 0.3) } else { c.dim.alpha(if st.liking { 0.4 } else { 1.0 }) });
+        ui.spot(b, tr("Save to your Spotify library"), 14.0, Act::Like).role = Role::Toggle(on);
+    }
     ui.text(&t.title, rect(top.x, top.y, top.w, 21.0), 14.5, 600, c.text);
     ui.text(if t.artist.is_empty() { tr("Unknown artist") } else { &t.artist }, rect(top.x, top.y + 20.0, top.w, 18.0), 12.5, 400, c.dim);
     let keys = a.cut_bottom(32.0);

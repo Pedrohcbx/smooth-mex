@@ -127,6 +127,8 @@ pub enum Field {
     WifiPassword,
     Town,
     Github,
+    /// The client id of the user's app there.
+    Spotify,
     Calendar,
     /// A file or address with limits.
     Limits,
@@ -215,6 +217,10 @@ pub enum Act {
     Day(Date),
     Month,
     EventDelete(usize),
+    /// Sign in to Spotify, or out and forget the sign-in.
+    Spotify(bool),
+    /// Put the song into the library of Spotify, or take it out again.
+    Like,
     Field(Field),
     Submit(Field),
     Slide(Slide),
@@ -408,6 +414,15 @@ pub enum Pill {
     Idle,
 }
 
+/// The sign-in to Spotify.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Account {
+    Off,
+    /// The browser is open for it.
+    Waiting,
+    On,
+}
+
 pub struct State {
     pub cfg: Config,
     /// The screens there are, the main one first. Some may have nothing on them.
@@ -447,6 +462,11 @@ pub struct State {
     /// What Windows Update says at its own icon, with how long it is going to take.
     pub update_says: String,
     pub cover: Option<(Arc<Pixels>, Rc<Bitmap>, Option<Color>)>,
+    pub spotify: Account,
+    /// The song put into the library last: title, artist, and what Spotify calls it.
+    pub liked: Option<(String, String, String)>,
+    /// Spotify has been asked to and has not answered yet.
+    pub liking: bool,
     pub levels: [f32; os::audio::BANDS],
     pub sound: os::audio::Sound,
     pub net: os::net::Net,
@@ -567,6 +587,9 @@ impl State {
             mate_time: String::new(),
             update_says: String::new(),
             cover: None,
+            spotify: Account::Off,
+            liked: None,
+            liking: false,
             levels: Default::default(),
             sound: Default::default(),
             net: Default::default(),
@@ -699,6 +722,12 @@ impl State {
         let i = smooth_core::player::sound_of(app, self.app(app).map_or("", |a| &a.target), &exes)?;
         self.sound.sessions.get(i)
     }
+    /// Can the song on show be put into the library of Spotify? `Some(true)`: it was, a moment ago. Whether it had been there
+    /// before is not known, as the library is never read.
+    pub fn likes(&self) -> Option<bool> {
+        let t = self.track.as_ref().filter(|t| self.spotify == Account::On && smooth_core::spotify::is_app(&t.app))?;
+        Some(self.liked.as_ref().is_some_and(|l| l.0 == t.title && l.1 == t.artist))
+    }
     /// Does this group belong on that screen?
     pub fn on(&self, g: &Group, monitor: isize) -> bool {
         let keys: Vec<_> = self.displays.iter().map(|d| d.key.as_str()).collect();
@@ -821,6 +850,21 @@ impl State {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn the_heart_is_for_spotify_alone() {
+        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true });
+        let track = crate::render::track;
+        st.track = Some(os::media::Track { app: "Spotify.exe".into(), ..track(None) });
+        assert_eq!(st.likes(), None, "none without a sign-in");
+        st.spotify = Account::On;
+        assert_eq!(st.likes(), Some(false));
+        st.liked = Some(("Northern Lights".into(), "The Quiet Hours".into(), "spotify:track:a".into()));
+        assert_eq!(st.likes(), Some(true));
+        st.track = Some(os::media::Track { title: "Another".into(), ..st.track.take().unwrap() });
+        assert_eq!(st.likes(), Some(false));
+        st.track = Some(os::media::Track { app: "MSEdge".into(), ..track(None) });
+        assert_eq!(st.likes(), None);
+    }
     #[test]
     fn a_reminder_goes_before_the_timer() {
         let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true });

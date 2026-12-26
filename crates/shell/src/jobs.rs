@@ -60,6 +60,7 @@ pub enum Msg {
     Towns(Vec<Town>),
     Events(Vec<Event>),
     Github(Vec<(Date, u8, u32)>),
+    Spotify(Result<crate::spotify::Did, crate::spotify::Trouble>),
     /// The published versions, if they could be read.
     Releases(Option<Vec<Release>>),
     Updates(os::updates::Found),

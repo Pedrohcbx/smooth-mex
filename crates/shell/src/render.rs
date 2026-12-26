@@ -94,6 +94,12 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             What::Home
         }
         "music" => What::Music,
+        "heart" => {
+            st.spotify = Account::On;
+            st.track.as_mut()?.app = "Spotify.exe".into();
+            st.liked = st.track.as_ref().map(|t| (t.title.clone(), t.artist.clone(), String::new()));
+            What::Music
+        }
         "island-music" => {
             st.events.clear();
             What::Island(Island::Music)
@@ -473,6 +479,27 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], scale: f32) -> Result<(u32, u
     Ok((pw, ph, px))
 }
 
+/// A made-up song.
+pub fn track(cover: Option<Arc<Pixels>>) -> os::media::Track {
+    os::media::Track {
+        app: "MSEdge".into(),
+        title: "Northern Lights".into(),
+        artist: "The Quiet Hours".into(),
+        cover,
+        playing: true,
+        position: 83.0,
+        duration: 214.0,
+        at: Instant::now(),
+        can_next: true,
+        can_prev: true,
+        can_seek: true,
+        shuffle: Some(true),
+        repeat: Some(smooth_core::player::Repeat::One),
+        players: vec!["MSEdge".into(), "Notes".into()],
+        picked: None,
+    }
+}
+
 /// A made-up day, so that every view has something to show.
 fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     let mut cfg = Config::default();
@@ -576,23 +603,7 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     let cover = Arc::new(Pixels { w: 96, h: 96, bgra: cover });
     let tint = smooth_core::color::accent(&cover.rgba());
     st.cover = Some((cover.clone(), Bitmap::new(96, 96, cover.bgra.clone()), tint));
-    st.track = Some(os::media::Track {
-        app: "MSEdge".into(),
-        title: "Northern Lights".into(),
-        artist: "The Quiet Hours".into(),
-        cover: Some(cover),
-        playing: true,
-        position: 83.0,
-        duration: 214.0,
-        at: Instant::now(),
-        can_next: true,
-        can_prev: true,
-        can_seek: true,
-        shuffle: Some(true),
-        repeat: Some(smooth_core::player::Repeat::One),
-        players: vec!["MSEdge".into(), "Notes".into()],
-        picked: None,
-    });
+    st.track = Some(track(Some(cover)));
     let dev = |id: &str, name: &str, h| os::audio::Device { id: id.into(), name: name.into(), headphones: h };
     let ses = |exe: &str, volume, muted| os::audio::Session { exe: exe.into(), volume, muted, playing: true };
     st.sound = os::audio::Sound {

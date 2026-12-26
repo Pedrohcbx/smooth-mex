@@ -271,6 +271,21 @@ scripts. Dali em diante, tudo é pelo botão ou pelo atalho.
 5. Em **Tarefas**, escreva `dentista amanhã às 15h30`: deve entrar no dia e na hora certos.
 6. No Iniciar, escreva `temporizador 10`: deve oferecer um temporizador de 10 minutos.
 
+# Curtir no Spotify
+
+Precisa de Premium e do seu app no painel do Spotify, com o Redirect URI `http://127.0.0.1:3000/callback`. Se o Defender ou o firewall avisar algo, pare.
+
+1. Em *Configurações → Clima e contas → Música*, cole o **Client ID** (nunca o Client secret) e aperte Enter. Um texto errado é recusado com aviso.
+2. Clique em **Conectar**: o navegador abre no Spotify. A tela deve pedir só para ver o que está tocando e para mudar a biblioteca. Aceite.
+3. A página diz que pode ser fechada, e as configurações mostram **Desconectar**.
+4. Toque uma música que não esteja nas curtidas e abra o player: há um coração vazio. Clique: ele enche, e a música aparece nas Músicas Curtidas.
+5. Clique de novo: ela sai das curtidas. O coração sempre começa vazio, mesmo em música já curtida; clicar nela não estraga nada.
+6. Toque um vídeo no navegador e escolha o navegador no player: o coração some.
+7. Troque de música e clique logo em seguida: ou salva a que aparece, ou avisa que o Spotify está em outra. Nunca salva outra.
+8. Saia e abra o Smooth: continua conectado. Abra `%LOCALAPPDATA%\Smooth\spotify.txt`: deve começar com `dpapi:`.
+9. Desligue a internet e clique no coração: aparece um aviso, e nada trava.
+10. Clique em **Desconectar**: o coração some e o `spotify.txt` também. Conecte de novo e, desta vez, cancele no navegador: volta a **Conectar**.
+
 # Microfone, fones e saída de som
 
 Precisa do modo completo: no modo de teste o Smooth não assume teclas, e o atalho não funciona.
