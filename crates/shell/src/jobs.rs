@@ -56,6 +56,7 @@ pub enum Msg {
     Github(Vec<(Date, u8, u32)>),
     Updates(os::updates::Found),
     Watched(Vec<Reading>),
+    Companion(crate::companion::News),
     Limits(Vec<Plan>, Found),
     /// The threads of T3 Code, if they could be read.
     Agents(Option<Vec<Agent>>),

@@ -221,6 +221,12 @@ between two looks, sleep for example, starts the time again. `Tick::Watch` measu
 list of processes is read only when the rule for them is on and no game runs. The program in front is never told about. What is found during
 a game, in full screen or while it should be quiet waits until that is over. Nothing of this is written down or sent.
 
+## The companion
+
+What needs a login or the network runs in Node.js, apart from Smooth (`docs/COMPANION.md`). `core/companion.rs` has the messages and what is wrong
+with them, `platform/companion.rs` the process and the pipe, `shell/companion.rs` keeps it running. That thread sleeps until there is a message or
+something was not answered in time, and there is no process at all while every integration is off.
+
 ## Hiding
 
 What a screen shows of each group is one of three things (`Side` in `shell/overlay.rs`): all of it, only the pill, or nothing.

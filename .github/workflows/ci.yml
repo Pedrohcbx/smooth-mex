@@ -35,6 +35,20 @@ jobs:
           key: check-${{ hashFiles('Cargo.lock') }}
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked --keep-going
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 26.15.1
+          package-manager-cache: false
+      - name: The companion
+        working-directory: companion
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          if ($LASTEXITCODE) { throw 'npm ci' }
+          npm run check
+          if ($LASTEXITCODE) { throw 'npm run check' }
+          npm test
+          if ($LASTEXITCODE) { throw 'npm test' }
+          "SMOOTH_NODE=$((Get-Command node.exe).Source)" | Add-Content $env:GITHUB_ENV
       - run: cargo test --workspace --locked
 
   # The program for trying it out. Nothing is published: it stays with this run.
@@ -57,8 +71,11 @@ jobs:
         run: |
           New-Item -ItemType Directory out | Out-Null
           Copy-Item target\release\smooth.exe, *.cmd out
-          $sums = Get-ChildItem out | ForEach-Object { "$((Get-FileHash $_ -Algorithm SHA256).Hash.ToLower())  $($_.Name)" }
+          $sums = Get-ChildItem out -File | ForEach-Object { "$((Get-FileHash $_ -Algorithm SHA256).Hash.ToLower())  $($_.Name)" }
           $sums | Set-Content -Encoding ascii out\SHA256SUMS.txt
+          # Text files, which an installed Node.js runs. Without its tests and tools.
+          New-Item -ItemType Directory out\companion | Out-Null
+          Copy-Item companion\src, companion\package.json out\companion -Recurse
           $sums
           "### SHA-256", '```', $sums, '```' | Add-Content $env:GITHUB_STEP_SUMMARY
       - name: Updating and going back work, and a failure changes nothing
@@ -69,6 +86,7 @@ jobs:
           $installed = "$env:LOCALAPPDATA\Programs\Smooth"
           $p = Start-Process out\smooth.exe -ArgumentList '--install' -PassThru
           if (-not $p.WaitForExit(60000)) { throw 'Installing did not end' }
+          if (-not (Test-Path "$installed\companion\src\integrations\test.ts")) { throw 'The companion was not installed' }
           $missing = 'Smooth', 'Atualizar Smooth'
           foreach ($i in 1..15) {
             Start-Sleep 2
