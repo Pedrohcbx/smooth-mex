@@ -10,6 +10,19 @@ Written for those who use Smooth: what they will notice, in plain words.
   the clock stays while it is off. There is a button in the quick settings, too, and *Settings → Shortcuts* has other keys, or none.
 - Connect headphones or a controller, and Smooth says so, with the battery if the device tells. The quick settings keep showing it.
 - The sound output is closer: right-click the music, or click the volume while the pill shows it. The sound settings of Windows are one click from there.
+- When Windows has an update waiting, a small island with two arrows appears. Click it to see what it is and how long Windows expects it
+  to take, with a button to Windows Update. It asks only what Windows has already found and installs nothing itself. If you have used
+  Smooth before, switch it on under *Settings → Bar → Windows updates*.
+- Where the bar lies over the windows, it keeps to the page: open a panel at the side of the browser, a messenger for example, and the bar
+  moves next to it instead of covering what you write. Its islands say less there if they have to, and none is left out.
+  *Settings → Bar → Keep to the page*.
+- The bar can stand at the left or the right of its edge, for when it covers what you write: *Settings → Bar → Along the edge*.
+- The weather can have an island of its own, to be put anywhere: the temperature now, and the days to come when you click it. The clock no
+  longer shows it then. *Settings → Bar → Weather*, once a town is chosen.
+- An island for the graphics card, with its temperature and load. It comes from NVIDIA's driver; without one the island is not there.
+  *Settings → Bar → Graphics card*.
+- The pill tells when the graphics card stays hot, a disk is nearly full, memory runs short, or a program in the background keeps the
+  processor busy. Limits, how long it has to last and when it is told again are under *Settings → Notifications → This computer*.
 - With more than one screen, *Settings → Bar* says where the bar and every group of islands is: on every screen, on the main one, or on one of
   them. While a screen is not connected, its islands are on the main one.
 - The open player has a volume of its own. It is that of the app that plays, such as Spotify, and leaves the volume of Windows and of every

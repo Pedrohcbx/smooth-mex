@@ -9,6 +9,7 @@ use smooth_core::ics::{self, Event};
 use smooth_core::removal::Remove;
 use smooth_core::stash::{is_shot, Picture, StashKind};
 use smooth_core::usage::{self, Plan};
+use smooth_core::watch::{Kind, Reading};
 use smooth_platform as os;
 use smooth_platform::image::Pixels;
 use smooth_platform::util::{data_dir, hwnd, thread, to_local};
@@ -58,6 +59,8 @@ pub enum Msg {
     Towns(Vec<Town>),
     Events(Vec<Event>),
     Github(Vec<(Date, u8, u32)>),
+    Updates(os::updates::Found),
+    Watched(Vec<Reading>),
     Limits(Vec<Plan>, Found),
     /// The threads of T3 Code, if they could be read.
     Agents(Option<Vec<Agent>>),
@@ -192,18 +195,37 @@ fn keep_picture(p: &Pixels, png: Option<&[u8]>, from: &str) -> Option<Copied> {
     })
 }
 
-/// Measures the computer when asked: `Some(true)` also lists what takes the most memory, `Some(false)` processor.
-pub fn stats(link: &Link) -> Sender<Option<bool>> {
-    let (tx, rx) = channel::<Option<bool>>();
+pub enum Ask {
+    /// For the islands. `top`: `Some(true)` also lists what takes the most memory, `Some(false)` processor.
+    Show { top: Option<bool>, gpu: bool },
+    /// For what is worth a word, see `core/watch.rs`.
+    Watch { gpu: bool, processes: bool },
+}
+/// Measures the computer when asked.
+pub fn stats(link: &Link) -> Sender<Ask> {
+    let (tx, rx) = channel::<Ask>();
     let link = link.clone();
     thread("stats", move || {
         let mut s = os::stats::Sampler::default();
-        while let Ok(mut top) = rx.recv() {
-            while let Ok(t) = rx.try_recv() {
-                top = t;
+        // Shares of the processor are taken between two looks, and the two do not look at the same time.
+        let mut watch = os::stats::Sampler::default();
+        let mut card = os::gpu::Reader::default();
+        while let Ok(first) = rx.recv() {
+            let (mut show, mut look) = (None, None);
+            for a in std::iter::once(first).chain(rx.try_iter()) {
+                match a {
+                    Ask::Show { top, gpu } => show = Some((top, gpu)),
+                    Ask::Watch { gpu, processes } => look = Some((gpu, processes)),
+                }
             }
-            let now = s.sample();
-            link.send(Msg::Stats(now, top.map(|m| s.top(6, m))));
+            if let Some((top, gpu)) = show {
+                let mut now = s.sample();
+                now.gpu = gpu.then(|| card.read()).flatten();
+                link.send(Msg::Stats(now, top.map(|m| s.top(6, m))));
+            }
+            if let Some((gpu, processes)) = look {
+                link.send(Msg::Watched(readings(&mut watch, gpu.then(|| card.read()).flatten(), processes)));
+            }
         }
     });
     tx
@@ -212,6 +234,20 @@ pub fn stats(link: &Link) -> Sender<Option<bool>> {
 pub fn pads(link: &Link) {
     let link = link.clone();
     thread("controllers", move || link.send(Msg::Pads(os::pads::list())));
+}
+
+fn readings(s: &mut os::stats::Sampler, gpu: Option<os::gpu::Gpu>, processes: bool) -> Vec<Reading> {
+    let now = s.sample();
+    let part = |a: u64, b: u64| if b > 0 { a as f32 * 100.0 / b as f32 } else { 0.0 };
+    let mut v = vec![Reading { kind: Kind::Memory, what: String::new(), value: part(now.mem_used, now.mem_total) }];
+    v.extend(now.disks.iter().map(|d| Reading { kind: Kind::Disk, what: d.letter.into(), value: part(d.total.saturating_sub(d.free), d.total) }));
+    v.extend(gpu.map(|g| Reading { kind: Kind::Gpu, what: String::new(), value: g.temp }));
+    if processes {
+        let cores = std::thread::available_parallelism().map_or(1, |n| n.get()) as f32;
+        let busy = s.top(usize::MAX, false).into_iter().map(|p| Reading { kind: Kind::Process, what: p.exe, value: p.most * cores * 100.0 });
+        v.extend(busy.filter(|r| r.value >= 10.0));
+    }
+    v
 }
 
 static APPS: AtomicU64 = AtomicU64::new(0);
@@ -327,6 +363,21 @@ pub fn calendars(link: &Link, urls: Vec<String>) {
         }
         all.sort_by_key(|e| e.start);
         link.send(Msg::Events(all));
+    });
+}
+static LOOKING: AtomicBool = AtomicBool::new(false);
+/// What Windows Update has found so far. Without an answer the last one stays.
+pub fn updates(link: &Link) {
+    if LOOKING.swap(true, SeqCst) {
+        return;
+    }
+    let link = link.clone();
+    thread("updates", move || {
+        let found = os::updates::look();
+        LOOKING.store(false, SeqCst);
+        if let Ok(f) = found {
+            link.send(Msg::Updates(f));
+        }
     });
 }
 fn hash(s: &str) -> u64 {

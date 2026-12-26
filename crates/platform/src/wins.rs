@@ -2,6 +2,7 @@
 use crate::util::{file_stem, hwnd, id, process_path, text};
 use crate::Post;
 use smooth_core::layout::land;
+use smooth_core::layout::Sides;
 use smooth_core::{rect, Rect};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -389,13 +390,40 @@ pub fn reaches(h: isize, monitor: isize, (l, t, r, b): (i32, i32, i32, i32)) -> 
         if IsZoomed(w).as_bool() && MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST).0 as isize != monitor {
             return false;
         }
-        let mut q = RECT::default();
-        // Without the invisible edges that are there to be grabbed.
-        if DwmGetWindowAttribute(w, DWMWA_EXTENDED_FRAME_BOUNDS, &mut q as *mut _ as _, size_of::<RECT>() as u32).is_err() && GetWindowRect(w, &mut q).is_err() {
-            return false;
-        }
-        q.left < r && q.right > l && q.top < b && q.bottom > t
+        frame(h).is_some_and(|q| q.0 < r && q.2 > l && q.1 < b && q.3 > t)
     }
+}
+/// What is visible of a window, without the invisible edges that are there to be grabbed.
+pub fn frame(h: isize) -> Option<Sides> {
+    let mut q = RECT::default();
+    unsafe {
+        if DwmGetWindowAttribute(hwnd(h), DWMWA_EXTENDED_FRAME_BOUNDS, &mut q as *mut _ as _, size_of::<RECT>() as u32).is_err() {
+            GetWindowRect(hwnd(h), &mut q).ok()?;
+        }
+    }
+    Some((q.left, q.top, q.right, q.bottom))
+}
+
+/// Browsers built on Chromium keep an empty window over every page they show, for screen readers. It says where the page is.
+const PAGE: &str = "Chrome_RenderWidgetHostHWND";
+/// Where the pages of a browser are. Nothing for other programs, or if the browser does not say.
+pub fn pages(h: isize) -> Vec<Sides> {
+    unsafe extern "system" fn add(h: HWND, l: LPARAM) -> BOOL {
+        unsafe {
+            let mut q = RECT::default();
+            if IsWindowVisible(h).as_bool() && class(h) == PAGE && GetWindowRect(h, &mut q).is_ok() && q.right > q.left && q.bottom > q.top {
+                (*(l.0 as *mut Vec<Sides>)).push((q.left, q.top, q.right, q.bottom));
+            }
+        }
+        true.into()
+    }
+    let mut all = vec![];
+    if class(hwnd(h)).starts_with("Chrome_WidgetWin") {
+        unsafe {
+            let _ = EnumChildWindows(Some(hwnd(h)), Some(add), LPARAM(&mut all as *mut _ as isize));
+        }
+    }
+    all
 }
 /// Windows itself says a full-screen game is running.
 pub fn game_running() -> bool {
@@ -406,7 +434,7 @@ pub fn game_running() -> bool {
 pub enum Change {
     /// Something appeared, disappeared, moved between desktops or was minimised.
     List,
-    /// The window in front moved or changed size; only with `FOLLOW`.
+    /// The window in front moved or changed size, or a page in it did; only with `FOLLOW`.
     Moved,
     /// A taskbar window of Explorer was shown.
     Taskbar,
@@ -436,7 +464,7 @@ pub fn watch(post: Post<Change>) {
             EVENT_SYSTEM_MOVESIZEEND => Change::Moved,
             EVENT_OBJECT_LOCATIONCHANGE => {
                 let now = Instant::now();
-                if unsafe { GetAncestor(h, GA_ROOT) } != h || MOVED.get().is_some_and(|t| now - t < MOVES) {
+                if unsafe { GetAncestor(h, GA_ROOT) } != h && class(h) != PAGE || MOVED.get().is_some_and(|t| now - t < MOVES) {
                     return;
                 }
                 MOVED.set(Some(now));
