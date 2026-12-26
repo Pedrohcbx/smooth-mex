@@ -93,8 +93,11 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             What::Home
         }
         "music" => What::Music,
+        "island-music" => {
+            st.events.clear();
+            What::Island(Island::Music)
+        }
         "menu-player" => What::Menu(Menu::Player),
-        "island-music" => What::Island(Island::Music),
         "menu-music" | "menu-layouts" | "settings-bar" => {
             let display =
                 |id, label: &str| os::util::Monitor { id, name: String::new(), x: 0, y: 0, w: 1920, h: 1080, scale: 1.0, primary: id == 1, key: format!("{label}:{id}"), label: label.into() };
@@ -180,8 +183,10 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         _ => match name.split_once('-') {
             Some(("settings", p)) => What::Settings(page(p)?),
             Some(("widget", i)) => What::Widget(island(i)?),
-            Some(("pill", mode)) => {
-                if mode != "music" {
+            Some((place @ ("pill" | "island" | "top"), mode)) => {
+                // `island-…` is the one at the top, `top-…` the panel it grows into.
+                st.cfg.bar.switch(Island::Music, place != "pill");
+                if mode != "music" && !(place != "pill" && matches!(mode, "timer" | "next" | "rain")) {
                     st.track = None;
                 }
                 let soon = Instant::now() + Duration::from_secs(60);
@@ -191,7 +196,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                     "agents" => st.agents = Some(vec![agent("Dark theme for the settings", Phase::Working), agent("Release notes", Phase::Working)]),
                     "code" => {}
                     "volume" => st.volume_until = Some(soon),
-                    "timer" => st.timer = Some(Timer { total: 1500, ends: Instant::now() + Duration::from_secs(1112), paused: None, focus: true }),
+                    "timer" | "focus" => st.timer = Some(Timer { total: 1500, ends: Instant::now() + Duration::from_secs(1112), paused: None, focus: true }),
                     _ => {}
                 }
                 st.cfg.alerts.agents = Agents::All;
@@ -200,8 +205,27 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                 }
                 if mode == "next" {
                     st.events[0].start = st.now + 720;
+                } else if matches!(mode, "idle" | "later" | "rain" | "remind" | "timer" | "focus" | "notice") {
+                    st.events.clear();
                 }
-                What::Island(Island::Pill)
+                match mode {
+                    "remind" => st.own[0].start = st.now,
+                    "rain" => {
+                        if let Some(w) = &mut st.weather {
+                            w.hours[2] = (18, 16.0, Sky::Rain, 70.0);
+                        }
+                    }
+                    "notice" => {
+                        st.notice = Some(Notice { icon: IconRef::Glyph(crate::ui::g::FOCUS), title: smooth_core::i18n::tr("Focus is over").into(), body: "25 min".into(), act: Act::None, until: soon })
+                    }
+                    "idle" => st.own.clear(),
+                    _ => {}
+                }
+                match place {
+                    "pill" => What::Island(Island::Pill),
+                    "top" => What::Music,
+                    _ => What::Island(Island::Music),
+                }
             }
             _ => return None,
         },
@@ -617,7 +641,7 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     st.todos = [("Send the invoice", false), ("Water the plants", false), ("Book train tickets", true)].iter().map(|t| Todo { text: t.0.into(), done: t.1, day }).collect();
     let ev = |t: &str, place: &str, d: i64, m: i64, len: i64| Event { title: t.into(), place: place.into(), start: day.add(d).at(m), end: day.add(d).at(m + len), all_day: false };
     st.events = vec![ev("Design review", "Small room", 0, 990, 45), ev("Dinner with Ola", "", 0, 1140, 90), ev("Dentist", "", 2, 600, 30), ev("Release day", "", 4, 540, 60)];
-    st.own = vec![OwnEvent { title: "Call the bank".into(), start: day.at(17 * 60 + 30) }];
+    st.own = vec![OwnEvent::new("Call the bank".into(), day.at(17 * 60 + 30))];
     st.weather = Some(Weather {
         temp: 17.0,
         feels: 15.4,

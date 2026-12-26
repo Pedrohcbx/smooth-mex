@@ -281,6 +281,10 @@ pub struct Alerts {
     pub agents: Agents,
     /// Screenshots wait in the pill for a moment, to be dragged somewhere.
     pub shots: bool,
+    /// With nothing else to tell, the pill shows what comes later today.
+    pub later: bool,
+    /// Or that rain is on its way.
+    pub rain: bool,
     pub muted: Vec<String>,
 }
 
@@ -433,6 +437,10 @@ impl Bar {
     /// Is only the mark left of that island?
     pub fn tucked(&self, i: Island) -> bool {
         self.home(i).is_some_and(|k| self.groups[k].tucked)
+    }
+    /// Is there an island at the top, on its own and whole? What goes on is shown there then, and not in the pill.
+    pub fn on_top(&self) -> bool {
+        self.home(Island::Music).is_some_and(|k| self.groups[k].edge == Edge::Top && self.groups[k].can_tuck() && !self.groups[k].tucked)
     }
     /// Leave only the mark of an island, or bring it back.
     pub fn tuck(&mut self, i: Island, on: bool) {
@@ -634,7 +642,7 @@ impl Default for SearchCfg {
 }
 impl Default for Alerts {
     fn default() -> Self {
-        Self { do_not_disturb: false, in_pill: true, codes: true, seconds: 6, agents: Agents::Off, shots: true, muted: vec![] }
+        Self { do_not_disturb: false, in_pill: true, codes: true, seconds: 6, agents: Agents::Off, shots: true, later: true, rain: true, muted: vec![] }
     }
 }
 impl Default for Games {
@@ -814,6 +822,21 @@ mod tests {
         assert_eq!((g.float, g.hide), (false, Some(Hide::Covered)));
         let g = old("hide = \"covered\"\nislands = [\"music\", \"cpu\"]");
         assert_eq!((g.float, g.hide), (false, Some(Hide::Covered)));
+    }
+    #[test]
+    fn the_island_at_the_top_is_alone_there() {
+        use Island::*;
+        let changed = |f: fn(&mut Bar)| {
+            let mut b = Bar::default();
+            f(&mut b);
+            b.on_top()
+        };
+        assert!(Bar::default().on_top());
+        assert!(!changed(|b| b.tuck(Music, true)));
+        assert!(!changed(|b| b.switch(Music, false)));
+        assert!(!changed(|b| b.join(Cpu, 1, 0)));
+        assert!(!changed(|b| b.join(Music, 0, 0)));
+        assert!(!changed(|b| b.part(Music, Edge::Bottom, Align::Left, 0.0)));
     }
     #[test]
     fn every_group_has_its_screens() {
