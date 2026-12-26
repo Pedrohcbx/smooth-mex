@@ -163,6 +163,10 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
         }),
         Island::Music => {
             let on = st.live_on_top().and_then(|l| Some((told(st, &l)?, l)));
+            if st.track.is_none() && on.as_ref().is_none_or(|o| !o.1.alone()) {
+                // Whatever it says, there is one way to everything it has.
+                return st.cfg.bar.on_top().then(|| (on.map_or(tr("Open the island").into(), |o| o.0 .0), Act::Toggle(What::Music)));
+            }
             let (Some(song), true) = (song(st), on.as_ref().is_none_or(|o| !o.1.alone())) else {
                 // The panel opens where the island is.
                 return on.map(|((s, act), _)| (s, if matches!(act, Act::Toggle(What::Home)) { Act::Toggle(What::Music) } else { act }));
@@ -774,24 +778,41 @@ fn shelf(f: &mut Flow, st: &State) {
 /// The island at the top: what goes on, next to the music if there is any.
 fn top(f: &mut Flow, st: &State) {
     let on = st.live_on_top();
-    if let Some(l) = on.as_ref().filter(|l| l.alone() || st.track.is_none()) {
+    if let Some(l) = on.as_ref().filter(|l| l.alone() || st.track.is_none() && **l != Live::Shelf) {
         live(f, st, l);
-        if !l.alone() && *l != Live::Shelf {
+        if !l.alone() {
             shelf(f, st);
         }
         return;
     }
     if st.track.is_none() {
-        // Its panel is open on another screen.
-        f.gap(16.0);
-        f.icon(g::TIMER, 15.0, f.c.dim);
-        return f.gap(16.0);
+        idle(f, st);
+        return shelf(f, st);
     }
     music(f, st);
     if let Some(l) = on.filter(|l| *l != Live::Shelf) {
         beside(f, st, &l);
     }
     shelf(f, st);
+}
+/// Nothing goes on: what there is to open.
+fn idle(f: &mut Flow, st: &State) {
+    f.gap(16.0);
+    for (glyph, col) in super::tiles::closed(st) {
+        // The button after it has the files.
+        if glyph == g::FILE && !st.shelf.items.is_empty() {
+            continue;
+        }
+        f.icon(glyph, 14.0, col);
+        f.gap(12.0);
+    }
+    if let Some(w) = &st.weather {
+        f.text(sky_glyph(w.sky, w.day), 13.0, 400, f.c.text);
+        f.gap(5.0);
+        f.text(&degrees(st, w.temp), 12.5, 600, f.c.dim);
+        f.gap(12.0);
+    }
+    f.gap(4.0);
 }
 fn until(st: &State, e: &Coming) -> String {
     let min = (e.start - st.now + 59) / 60;

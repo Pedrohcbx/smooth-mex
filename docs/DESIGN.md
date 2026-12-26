@@ -196,7 +196,7 @@ order. The group with the apps is the bar itself. It takes its place first; the 
 one that finds none is left out. `hide` is the group's own rule, without it that of the bar counts. The sums are in `core/layout.rs`.
 
 A dragged island changes places in its row at once. Further from the edge it comes along with the pointer, and an outline shows where it would
-go; the settings change only when it is let go. Apps, clock and pill stay together. The music is there only while something can be played.
+go; the settings change only when it is let go. Apps, clock and pill stay together. The music is there only while something can be played, except on its own at the top.
 
 A group is on every screen, on the main one, or on one that `monitor` names by its model and where it is plugged in: what Windows numbers changes. One that
 is not connected is stood in for by the main one, and nothing is written, so everything is back in its place once it is. `layout::screen_of` decides.
@@ -376,7 +376,10 @@ A new kind needs a variant of `Live`, its rank in `State::live`, and what it loo
 music (`beside`) and in words (`told`). If it has to have the island to itself, `Live::alone` says so. For something to say once there is no
 need for that: `App::notice` takes a picture, two lines and what a click does, and lets a hidden island out.
 
-The island is there while `State::present` says so. Its panel shows the player, and below it what is in `extras` (`views/home.rs`).
+On its own at the top the island is always there, or its mark (`Bar::at_top`): what comes and goes is not found by those who do not know of it. With nothing
+to tell it shows a few signs (`idle`), and a click opens the same panel whatever it says, except where it asks something. The panel shows the player, and below
+it what is in `extras` (`views/home.rs`). The tiles there (`views/tiles.rs`) are never left out: one without anything to show says so, and leads to
+the setting that changes it. The graphics card is measured for them only while the panel is open.
 
 ## Reminders
 

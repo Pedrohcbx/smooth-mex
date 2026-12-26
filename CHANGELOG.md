@@ -15,8 +15,11 @@ Written for those who use Smooth: what they will notice, in plain words.
   the clock stays while it is off. There is a button in the quick settings, too, and *Settings → Shortcuts* has other keys, or none.
 - Connect headphones or a controller, and the island says so, with the battery if the device tells. The quick settings keep showing it.
 - The sound output is closer: right-click the music, or click the volume while the pill shows it. The sound settings of Windows are one click from there.
-- The island at the top is there for more than the music: a running timer or focus, a reminder, what starts within the hour, and rain on its way. With
-  music they stand next to it, without music the island comes for them alone. Click it for the timer, the reminder and the next event. Tucked
+- The island at the top is always there, also without music, and nothing it can do is hidden any more. Click it for the player, timer and focus, a line for
+  reminders, what comes next today, and a tile each for the shelf, the microphone, the sound output, headphones or controller, the weather, the graphics
+  card, Claude Code and Spotify. What is not set up yet leads to its setting.
+- It is there for more than the music: a running timer or focus, a reminder, what starts within the hour, and rain on its way. With
+  music they stand next to it, without music they have it to themselves. Tucked
   away, switched off or moved elsewhere, it leaves all that to the pill, as before.
 - Something you add with a time, such as *call Ana 15:00* or *take out the cake in 20 min*, now reminds you. It rings once and waits
   until you put it off for ten minutes or tick it off. An island that is hidden comes out for a minute.

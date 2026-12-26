@@ -125,15 +125,24 @@ fn items(st: &State, m: &Menu) -> Vec<Option<Item>> {
             }
             if which == Island::Music && st.sound.devices.len() > 1 {
                 // Where the music comes out, one click from the music.
-                for d in &st.sound.devices {
-                    let on = d.id == st.sound.device;
-                    let kind = if d.headphones { g::HEADPHONES } else { g::SPEAKER };
-                    v.push(i(if on { g::CHECK } else { kind }, &d.name, Act::Output(d.id.clone())));
-                }
-                v.push(i(g::SETTINGS, tr("Sound settings of Windows"), Act::Url("ms-settings:sound".into())));
+                v.extend(items(st, &Menu::Output));
                 v.push(None);
             }
             v.extend(items(st, &Menu::Bar));
+            v
+        }
+        Menu::Output => {
+            let kind = |on, headphones| {
+                if on {
+                    g::CHECK
+                } else if headphones {
+                    g::HEADPHONES
+                } else {
+                    g::SPEAKER
+                }
+            };
+            let mut v: Vec<_> = st.sound.devices.iter().map(|d| i(kind(d.id == st.sound.device, d.headphones), &d.name, Act::Output(d.id.clone()))).collect();
+            v.push(i(g::SETTINGS, tr("Sound settings of Windows"), Act::Url("ms-settings:sound".into())));
             v
         }
         Menu::Layouts => {

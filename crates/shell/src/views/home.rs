@@ -124,10 +124,12 @@ pub fn draw(ui: &mut Ui) {
 }
 
 /// The music on its own.
-pub fn player_size(st: &State) -> (f32, f32) {
+pub fn player_size(st: &State, ctx: Ctx) -> (f32, f32) {
     let music = st.track.as_ref().map(|_| media_height(st));
-    let more = extras(st).into_iter().map(|e| if e == Extra::Timer { 52.0 } else { 44.0 });
-    (400.0, music.into_iter().chain(more).map(|h| h + 8.0).sum::<f32>() + 12.0)
+    let more = extras(st);
+    let w = if more.is_empty() { 400.0 } else { 440.0 };
+    let h = music.into_iter().chain(more.iter().map(Extra::height)).map(|h| h + 8.0).sum::<f32>() + 12.0;
+    (w, h.min(ctx.h - 24.0))
 }
 pub fn player(ui: &mut Ui) {
     let mut a = ui.p.area().inset(10.0, 10.0);
@@ -136,30 +138,67 @@ pub fn player(ui: &mut Ui) {
         a.cut_top(8.0);
     }
     for e in extras(ui.st) {
+        let r = a.cut_top(e.height());
         match e {
-            Extra::Timer => timer(ui, a.cut_top(52.0)),
-            Extra::Reminder(i) => reminder(ui, a.cut_top(44.0), i),
-            Extra::Next(e) => next(ui, a.cut_top(44.0), &e),
+            Extra::Quiet => quiet(ui, r),
+            Extra::Timer => timer(ui, r),
+            Extra::Reminder(i) => reminder(ui, r, i),
+            Extra::Add => add(ui, r),
+            Extra::Next(e) => next(ui, r, e.as_ref()),
+            Extra::Tiles => super::tiles::draw(ui, r),
         }
         a.cut_top(8.0);
     }
 }
-/// What the island at the top shows below the music once it is open.
-#[derive(PartialEq)]
+/// What the island at the top shows below the music once it is open. All of it is always there, apart from a reminder that waits.
 enum Extra {
+    /// In place of the player.
+    Quiet,
     Reminder(usize),
     Timer,
-    Next(Coming),
+    /// Where a reminder is written down.
+    Add,
+    Next(Option<Coming>),
+    Tiles,
+}
+impl Extra {
+    fn height(&self) -> f32 {
+        match self {
+            Extra::Timer => 52.0,
+            Extra::Add => 38.0,
+            Extra::Tiles => super::tiles::height(),
+            _ => 44.0,
+        }
+    }
 }
 fn extras(st: &State) -> Vec<Extra> {
     if !st.cfg.bar.on_top() {
         return vec![];
     }
     let mut v = vec![];
+    v.extend(st.track.is_none().then_some(Extra::Quiet));
     v.extend(remind::waiting(&st.own, st.now).map(Extra::Reminder));
-    v.extend((st.timer.is_some() || st.track.is_none()).then_some(Extra::Timer));
-    v.extend(remind::soon(&st.events, &st.own, st.now).map(Extra::Next));
+    let next = remind::soon(&st.events, &st.own, st.now).or_else(|| remind::later(&st.events, &st.own, st.now));
+    v.extend([Extra::Timer, Extra::Add, Extra::Next(next), Extra::Tiles]);
     v
+}
+fn quiet(ui: &mut Ui, r: Rect) {
+    let c = ui.c;
+    ui.card(r);
+    let mut a = r.inset(10.0, 0.0);
+    ui.p.icon(g::PLAY, a.cut_left(20.0), 14.0, c.faint);
+    a.cut_left(8.0);
+    ui.text(tr("Nothing is playing"), a, 13.0, 400, c.dim);
+}
+fn add(ui: &mut Ui, mut r: Rect) {
+    let st = ui.st;
+    // Without a time it is a to-do, and this is where those went.
+    let n = st.todos.iter().filter(|t| !t.done).count();
+    if n > 0 {
+        ui.button(r.cut_right(64.0), Some(g::TODO), &n.to_string(), Kind::Normal, Act::Toggle(What::Home)).label = format!("{}: {n}", tr("To do"));
+        r.cut_right(8.0);
+    }
+    ui.field(r, Field::Todo, tr("Reminder: call Ana 15:00"), Some(g::BELL), 13.0);
 }
 fn reminder(ui: &mut Ui, r: Rect, i: usize) {
     let (st, c) = (ui.st, ui.c);
@@ -174,12 +213,15 @@ fn reminder(ui: &mut Ui, r: Rect, i: usize) {
     a.cut_right(8.0);
     ui.text(&e.title, a, 13.0, 600, c.text);
 }
-fn next(ui: &mut Ui, r: Rect, e: &Coming) {
+fn next(ui: &mut Ui, r: Rect, e: Option<&Coming>) {
     let (st, c) = (ui.st, ui.c);
     ui.card(r);
+    let says = e.map_or(tr("Nothing more today").to_string(), |e| format!("{}, {}", e.title, st.clock(minutes(e.start))));
+    ui.spot(r, &says, 16.0, Act::Toggle(What::Home));
     let mut a = r.inset(10.0, 7.0);
-    ui.p.icon(g::CALENDAR, a.cut_left(20.0), 15.0, c.accent);
+    ui.p.icon(g::CALENDAR, a.cut_left(20.0), 15.0, if e.is_some() { c.accent } else { c.faint });
     a.cut_left(8.0);
+    let Some(e) = e else { return ui.text(&says, a, 13.0, 400, c.dim) };
     ui.right(&st.clock(minutes(e.start)), a.cut_right(64.0), 12.5, 600, c.dim);
     a.cut_right(8.0);
     ui.text(&e.title, a, 13.0, 600, c.text);
@@ -225,6 +267,11 @@ fn media(ui: &mut Ui, r: Rect) {
         let b = rect(b.x + 2.0, b.y, 28.0, 28.0);
         ui.p.icon(if on { g::HEART_FULL } else { g::HEART }, b, 15.0, if on { tint.mix(c.text, 0.3) } else { c.dim.alpha(if st.liking { 0.4 } else { 1.0 }) });
         ui.spot(b, tr("Save to your Spotify library"), 14.0, Act::Like).role = Role::Toggle(on);
+    } else if st.spotify == Account::Off && smooth_core::spotify::is_app(&t.app) {
+        let b = top.cut_right(32.0);
+        let b = rect(b.x + 2.0, b.y, 28.0, 28.0);
+        ui.p.icon(g::HEART, b, 15.0, c.dim);
+        ui.spot(b, tr("Connect Spotify to save songs"), 14.0, Act::Open(What::Settings(Page::Feeds))).tip = Some(tr("Connect Spotify to save songs").into());
     }
     ui.text(&t.title, rect(top.x, top.y, top.w, 21.0), 14.5, 600, c.text);
     ui.text(if t.artist.is_empty() { tr("Unknown artist") } else { &t.artist }, rect(top.x, top.y + 20.0, top.w, 18.0), 12.5, 400, c.dim);

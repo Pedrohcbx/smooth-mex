@@ -473,9 +473,13 @@ impl Bar {
     pub fn tucked(&self, i: Island) -> bool {
         self.home(i).is_some_and(|k| self.groups[k].tucked)
     }
-    /// Is there an island at the top, on its own and whole? What goes on is shown there then, and not in the pill.
+    /// Is there an island at the top, on its own? It is always there then, or its mark is.
+    pub fn at_top(&self) -> bool {
+        self.home(Island::Music).is_some_and(|k| self.groups[k].edge == Edge::Top && self.groups[k].can_tuck())
+    }
+    /// Is it whole, too? What goes on is shown there then, and not in the pill.
     pub fn on_top(&self) -> bool {
-        self.home(Island::Music).is_some_and(|k| self.groups[k].edge == Edge::Top && self.groups[k].can_tuck() && !self.groups[k].tucked)
+        self.at_top() && !self.tucked(Island::Music)
     }
     /// Leave only the mark of an island, or bring it back.
     pub fn tuck(&mut self, i: Island, on: bool) {

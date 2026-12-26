@@ -10,6 +10,7 @@ pub mod settings;
 pub mod shelf;
 pub mod start;
 pub mod switcher;
+pub mod tiles;
 pub mod welcome;
 pub mod widgets;
 
@@ -82,8 +83,8 @@ pub fn topics(w: &What) -> u32 {
     use topic::*;
     match w {
         What::Island(I::Pill) => PILL | MEDIA | TIMER | NOTES | ICONS | AGENDA | CLOCK | SOUND | LISTS | WEATHER,
-        What::Island(I::Music) => LISTS | MEDIA | ICONS | PILL | TIMER | AGENDA | CLOCK | WEATHER,
-        What::Music => MEDIA | ICONS | SOUND | PILL | TIMER | AGENDA | CLOCK | EDIT,
+        What::Island(I::Music) => LISTS | MEDIA | ICONS | PILL | TIMER | AGENDA | CLOCK | WEATHER | SOUND,
+        What::Music => MEDIA | ICONS | SOUND | PILL | TIMER | AGENDA | CLOCK | EDIT | LISTS | NET | STATS | WEATHER | VIEW,
         What::Island(I::Status) => CLOCK | NET | SOUND | POWER | WEATHER | PRIVACY | RELEASES,
         What::Island(I::Apps) | What::Widget(I::Apps) => APPS | ICONS,
         What::Island(I::Memory | I::Cpu | I::Disk | I::Network | I::Gpu) | What::Widget(I::Gpu) => STATS,
@@ -184,7 +185,7 @@ pub fn size(st: &State, sh: &Shared, ctx: Ctx, w: &What) -> (f32, f32) {
     match w {
         What::Island(i) => bar::size(st, sh, ctx, *i),
         What::Home => home::size(st, ctx),
-        What::Music => home::player_size(st),
+        What::Music => home::player_size(st, ctx),
         What::Start => start::size(st, ctx),
         What::Code => bar::CODE_SIZE,
         What::Clips => clips::size(ctx),
