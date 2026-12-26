@@ -19,6 +19,7 @@ pub mod g {
     pub const POWER: char = '\u{E7E8}';
     pub const LOCK: char = '\u{E72E}';
     pub const MOON: char = '\u{E708}';
+    pub const SYNC: char = '\u{E895}';
     pub const RESTART: char = '\u{E777}';
     pub const SIGN_OUT: char = '\u{F3B1}';
     pub const PLAY: char = '\u{F5B0}';
@@ -188,6 +189,16 @@ pub struct Ctx {
     pub monitor: isize,
     pub w: f32,
     pub h: f32,
+    /// The part of its edge that the bar keeps to: `from, to`.
+    pub room: (f32, f32),
+    /// How little the islands of the bar say, so that all of them fit: 0 is everything, `TIGHTEST` only what counts.
+    pub tight: u8,
+}
+pub const TIGHTEST: u8 = 2;
+impl Ctx {
+    pub fn new(apps: usize, monitor: isize, w: f32, h: f32) -> Self {
+        Self { apps, monitor, w, h, room: (0.0, w), tight: 0 }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq)]
