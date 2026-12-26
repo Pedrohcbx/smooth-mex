@@ -12,6 +12,7 @@ use smooth_core::config::{Align, Edge, Group, Island};
 use smooth_core::edit::{Move, TextBox};
 use smooth_core::i18n::tr;
 use smooth_core::layout::{drop_index, move_item};
+use smooth_core::shortcut::Shortcut;
 use smooth_core::{rect, Rect};
 use smooth_platform::{audio, clipboard, keys, util, wins};
 use std::sync::atomic::Ordering::Relaxed;
@@ -749,6 +750,7 @@ impl App {
         self.slide_to(&Slide::App(exe), v.clamp(0.0, 1.0));
     }
     fn volume_shown(&mut self) {
+        self.st.notice = None;
         self.st.volume_until = Some(Instant::now() + Duration::from_millis(1500));
         self.dirty |= topic::SOUND | topic::PILL;
     }
@@ -816,7 +818,7 @@ impl App {
         self.st.drafts[&f].text != before
     }
     pub fn typed(&mut self, c: char) {
-        if c.is_control() || win::held(VK_CONTROL) && !win::held(VK_MENU) {
+        if self.st.recording || c.is_control() || win::held(VK_CONTROL) && !win::held(VK_MENU) {
             return;
         }
         if self.shown.menu.is_some() {
@@ -848,7 +850,30 @@ impl App {
 
     // The keyboard.
 
+    /// The next keys are the new shortcut for the microphone.
+    fn recorded(&mut self, k: VIRTUAL_KEY) {
+        let held = [VK_CONTROL, VK_MENU, VK_SHIFT].map(win::held);
+        let new = match k {
+            VK_ESCAPE => return self.record(false),
+            VK_DELETE | VK_BACK if held == [false; 3] => String::new(),
+            _ => match Shortcut::new(held[0], held[1], held[2], k.0) {
+                Some(s) => s.to_string(),
+                // Not all of them are down yet, or it is one that others need.
+                None => return,
+            },
+        };
+        self.st.recording = false;
+        self.set(|c| c.general.mic_key = new);
+        // The same ones again are no change, but have to be taken again.
+        self.mic_key();
+        if self.st.mic_key_taken {
+            self.say(tr("Another program has these keys"), tr("Choose others"));
+        }
+    }
     fn key_down(&mut self, k: u16) {
+        if self.st.recording {
+            return self.recorded(VIRTUAL_KEY(k));
+        }
         let k = VIRTUAL_KEY(k);
         let (ctrl, shift) = (win::held(VK_CONTROL), win::held(VK_SHIFT));
         if self.shown.panel.is_none() && self.shown.menu.is_none() && self.shown.settings.is_none() {

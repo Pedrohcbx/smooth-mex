@@ -1,28 +1,46 @@
 @echo off
-rem Puts the newest published smooth.exe in place of the one in this folder. Runs only when somebody starts it.
+rem Puts the newest published smooth.exe in place of the one in this folder. Runs only when somebody starts it,
+rem here or with a button in the settings of Smooth.
 rem Uses nothing but what Windows brings, needs no administrator, and never argues with the virus scanner.
-rem A copy in another folder, such as the downloaded one, hands over to the one that is installed.
+rem A copy in another folder, such as the downloaded one, works on the Smooth that is installed, if there is one.
+rem With the newest version come its scripts, this one included, each compared with its published SHA-256.
+rem   /version X.Y.Z  puts that published version in place instead, newer or older, with the settings it had
+rem   /newest         says that this version is also the newest one
 rem   /q              does not wait for a key at the end
 rem   /from <folder>  takes the files from a folder instead of the network; for the automatic checks
 setlocal DisableDelayedExpansion
 set "SYS=%SystemRoot%\System32"
-set "PAGE=https://github.com/Pedrohcbx/smooth-mex/releases/latest"
-set "FROM=%PAGE%/download"
+set "PAGE=https://github.com/Pedrohcbx/smooth-mex/releases"
+set "FROM="
+set "PICK="
+set "NEWEST="
 set "PROTO==https"
 set "QUIET="
-set "ARGS=%*"
+set "COMP="
+set "SELF="
 :args
 if "%~1"=="" goto ready
 if /I "%~1"=="/q" set "QUIET=1"
+if /I "%~1"=="/newest" set "NEWEST=1"
 if /I "%~1"=="/from" (
   set "FROM=file:///%~f2"
   set "PROTO==file"
+  shift /1
+)
+if /I "%~1"=="/version" (
+  set "PICK=%~2"
   shift /1
 )
 rem From 1 on: a plain shift would move the path of this file, %%0, as well.
 shift /1
 goto args
 :ready
+rem Digits and dots, and nothing else: it becomes part of an address and of a file name.
+if defined PICK for /f "eol=0 delims=0123456789." %%c in ("%PICK%") do goto badpick
+if not defined PICK set "NEWEST=1"
+if defined PICK (set "NET=%PAGE%/download/v%PICK%") else set "NET=%PAGE%/latest/download"
+if not defined FROM set "FROM=%NET%"
+if not "%FROM%"=="%NET%" if defined PICK set "FROM=%FROM%/v%PICK%"
 set "FROM=%FROM:\=/%"
 if defined SMOOTH_HOME (set "DATA=%SMOOTH_HOME%") else set "DATA=%LOCALAPPDATA%\Smooth"
 
@@ -33,16 +51,15 @@ cd /d "%~dp0" || goto folder
 set "HOME=%LOCALAPPDATA%\Programs\Smooth"
 if /I "%CD%"=="%HOME%" goto here
 if not exist "%HOME%\smooth.exe" goto here
-if not exist "%HOME%\atualizar-smooth.cmd" goto here
-echo  O Smooth instalado fica em outra pasta. Passando para o atualizador de la.
-"%HOME%\atualizar-smooth.cmd" %ARGS%
+echo  O Smooth instalado fica em outra pasta. Vou atualizar o de la.
+cd /d "%HOME%" || goto folder
 :here
 echo  Pasta: %CD%
 echo.
 if not exist smooth.exe goto missing
 if not exist voltar-versao.cmd goto noway
 
-echo  Procurando a ultima versao...
+if defined PICK (echo  Procurando a versao %PICK%...) else echo  Procurando a ultima versao...
 call :fetch SHA256SUMS.txt SHA256SUMS.new.txt || goto offline
 call :published smooth.exe
 if not defined WANT goto wrong
@@ -61,6 +78,7 @@ call :hash smooth.new.exe
 if not defined HASH goto blocked
 if /I not "%HASH%"=="%NEW%" goto wrong
 echo  SHA-256 conferido: %NEW%
+call :companion
 
 echo  Fechando o Smooth. A barra do Windows volta por alguns segundos.
 call :stop || goto busy
@@ -71,13 +89,24 @@ if exist "%DATA%\config.anterior.toml" del /q "%DATA%\config.anterior.toml"
 if exist "%DATA%\config.toml" (
   copy /y "%DATA%\config.toml" "%DATA%\config.anterior.toml" >nul || goto unchanged
 )
+rem And once more under its number, for the day somebody chooses that version again.
+call :number
+if defined NUMBER if exist "%DATA%\config.toml" copy /y "%DATA%\config.toml" "%DATA%\config.%NUMBER%.toml" >nul
 if not exist smooth.new.exe goto blockedclosed
 rem One step: there is no moment without a smooth.exe.
 move /y smooth.new.exe smooth.exe >nul || goto unchanged
 call :hash smooth.exe
 if /I not "%HASH%"=="%NEW%" goto blockedlate
+rem The one from before stays, too. Without a new one there is nothing to go back to.
+if exist companion.anterior rmdir /s /q companion.anterior
+if defined COMP call :swap
 
-echo  Abrindo a versao nova...
+if not defined PICK goto open
+if exist "%DATA%\config.%PICK%.toml" (
+  copy /y "%DATA%\config.%PICK%.toml" "%DATA%\config.toml" >nul && echo  As configuracoes que a %PICK% tinha voltaram.
+) else echo  Nao ha configuracoes guardadas da %PICK%. Ela fica com as atuais.
+:open
+echo  Abrindo a outra versao...
 start "" smooth.exe
 echo.
 echo  Se o Defender acusar o arquivo, responda N e nao crie excecao.
@@ -92,21 +121,26 @@ if %TRIES% LSS 5 goto ask
 :good
 echo.
 echo  Pronto. Para voltar a versao anterior, abra o voltar-versao.cmd.
-for %%f in (atualizar-smooth.cmd voltar-versao.cmd restaurar-barra.cmd) do call :compare %%f
+if defined NEWEST for %%f in (voltar-versao.cmd restaurar-barra.cmd atualizar-smooth.cmd) do call :renew %%f
 set "CODE=0"
 goto end
 
 :back
 echo.
-call "%~dp0voltar-versao.cmd" /q
+call "%CD%\voltar-versao.cmd" /q
 if errorlevel 1 (set "CODE=1") else set "CODE=2"
 goto end
 
 :current
-echo  Voce ja tem a ultima versao.
-for %%f in (atualizar-smooth.cmd voltar-versao.cmd restaurar-barra.cmd) do call :compare %%f
+if defined PICK (echo  Voce ja esta na versao %PICK%.) else echo  Voce ja tem a ultima versao.
+if not exist companion\src\main.ts call :companion
+if defined COMP call :swap
+if defined NEWEST for %%f in (voltar-versao.cmd restaurar-barra.cmd atualizar-smooth.cmd) do call :renew %%f
 set "CODE=0"
 goto end
+:badpick
+echo  O numero da versao deve ser como 0.5.0. Nada mudou.
+goto failed
 :folder
 echo  Nao consegui abrir a pasta deste arquivo.
 goto failed
@@ -149,7 +183,15 @@ set "CODE=1"
 :end
 if exist smooth.new.exe del /q smooth.new.exe
 if exist SHA256SUMS.new.txt del /q SHA256SUMS.new.txt
+if exist companion.new.zip del /q companion.new.zip
+if exist companion.new rmdir /s /q companion.new
 echo.
+rem One block, read as a whole before it runs: after the move there is another text in this file.
+if defined SELF (
+  move /y atualizar-smooth.cmd.new atualizar-smooth.cmd >nul
+  if not defined QUIET pause
+  exit /b %CODE%
+)
 if not defined QUIET pause
 exit /b %CODE%
 
@@ -172,11 +214,59 @@ if not exist "%~1" exit /b 0
 for /f %%h in ('%SYS%\certutil.exe -hashfile "%~1" SHA256 ^| %SYS%\findstr.exe /r /x /c:"[0-9a-fA-F][0-9a-fA-F]*"') do set "HASH=%%h"
 exit /b 0
 
-rem The scripts are not replaced: this one is running, and the others must stay as somebody has read them.
-:compare
+rem :number: the version of the program here, in NUMBER. 0.5.0 is the only published one that cannot say it to a script.
+:number
+set "NUMBER="
+for /f "tokens=2" %%v in ('.\smooth.exe --version 2^>nul') do set "NUMBER=%%v"
+if defined NUMBER for /f "eol=0 delims=0123456789." %%c in ("%NUMBER%") do set "NUMBER="
+if not defined NUMBER set "NUMBER=0.5.0"
+exit /b 0
+
+rem :renew <script>: the published one in place of the one here. This file itself has to wait for the very end.
+:renew
 call :published %1
+if not defined WANT exit /b 0
 call :hash %1
-if defined WANT if /I not "%WANT%"=="%HASH%" echo  Ha um %1 diferente em %PAGE%
+if /I "%HASH%"=="%WANT%" exit /b 0
+call :fetch %1 %1.new || goto notrenewed
+2>nul >"%~1.new:Zone.Identifier" (
+  echo [ZoneTransfer]
+  echo ZoneId=3
+)
+call :hash %1.new
+if not defined HASH goto notrenewed
+if /I not "%HASH%"=="%WANT%" goto notrenewed
+if /I "%~1"=="atualizar-smooth.cmd" (set "SELF=1") else move /y %1.new %1 >nul || goto notrenewed
+echo  %~1 renovado, SHA-256 conferido.
+exit /b 0
+:notrenewed
+if exist %1.new del /q %1.new
+echo  O %~1 ficou como estava: o novo nao chegou, foi bloqueado ou nao confere.
+exit /b 0
+
+rem :companion: the text files for Node.js, unpacked and ready in companion.new. Smooth works without them, so nothing here stops an update.
+:companion
+set "COMP="
+call :published companion.zip
+if not defined WANT exit /b 0
+if exist companion.new rmdir /s /q companion.new
+call :fetch companion.zip companion.new.zip || goto nocompanion
+call :hash companion.new.zip
+if not defined HASH goto nocompanion
+if /I not "%HASH%"=="%WANT%" goto nocompanion
+mkdir companion.new || goto nocompanion
+"%SYS%\tar.exe" -xf companion.new.zip -C companion.new || goto nocompanion
+if not exist companion.new\companion\src\main.ts goto nocompanion
+set "COMP=1"
+echo  Companheiro baixado, SHA-256 conferido.
+exit /b 0
+:nocompanion
+echo  O companheiro ficou como estava: o novo nao chegou, foi bloqueado ou nao confere.
+exit /b 0
+
+:swap
+if exist companion move companion companion.anterior >nul || exit /b 0
+move companion.new\companion companion >nul
 exit /b 0
 
 rem Ask Smooth to leave, and wait for its guard too: by then the Windows taskbar is back.

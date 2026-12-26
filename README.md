@@ -7,7 +7,7 @@
 Smooth takes the place of the taskbar, the Start menu, Alt+Tab and the quick settings. It is one native program
 written in Rust, drawn by the compositor that Windows itself uses. No browser engine, no background service, no account.
 
-> **This is a personal fork** of [fursonek/smooth](https://github.com/fursonek/smooth). It never updates itself, asks before it takes the place of
+> **This is a personal fork** of [fursonek/smooth](https://github.com/fursonek/smooth). It never updates itself without a click, asks before it takes the place of
 > the taskbar for the first time, and comes with a way back that does not need the program: [`restaurar-barra.cmd`](docs/RECUPERAR.md).
 > What the code reaches is written down in [docs/AUDITORIA.md](docs/AUDITORIA.md) (in Portuguese).
 
@@ -30,6 +30,7 @@ three speeds.
 
 **The island at the top** has the music, with the cover and a live sound wave, and what goes on right now: a timer, a reminder, what starts within
 the hour, rain on its way. It is there only while it has something to show. Click it and it grows into the player, which also has the volume of the app that plays.
+Once you have connected Spotify, a heart there saves the song to your library.
 
 **The pill** in the middle shows what matters now: what comes next today, a
 notification, a volume change, a microphone or camera in use, a login code to copy. Click it and it becomes the home panel:
@@ -62,9 +63,10 @@ this pace. The numbers come from what other programs keep on your computer: [T3 
 (every account you use in it), Claude Code, Codex, or [any file or address of your own](#limits-from-anywhere).
 
 **Agents.** If you let several of them work in T3 Code, the pill can tell you when one is done, has a question or needs your
-permission, and a click opens that thread. Off until you switch it on under *Notifications*.
+permission, and a click opens that thread. It can do the same for Claude Code, where a click brings its window to the front. Both are off until you
+switch them on under *Notifications*.
 
-**Quick settings** hold Wi-Fi, Bluetooth, sound output, a volume for every app, brightness (external monitors too), power
+**Quick settings** hold Wi-Fi, Bluetooth, sound output, the microphone, the battery of headphones and controllers, a volume for every app, brightness (external monitors too), power
 mode, colour picker, night light, and the icons other programs keep in the notification area.
 
 ![Light theme: weather, home panel and Start](docs/images/light.jpg)
@@ -80,6 +82,7 @@ and values for screen readers, and no movement when Windows is told to show no a
 | <kbd>Win</kbd>+<kbd>B</kbd> | focus the first notification-area icon in quick settings. Use the arrows to choose one and <kbd>Shift</kbd>+<kbd>F10</kbd> or the Menu key to open its menu |
 | <kbd>Win</kbd>+<kbd>V</kbd> | what you copied; <kbd>Ctrl</kbd>+<kbd>Enter</kbd> copies it without pasting, <kbd>Ctrl</kbd>+<kbd>P</kbd> keeps it, <kbd>Ctrl</kbd>+<kbd>Tab</kbd> shows only pictures, texts or files |
 | <kbd>Alt</kbd>+<kbd>Tab</kbd> | windows |
+| <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>M</kbd> | microphone off and on, for every app; other keys under *Settings → Shortcuts* |
 | middle click on an app | new window |
 | drag a window's preview | move the window there, also to another screen; <kbd>Esc</kbd> puts it back |
 | right click | menu; <kbd>Shift</kbd>+right click on a notification-area icon ends its program |
@@ -119,8 +122,9 @@ Visual Studio C++ build tools, and run `cargo build --release`; the program is t
 
 Needs Windows 11 on x64. So far it has run on one build of Windows, 26300.
 
-**Updates** are something you do. Smooth never looks for a new version. `atualizar-smooth.cmd`, or *Atualizar Smooth* in Start after `--install`, does it
-when you open it: it fetches the last release while Smooth keeps running, compares its SHA-256, keeps the version from before, swaps the two and asks whether
+**Updates** wait for your click. Smooth asks GitHub after its start and once a day whether there is a new version, and shows a small sign next to the clock.
+*Settings → Updates* has the button, the list of all published versions to choose from, and the switch that turns the question off. The button opens
+`atualizar-smooth.cmd`, which does the rest; after `--install` it is also in Start, as *Atualizar Smooth*. It fetches the release while Smooth keeps running, compares its SHA-256, keeps the version from before, swaps the two and asks whether
 the new one started well. If not, it goes back at once; `voltar-versao.cmd` does the same later. Settings changed since the update are lost on the way
 back. All of these scripts are plain text. If a virus scanner objects to a file, stop there and make no exception.
 
@@ -144,22 +148,27 @@ time at rest comes from reading the load for the islands every two seconds, and 
 
 ## Privacy
 
-There is no telemetry and no account. Nothing goes over the network until you switch it on, and then only this does, always encrypted:
+There is no telemetry and no account of ours. One question is on from the start, and can be switched off: whether there is a new version. Everything else goes over
+the network only after you switch it on. This is all of it, always encrypted:
 
 | What for | What is sent, and where |
 |---|---|
 | Weather | what you type to find your town, to `geocoding-api.open-meteo.com`, then its coordinates, to `api.open-meteo.com` |
 | GitHub activity | the user name you enter, to `github.com`, for its public contributions page |
+| Saving songs to Spotify | the sign-in happens in your browser at `accounts.spotify.com`, which Smooth then asks for a key, and for a new one when it is needed. A click on the heart asks `api.spotify.com` what is playing and saves that song. Nothing is sent without a click |
 | Calendars | a request to each `.ics` address you add |
 | AI plan limits | a request to each `https://` address you add, if any |
-| Updating, only when you open `atualizar-smooth.cmd` | a request for the last release of this fork to `github.com`, which sends it on to `release-assets.githubusercontent.com` for the files |
+| Telling you about new versions; off under *Settings → Updates* | a request for the list of releases of this fork to `api.github.com`, 40 seconds after the start and once a day |
+| Updating, only when you press the button or open `atualizar-smooth.cmd` | a request for a release of this fork to `github.com`, which sends it on to `release-assets.githubusercontent.com` for the files |
 
 Web searches and links open in your browser.
 
 Login codes are found by looking at notifications on your computer. They are offered in the pill for a moment and never written down. The clipboard list, pictures included, is
 a folder on your computer and nothing else. It can be switched off, leaves out what password managers mark as private, forgets what is older than seven days
 (or 1, 30 or never) unless you keep it, and can be cleared at once. It is not encrypted. The addresses of your calendars are: only your Windows account can read them. AI plan limits come from files T3 Code and Codex keep on your computer and from the
-status line of Claude Code, which you can connect in the settings; Smooth never signs in anywhere for them. The pictures of
+status line of Claude Code, which you can connect in the settings; Smooth never signs in anywhere for them. If you let Claude Code tell you when it
+is done, Smooth adds hooks to its settings file, after making a copy of it, and *Off* takes them out again. A hook passes on what happened (done, a question,
+a permission, an error), the name of the folder and which window it is in, and nothing else. Nothing of it is written down. The pictures of
 people in notifications come from the list of notifications Windows keeps.
 
 ## Limits from anywhere

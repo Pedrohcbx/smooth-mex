@@ -41,6 +41,7 @@ pub mod topic {
     pub const PILL: u32 = 1 << 21;
     pub const VIEW: u32 = 1 << 22;
     pub const UPDATES: u32 = 1 << 23;
+    pub const RELEASES: u32 = 1 << 24;
     pub const ALL: u32 = u32::MAX;
 }
 
@@ -64,6 +65,8 @@ pub fn title(st: &State, w: &What) -> String {
         What::Switcher => tr("Switch windows").into(),
         What::Menu(Menu::Uninstall(id)) => menu::question(st, id),
         What::Menu(Menu::StashClear) => menu::clear().into(),
+        What::Menu(Menu::LayoutDelete(name)) => menu::delete_layout(name),
+        What::Menu(Menu::Layouts) => tr("Layouts").into(),
         What::Menu(_) => tr("Menu").into(),
         What::Tip(t) => t.clone(),
         What::Island(i) | What::Widget(i) => settings::island_name(*i).into(),
@@ -77,7 +80,7 @@ pub fn topics(w: &What) -> u32 {
         What::Island(I::Pill) => PILL | MEDIA | TIMER | NOTES | ICONS | AGENDA | CLOCK | SOUND | LISTS | WEATHER,
         What::Island(I::Music) => LISTS | MEDIA | ICONS | PILL | TIMER | AGENDA | CLOCK | WEATHER,
         What::Music => MEDIA | ICONS | SOUND | PILL | TIMER | AGENDA | CLOCK | EDIT,
-        What::Island(I::Status) => CLOCK | NET | SOUND | POWER | WEATHER | PRIVACY,
+        What::Island(I::Status) => CLOCK | NET | SOUND | POWER | WEATHER | PRIVACY | RELEASES,
         What::Island(I::Apps) | What::Widget(I::Apps) => APPS | ICONS,
         What::Island(I::Memory | I::Cpu | I::Disk | I::Network | I::Gpu) | What::Widget(I::Gpu) => STATS,
         What::Island(I::Weather) | What::Widget(I::Weather) => WEATHER,
@@ -100,7 +103,7 @@ pub fn topics(w: &What) -> u32 {
         What::Windows(_) | What::Carried(_) => APPS | ICONS,
         What::Menu(_) => VIEW,
         What::Tip(_) => 0,
-        What::Settings(_) | What::Welcome(_) => VIEW | EDIT | ICONS,
+        What::Settings(_) | What::Welcome(_) => VIEW | EDIT | ICONS | RELEASES,
     }
 }
 
@@ -137,6 +140,7 @@ fn live(st: &State, l: &Live) -> String {
     match l {
         Live::Notice => format!("n{}", st.notice.as_ref().map_or(String::new(), |n| format!("{}{}", n.title, n.body))),
         Live::Reminder(i) => format!("r{:?}", st.own.get(*i)),
+        Live::Ask => format!("a{:?}", st.asks),
         l => format!("{l:?}"),
     }
 }

@@ -5,6 +5,7 @@ use crate::ui::*;
 use smooth_compose::Align;
 use smooth_core::date::{clock, countdown, minutes};
 use smooth_core::i18n::{capital, long_date, month, tr, weekday_short};
+use smooth_core::player::Repeat;
 use smooth_core::remind::{self, Coming};
 use smooth_core::stash::StashKind;
 use smooth_core::{rect, Rect};
@@ -210,16 +211,31 @@ fn media(ui: &mut Ui, r: Rect) {
     }
     a.cut_left(14.0);
     let mut top = a.cut_top(40.0);
-    if t.sources > 1 {
-        let b = top.cut_right(30.0);
-        ui.icon_button(rect(b.x, b.y, 28.0, 28.0), g::CAST, tr("Another player"), Act::Media(smooth_platform::media::Cmd::Other));
+    if t.players.len() > 1 {
+        // The app it comes from, and the way to another one.
+        let b = top.cut_right(50.0);
+        let b = rect(b.x + 4.0, b.y, 46.0, 28.0);
+        ui.p.fill(b, 14.0, c.track);
+        ui.picture(&IconRef::App(t.app.clone()), rect(b.x + 7.0, b.y + 5.0, 18.0, 18.0));
+        ui.p.icon(g::DOWN, rect(b.x + 28.0, b.y, 12.0, b.h), 9.0, c.dim);
+        ui.spot(b, tr("Choose the player"), 14.0, Act::Open(What::Menu(Menu::Player))).detail = st.app_name(&t.app);
+    }
+    if let Some(on) = st.likes() {
+        let b = top.cut_right(32.0);
+        let b = rect(b.x + 2.0, b.y, 28.0, 28.0);
+        ui.p.icon(if on { g::HEART_FULL } else { g::HEART }, b, 15.0, if on { tint.mix(c.text, 0.3) } else { c.dim.alpha(if st.liking { 0.4 } else { 1.0 }) });
+        ui.spot(b, tr("Save to your Spotify library"), 14.0, Act::Like).role = Role::Toggle(on);
     }
     ui.text(&t.title, rect(top.x, top.y, top.w, 21.0), 14.5, 600, c.text);
     ui.text(if t.artist.is_empty() { tr("Unknown artist") } else { &t.artist }, rect(top.x, top.y + 20.0, top.w, 18.0), 12.5, 400, c.dim);
-    let mut keys = a.cut_bottom(32.0);
+    let keys = a.cut_bottom(32.0);
     let now = t.now();
     if t.duration > 0.0 {
-        let line = rect(a.x, a.y + 3.0, a.w, 14.0);
+        let mut line = rect(a.x, a.y + 3.0, a.w, 14.0);
+        let w = if t.duration >= 3600.0 { 48.0 } else { 36.0 };
+        ui.text(&countdown(now as i64), line.cut_left(w), 11.5, 400, c.dim);
+        ui.right(&countdown(t.duration as i64), line.cut_right(w), 11.5, 400, c.dim);
+        let line = line.inset(6.0, 0.0);
         let bar = rect(line.x, line.cy() - 2.0, line.w, 4.0);
         let v = (now / t.duration) as f32;
         ui.p.fill(bar, 2.0, c.track);
@@ -231,13 +247,22 @@ fn media(ui: &mut Ui, r: Rect) {
             s.glow = None;
             s.value = v;
         }
-        let w = 56.0;
-        ui.text(&countdown(now as i64), keys.cut_left(w), 11.5, 400, c.dim);
-        ui.right(&countdown(t.duration as i64), keys.cut_right(w), 11.5, 400, c.dim);
     }
-    let m = keys.center(128.0, 32.0);
+    let m = keys.center(224.0, 32.0);
     use smooth_platform::media::Cmd;
-    let [p, k, n] = [0.0, 48.0, 96.0].map(|x| rect(m.x + x, m.y, 32.0, 32.0));
+    let [s, p, k, n, r] = [0.0, 48.0, 96.0, 144.0, 192.0].map(|x| rect(m.x + x, m.y, 32.0, 32.0));
+    if let Some(on) = t.shuffle {
+        mode(ui, s, g::SHUFFLE, on, tr("Shuffle"), Act::Media(Cmd::Shuffle), tint);
+    }
+    if let Some(how) = t.repeat {
+        let glyph = if how == Repeat::One { g::REPEAT_ONE } else { g::REPEAT };
+        mode(ui, r, glyph, how != Repeat::Off, tr("Repeat"), Act::Media(Cmd::Repeat), tint).detail = match how {
+            Repeat::Off => tr("Off"),
+            Repeat::All => tr("Everything"),
+            Repeat::One => tr("This song"),
+        }
+        .into();
+    }
     if t.can_prev {
         ui.icon_button(p, g::PREV, tr("Previous"), Act::Media(Cmd::Prev));
     }
@@ -248,6 +273,18 @@ fn media(ui: &mut Ui, r: Rect) {
     if t.can_next {
         ui.icon_button(n, g::NEXT, tr("Next"), Act::Media(Cmd::Next));
     }
+}
+
+/// Shuffle or repeat: in the colour of the music and with a dot below while it is on.
+fn mode<'s>(ui: &'s mut Ui, r: Rect, glyph: char, on: bool, label: &str, act: Act, tint: smooth_core::color::Color) -> &'s mut Spot {
+    let c = ui.c;
+    ui.p.icon(glyph, r, 14.0, if on { tint.mix(c.text, 0.3) } else { c.dim });
+    if on {
+        ui.p.circle(r.cx(), r.bottom() - 3.0, 1.5, tint.mix(c.text, 0.3));
+    }
+    let s = ui.spot(r, label, r.h / 2.0, act);
+    s.role = Role::Toggle(on);
+    s
 }
 
 /// The volume of the player alone, as in the volume mixer of Windows.

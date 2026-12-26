@@ -1,11 +1,14 @@
 //! Windows and their messages. A window procedure only writes down what happened; the program
 //! reads it later, so nothing is ever called back in the middle of something else.
+use smooth_core::claude::Told;
+use smooth_core::shortcut::Shortcut;
 use smooth_platform::util::{hwnd, id};
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use windows::core::*;
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::*;
+use windows::Win32::System::DataExchange::COPYDATASTRUCT;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Power::*;
 use windows::Win32::System::RemoteDesktop::*;
@@ -43,11 +46,17 @@ pub enum Ev {
     /// The screen went on or off, or the session was locked or unlocked.
     Visible(bool),
     Power,
+    /// The keys of `hotkey`.
+    Hotkey,
+    /// Something was plugged in or pulled out.
+    Plugged,
     Explorer,
     /// The session ends; keep what must be kept.
     Ending,
     /// Another instance was started with this request.
     Call(Call),
+    /// Claude Code is done, or needs the user.
+    Claude(Told),
     /// Files or text dragged over a window; `None` when it leaves.
     /// Where, and whether it is files.
     Drag(isize, Option<(i32, i32)>, bool),
@@ -176,7 +185,22 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                 // This is what gives the window the keyboard.
                 return DefWindowProcW(h, m, w, l);
             }
+            WM_COPYDATA => {
+                // Windows has copied it into our memory. Whoever sent it, it is only ever read as text.
+                let d = &*(l.0 as *const COPYDATASTRUCT);
+                if d.dwData != TOLD || d.lpData.is_null() || d.cbData > 4096 {
+                    return LRESULT(0);
+                }
+                let b = std::slice::from_raw_parts(d.lpData as *const u8, d.cbData as usize);
+                if let Some(t) = std::str::from_utf8(b).ok().and_then(Told::read) {
+                    push(Ev::Claude(t));
+                }
+                return LRESULT(1);
+            }
             WM_CLIPBOARDUPDATE => push(Ev::Clipboard),
+            WM_HOTKEY => push(Ev::Hotkey),
+            // DBT_DEVNODES_CHANGED
+            WM_DEVICECHANGE if w.0 == 7 => push(Ev::Plugged),
             WM_SETTINGCHANGE => push(Ev::Settings(w.0 as u32)),
             WM_DISPLAYCHANGE | WM_DPICHANGED => push(Ev::Display),
             WM_POWERBROADCAST => match w.0 as u32 {
@@ -321,6 +345,16 @@ pub fn capture(h: Option<isize>) {
         }
     }
 }
+/// Have Windows tell this window about these keys, wherever they are pressed. It takes no hook, so it can stay while
+/// a game runs. `false` if another program has them.
+pub fn hotkey(h: isize, k: Option<Shortcut>) -> bool {
+    unsafe {
+        let _ = UnregisterHotKey(Some(hwnd(h)), 1);
+        let Some(k) = k else { return true };
+        let held = [(k.ctrl, MOD_CONTROL), (k.alt, MOD_ALT), (k.shift, MOD_SHIFT)].iter().filter(|m| m.0).fold(MOD_NOREPEAT, |a, m| a | m.1);
+        RegisterHotKey(Some(hwnd(h)), 1, held, k.key as u32).is_ok()
+    }
+}
 /// Take the keyboard.
 pub fn focus(h: isize) {
     unsafe {
@@ -346,6 +380,18 @@ pub fn caret(h: isize, x: i32, y: i32, height: i32) {
     }
 }
 
+/// Marks what `tell` sends.
+const TOLD: usize = 0x536d_4343;
+/// Pass on what Claude Code is up to. Without a running instance there is nobody to tell.
+pub fn tell(t: &Told) {
+    let text = t.text();
+    let d = COPYDATASTRUCT { dwData: TOLD, cbData: text.len() as u32, lpData: text.as_ptr() as _ };
+    unsafe {
+        if let Ok(h) = FindWindowW(HOST, &home()) {
+            SendMessageTimeoutW(h, WM_COPYDATA, WPARAM(0), LPARAM(&d as *const _ as isize), SMTO_ABORTIFHUNG, 2000, None);
+        }
+    }
+}
 /// Send a request to the instance that is already running.
 pub fn call(c: Call) -> Option<u32> {
     unsafe {
@@ -354,5 +400,29 @@ pub fn call(c: Call) -> Option<u32> {
         let mut pid = 0;
         GetWindowThreadProcessId(h, Some(&mut pid));
         PostMessageW(Some(h), call_message(), WPARAM(c as usize), LPARAM(0)).ok().map(|_| pid)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    /// Through the real window, as when a hook of Claude Code starts a second copy.
+    #[test]
+    fn a_second_copy_can_say_what_claude_code_is_up_to() {
+        register().unwrap();
+        host().unwrap();
+        let told = Told { phase: smooth_core::agents::Phase::Done, inside: smooth_platform::util::started_from(), project: "maçã".into() };
+        assert!(!told.inside.is_empty() && !told.inside.contains(&std::process::id()));
+        let sent = told.clone();
+        let other = std::thread::spawn(move || tell(&sent));
+        // What is sent is handled while looking for messages.
+        while !other.is_finished() {
+            unsafe {
+                let _ = PeekMessageW(&mut MSG::default(), None, 0, 0, PM_REMOVE);
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        let heard: Vec<_> = std::iter::from_fn(next).filter(|e| matches!(e, Ev::Claude(_))).collect();
+        assert_eq!(heard, [Ev::Claude(told)]);
     }
 }

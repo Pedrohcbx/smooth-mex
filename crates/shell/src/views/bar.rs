@@ -8,6 +8,7 @@ use smooth_core::color::{Color, Palette};
 use smooth_core::config::{Ai, Count, Detail, Island};
 use smooth_core::date::{countdown, minutes, span, Date};
 use smooth_core::feeds::Sky;
+use smooth_core::gear::{self, Charge};
 use smooth_core::i18n::{plural, tr, weekday_short};
 use smooth_core::remind::Coming;
 use smooth_core::{rect, Rect};
@@ -152,6 +153,8 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
             Pill::Shot => (tr("Screenshot").into(), Act::Open(What::Shot)),
             Pill::Code => (format!("{}: {}", tr("Copy"), st.code.as_ref()?.digits), Act::CopyCode),
             Pill::Media => (song(st)?, Act::Toggle(What::Home)),
+            // From how loud to where it comes out is a short way.
+            Pill::Volume => (format!("{}: {}", tr("Volume"), tr("Play through")), Act::Toggle(What::Quick(Quick::Sound))),
             Pill::Live(l) => told(st, &l)?,
             Pill::Later(e) => (format!("{}, {}", e.title, st.clock(minutes(e.start))), Act::Toggle(What::Home)),
             _ => (tr("Home").to_string(), Act::Toggle(What::Home)),
@@ -188,6 +191,10 @@ fn told(st: &State, l: &Live) -> Option<(String, Act)> {
         Live::Notice => {
             let n = st.notice.as_ref()?;
             (format!("{}. {}", n.title, n.body), n.act.clone())
+        }
+        Live::Ask => {
+            let a = st.asks.last()?;
+            (format!("{}. Claude Code, {}", a.project, doing(a.phase)), a.window.map_or(Act::AskDrop(st.asks.len() - 1), Act::Window))
         }
         Live::Reminder(i) => (format!("{}: {}", tr("Reminder"), st.own.get(*i)?.title), home),
         Live::Timer => (format!("{}, {}", if st.timer.as_ref()?.focus { tr("Focus") } else { tr("Timer") }, countdown(st.timer.as_ref()?.left().as_secs() as i64)), home),
@@ -354,9 +361,18 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                     f.text(&degrees(st, w.temp), 13.0, 600, c.text);
                 });
             }
+            if let Some(v) = st.newer() {
+                chunk(f, tr("New version"), v.to_string(), Act::Open(What::Settings(Page::Updates)), &mut |f| {
+                    f.icon(g::UPDATE, 15.0, c.accent);
+                });
+            }
             let now = format!("{}, {}", if st.net.name.is_empty() { tr("Not connected") } else { &st.net.name }, percent(st.sound.volume));
+            let now = if st.mic.muted { format!("{now}, {}", tr("Microphone off")) } else { now };
             chunk(f, tr("Quick settings"), now, Act::Toggle(What::Quick(Quick::Main)), &mut |f| {
-                if !st.in_use.microphone.is_empty() {
+                if st.mic.muted {
+                    f.icon(g::MIC_OFF, 13.0, c.bad);
+                    f.gap(7.0);
+                } else if !st.in_use.microphone.is_empty() {
                     f.icon(g::MIC, 13.0, c.warn);
                     f.gap(7.0);
                 }
@@ -779,7 +795,7 @@ fn beside(f: &mut Flow, st: &State, l: &Live) {
             f.text(&st.clock(h as i64 * 60), 12.5, 600, c.text);
         }
         // These have the island to themselves.
-        Live::Drop | Live::Notice | Live::Reminder(_) => {}
+        Live::Drop | Live::Notice | Live::Reminder(_) | Live::Ask => {}
         // The button after it says it.
         Live::Shelf => {}
     }
@@ -800,7 +816,7 @@ fn live(f: &mut Flow, st: &State, l: &Live) {
             let Some(n) = &st.notice else { return };
             f.gap(12.0);
             f.add(26.0, |ui, r| match &n.icon {
-                IconRef::Glyph(k) => ui.p.icon(*k, r, 17.0, c.accent),
+                IconRef::Glyph(k) => ui.p.icon(*k, r, 17.0, n.tint.unwrap_or(c.accent)),
                 i => ui.picture(i, r.center(26.0, 26.0)),
             });
             f.gap(10.0);
@@ -845,6 +861,27 @@ fn live(f: &mut Flow, st: &State, l: &Live) {
             });
             f.add(30.0, |ui, r| {
                 ui.icon_button(r.center(30.0, 30.0), g::CLOSE, tr("End"), Act::TimerStop);
+            });
+            f.gap(8.0);
+        }
+        Live::Ask => {
+            let Some(a) = st.asks.last() else { return };
+            f.gap(12.0);
+            f.add(26.0, |ui, r| match st.window_icon(a.window) {
+                IconRef::Glyph(k) => ui.p.icon(k, r, 17.0, c.accent),
+                i => ui.picture(&i, r.center(26.0, 26.0)),
+            });
+            f.gap(10.0);
+            let more = if st.asks.len() > 1 { format!(" · +{}", st.asks.len() - 1) } else { String::new() };
+            let body = format!("{}{more}", doing(a.phase));
+            let w = f.sh.measure(&a.project, 13.0, 600, None).0.max(f.sh.measure(&body, 11.5, 400, None).0).ceil() + 2.0;
+            f.add(w.clamp(40.0, 280.0), |ui, r| {
+                ui.text(&a.project, rect(r.x, 6.0, r.w, 18.0), 13.0, 600, c.text);
+                ui.text(&body, rect(r.x, 23.0, r.w, 16.0), 11.5, 400, c.dim);
+            });
+            f.gap(8.0);
+            f.add(30.0, |ui, r| {
+                ui.icon_button(r.center(30.0, 30.0), g::CLOSE, tr("Dismiss"), Act::AskDrop(st.asks.len() - 1));
             });
             f.gap(8.0);
         }
@@ -1007,6 +1044,27 @@ fn pill(f: &mut Flow, st: &State) {
             f.gap(18.0);
         }
         Pill::Live(l) => live(f, st, &l),
+    }
+}
+
+/// What is said of a device that has just been connected.
+pub fn connected(g: &gear::Gear) -> String {
+    [Some(tr("Connected").to_string()), g.charge.map(charge)].into_iter().flatten().collect::<Vec<_>>().join(" · ")
+}
+pub fn gear_glyph(k: gear::Kind) -> char {
+    match k {
+        gear::Kind::Headphones => g::HEADPHONES,
+        gear::Kind::Controller => g::PAD,
+        gear::Kind::Other => g::BLUETOOTH,
+    }
+}
+pub fn charge(c: Charge) -> String {
+    match c {
+        Charge::Percent(p) => format!("{p}%"),
+        Charge::Empty => tr("Battery empty").into(),
+        Charge::Low => tr("Battery low").into(),
+        Charge::Medium => tr("Battery half full").into(),
+        Charge::Full => tr("Battery full").into(),
     }
 }
 

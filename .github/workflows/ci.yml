@@ -35,6 +35,20 @@ jobs:
           key: check-${{ hashFiles('Cargo.lock') }}
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked --keep-going
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 26.15.1
+          package-manager-cache: false
+      - name: The companion
+        working-directory: companion
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          if ($LASTEXITCODE) { throw 'npm ci' }
+          npm run check
+          if ($LASTEXITCODE) { throw 'npm run check' }
+          npm test
+          if ($LASTEXITCODE) { throw 'npm test' }
+          "SMOOTH_NODE=$((Get-Command node.exe).Source)" | Add-Content $env:GITHUB_ENV
       - run: cargo test --workspace --locked
 
   # The program for trying it out. Nothing is published: it stays with this run.
@@ -46,7 +60,14 @@ jobs:
           persist-credentials: false
       - run: rustup update stable --no-self-update && rustup default stable
       - run: cargo build --release --locked -p smooth-shell
-      - run: target\release\smooth.exe --version
+      # The updater reads the number like this.
+      - name: It tells its version
+        shell: cmd
+        run: |
+          set "V="
+          for /f "tokens=2" %%v in ('target\release\smooth.exe --version') do set "V=%%v"
+          echo Version: %V%
+          findstr /c:"version = \"%V%\"" Cargo.toml
       # The runner has Microsoft's C runtime, a fresh Windows does not. So look, instead of only starting it.
       - name: It needs no C runtime beside it
         run: |
@@ -57,8 +78,11 @@ jobs:
         run: |
           New-Item -ItemType Directory out | Out-Null
           Copy-Item target\release\smooth.exe, *.cmd out
-          $sums = Get-ChildItem out | ForEach-Object { "$((Get-FileHash $_ -Algorithm SHA256).Hash.ToLower())  $($_.Name)" }
+          $sums = Get-ChildItem out -File | ForEach-Object { "$((Get-FileHash $_ -Algorithm SHA256).Hash.ToLower())  $($_.Name)" }
           $sums | Set-Content -Encoding ascii out\SHA256SUMS.txt
+          # Text files, which an installed Node.js runs. Without its tests and tools.
+          New-Item -ItemType Directory out\companion | Out-Null
+          Copy-Item companion\src, companion\package.json out\companion -Recurse
           $sums
           "### SHA-256", '```', $sums, '```' | Add-Content $env:GITHUB_STEP_SUMMARY
       - name: Updating and going back work, and a failure changes nothing
@@ -69,6 +93,7 @@ jobs:
           $installed = "$env:LOCALAPPDATA\Programs\Smooth"
           $p = Start-Process out\smooth.exe -ArgumentList '--install' -PassThru
           if (-not $p.WaitForExit(60000)) { throw 'Installing did not end' }
+          if (-not (Test-Path "$installed\companion\src\integrations\test.ts")) { throw 'The companion was not installed' }
           $missing = 'Smooth', 'Atualizar Smooth'
           foreach ($i in 1..15) {
             Start-Sleep 2
@@ -106,13 +131,13 @@ jobs:
         continue-on-error: true
         run: |
           New-Item -ItemType Directory pictures | Out-Null
-          foreach ($v in 'bar', 'widget-updates', 'music', 'island-music', 'menu-music', 'settings-bar', 'home', 'clips', 'shelf', 'shelf-empty', 'island-shelf', 'island-drop', 'settings-privacy') {
+          foreach ($v in 'bar', 'widget-updates', 'music', 'heart', 'island-music', 'menu-music', 'menu-player', 'settings-bar', 'home', 'clips', 'shelf', 'shelf-empty', 'island-shelf', 'island-drop', 'settings-privacy', 'bar-update', 'settings-updates', 'about') {
             foreach ($look in 'dark', 'light', 'pt') {
               Start-Process out\smooth.exe -Wait -ArgumentList '--render', $v, "pictures\$v-$look.png", $look
             }
           }
           # Portuguese texts are longer, so more of them are looked at.
-          foreach ($v in 'month', 'notes', 'start', 'clips-pictures', 'quick', 'wifi', 'sound', 'power', 'weather', 'menu', 'menu-start', 'welcome0', 'welcome1', 'welcome2', 'widget-ai', 'widget-memory', 'pill-timer', 'pill-remind', 'pill-next', 'pill-later', 'pill-rain', 'island-focus', 'island-timer', 'island-remind', 'island-next', 'island-rain', 'island-notice', 'top-focus', 'top-timer', 'top-remind', 'top-next', 'settings-general', 'settings-look', 'settings-home', 'settings-search', 'settings-alerts', 'settings-keys', 'settings-feeds', 'settings-ai') {
+          foreach ($v in 'month', 'notes', 'start', 'clips-pictures', 'quick', 'wifi', 'sound', 'power', 'weather', 'menu', 'menu-start', 'welcome0', 'welcome1', 'welcome2', 'widget-ai', 'widget-memory', 'pill-timer', 'pill-remind', 'pill-next', 'pill-later', 'pill-rain', 'island-focus', 'island-timer', 'island-remind', 'island-next', 'island-rain', 'island-notice', 'island-mic', 'island-gear', 'pill-mic', 'island-claude', 'top-focus', 'top-timer', 'top-remind', 'top-next', 'settings-general', 'settings-look', 'settings-home', 'settings-search', 'settings-alerts', 'settings-keys', 'settings-feeds', 'settings-ai') {
             Start-Process out\smooth.exe -Wait -ArgumentList '--render', $v, "pictures\$v-pt.png", 'pt'
           }
           if (-not (Get-ChildItem pictures)) { throw 'No pictures' }

@@ -116,6 +116,22 @@ not return within the time Windows allows, it would be removed without notice, s
 its idea of the held keys with the real one, since key releases disappear behind the lock screen and administrator prompts. And a release always
 goes where its press went: if Windows saw Ctrl go down and not come up, it would stay down for every program.
 
+The keys for the microphone are not the hook's business: `RegisterHotKey` has Windows itself tell us. So they keep working while a game runs, when the
+hook is gone. `core/shortcut.rs` refuses what other programs live on, such as Ctrl+C. In test mode they are not taken.
+
+## Microphone, headphones, controllers
+
+Programs choose their microphone themselves, so all of them are muted, where Windows keeps the switch. `core/mic.rs` remembers which ones we switched off:
+one that was off before stays off, one plugged in meanwhile joins them, and one switched on elsewhere ends the silence. The island says what Windows
+answers, never what was asked for, and as the notice is `urgent` it does so over a full screen, too. When Smooth ends, nothing is switched back: better muted by mistake than heard by mistake.
+
+`core/gear.rs` makes one list of three sources: Bluetooth (a `DeviceWatcher` for paired devices, which searches for nothing), XInput (asked after Windows
+says that some device came or went) and the outputs that are worn on the head. Batteries are read when something is connected and when the quick settings
+open, not in between. Headphones with a USB receiver of their own tell their battery only to the program of their maker, and so do controllers for PlayStation.
+
+Windows has no documented way to choose the sound output for others. `platform/audio.rs` uses `IPolicyConfig`, the interface behind the sound settings of
+Windows. If it is gone one day, the list jumps back to the old output, and the button to those settings is right below.
+
 ## Handing on the keyboard
 
 Start needs the keyboard, so its window is the one in front when something is launched from it. Windows lets a program we start take over from there,
@@ -190,10 +206,24 @@ A group that never hides has the windows end next to it, or lies over them (`flo
 island shrinks to a mark at the edge, which stays whatever `hide` says and goes only when something is full screen. The mark is the island itself, painted
 as a line, so the same springs take it there and back.
 
+The groups and the rule for hiding are a layout. The one in use is `[[bar.groups]]`, so whatever changes the bar changes it and nothing else. The others
+wait in `[[bar.layouts]]`. Using one makes the two change places, so no layout is ever there twice.
+
 The volume in the player is that of one app, the same as in the volume mixer of Windows. Windows names what plays by an app id and what sounds by a
 program, and `core/player.rs` puts the two together. If they do not fit there is no slider, rather than one for the wrong app. The mixer does not
 announce changes to us, so it is read every 0.9 seconds, and only while the player, the pill's panel or the sound settings are open. The wheel changes this
 volume only over the slider, because over the closed island it tucks the music away.
+
+The heart needs Spotify's own service (`shell/spotify.rs`, `core/spotify.rs`), with the client id of an app the user has made there. There is no secret in the
+program, so the sign-in uses PKCE and comes back to a port of this computer that is open only meanwhile. Windows tells what a song is called, not which one it is
+for Spotify, and the account may be playing on a phone. So a click first asks what is playing, and saves only if title, artist and length agree. The
+library is never read: that would take one more permission and a question for every song. So the heart is full only for what was saved just now.
+After 180 days Spotify wants a new sign-in; the sealed one is then thrown away and the pill says so.
+
+Shuffle and repeat are there only if the player says that others may change them. A click asks for the opposite of what the player says at that moment, and the
+button changes when the player announces it, so it never claims what did not happen. Which app is shown is up to Windows until one is chosen. A
+chosen app that stopped and names no title makes way for another, or the island would go and take the way to choose with it; it is tried again
+whenever the players or the current one change.
 
 ## The settings
 
@@ -232,6 +262,19 @@ graphics card can come, `App::demand` asks for one measurement every ten minutes
 between two looks, sleep for example, starts the time again. `Tick::Watch` measures once a minute, and not at all when every rule is off. The
 list of processes is read only when the rule for them is on and no game runs. The program in front is never told about. What is found during
 a game, in full screen or while it should be quiet waits until that is over. Nothing of this is written down or sent.
+
+## The companion
+
+What needs a login or the network runs in Node.js, apart from Smooth (`docs/COMPANION.md`). `core/companion.rs` has the messages and what is wrong
+with them, `platform/companion.rs` the process and the pipe, `shell/companion.rs` keeps it running. That thread sleeps until there is a message or
+something was not answered in time, and there is no process at all while every integration is off.
+
+## What Claude may see
+
+`shell/share.rs` writes `now.json` once a minute and adds a line to `history.jsonl`, with the measurement `Tick::Watch` makes anyway. Claude starts
+`companion/src/mcp.ts` itself. That process reads those two files, and Node.js lets it do nothing else: no network, no writing, no other folder.
+So nothing asks Smooth for anything, and a server that is wrong cannot do more than show those files. They hold names of programs, never
+command lines, folders or titles. See `docs/CLAUDE-MCP.md`.
 
 ## Hiding
 
@@ -283,6 +326,14 @@ database of 1.2 GB), because T3 Code replaces the file when it tidies up, and on
 titles and states, never for messages. `core/agents.rs` decides what they mean, by the rules T3 Code applies itself. A database this does not
 understand is the same as none.
 
+Claude Code tells by itself, through its hooks (`core/claude.rs`). Its own settings file is the only place that says which: there is no second switch in
+`config.toml` that could disagree. A hook starts `smooth.exe --claude-hook <what>`, which sends the running copy one message with that word, the name of the folder and
+the processes it was started from, and ends. One of those processes has the window a click leads to. What Claude Code hands to the hook (the last answer is
+in there) is thrown away unread. The hooks are `async`, so Claude Code never waits for them, and the news of a permission comes some six seconds after the question,
+only if nobody has answered. A task that ends while its window is in front is not told about.
+The end is a notice for a moment. A question stays (`State::asks`) until its window comes to the front or is gone, Claude Code tells something new from there, or
+it is taken away; if the window is in front already, nobody could say when it is answered, so that too is a notice.
+
 Windows gives other programs the words of a notification but not its picture. That is in the original text, which Windows keeps in
 `wpndatabase.db`; it is opened read-only, with the SQLite that comes with Windows, and only when there is a new notification. If that ever stops working, the icon of the app
 is shown instead.
@@ -320,7 +371,8 @@ process means nothing. An app counts as gone when its entry is, and only then do
 
 ## Updating
 
-The program does none of it. `atualizar-smooth.cmd` does, when somebody opens it, with the `curl` and `certutil` of Windows. A script can be read before it is run,
+The program only asks GitHub which versions there are (`core/release.rs`), after the start and once a day, and shows it. `atualizar-smooth.cmd` does the rest, when somebody opens it or
+presses the button in *Settings → Updates*, with the `curl` and `certutil` of Windows. A script can be read before it is run,
 and a second unsigned program that downloads others could not.
 
 - Everything that can fail without a trace comes first: the list of sums, the download, the comparison. Smooth runs on until then.
@@ -332,8 +384,11 @@ and a second unsigned program that downloads others could not.
   taken as the virus scanner's decision: the script stops, and does not try another way.
 - The sum comes from the same place as the program. It finds a broken download, not somebody who can publish in this repository. Publishing is therefore
   only done by hand (`release.yml`), and the job that may write runs nothing from the repository.
-- The scripts do not replace themselves; they say when the release has another one.
-- A copy of the script in another folder hands over to the installed one. Otherwise it would update the downloaded program and then start that.
+- A copy of the script in another folder works on the installed Smooth. Otherwise it would update the downloaded program and then start that.
+- `/version X.Y.Z` takes another published version. The settings are kept as `config.X.Y.Z.toml` when a version is left, and a chosen version gets its own back.
+- The scripts are not inside the program: one that carries scripts and writes them to the disk looks like what virus scanners search for. The updater
+  renews them instead, itself last, each compared with the published sums. The one of 0.5.0 cannot, so a newer one has to be downloaded and opened once;
+  until then the settings say so when another version than the newest is chosen (`install::updater`).
 
 `install::refresh` only corrects the version *Installed apps* shows. `.github/update-test.ps1` tries all of this with a stand-in for the program.
 
@@ -363,8 +418,11 @@ In `%LOCALAPPDATA%\Smooth` (or the folder in `SMOOTH_HOME`):
 | `todos.json`, `events.json`, `stash.json`, `shelf.json`, `screen.json` | your data; of the files on the shelf only the paths |
 | `timer.json` | the running timer, so that a restart does not end it |
 | `stash` | the pictures that were copied |
+| `config.X.Y.Z.toml` | the settings version X.Y.Z had when it was left |
 | `config.anterior.toml` | the settings from before the last update, for `voltar-versao.cmd` |
+| `spotify.txt` | the sign-in to Spotify, sealed with DPAPI |
 | `taskbar.txt` | there only while the taskbar is hidden |
+| `claude` | how the computer is doing, for Claude to read; there only while that is switched on |
 | `claude.json` | the last plan limits Claude Code reported |
 | `crash.txt` | the last panic, if there was one; it is not sent anywhere |
 
