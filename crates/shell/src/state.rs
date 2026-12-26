@@ -2,7 +2,7 @@
 use smooth_compose::Bitmap;
 use smooth_core::agents::{Agent, Phase};
 use smooth_core::color::{Color, Palette};
-use smooth_core::config::{Agents, Config, Island};
+use smooth_core::config::{Agents, Config, Group, Island};
 use smooth_core::date::Date;
 use smooth_core::edit::TextBox;
 use smooth_core::feeds::{Town, Weather};
@@ -316,6 +316,8 @@ pub enum Account {
 
 pub struct State {
     pub cfg: Config,
+    /// The screens there are, the main one first. Some may have nothing on them.
+    pub displays: Vec<os::util::Monitor>,
     pub look: os::util::SystemLook,
     pub pal: Palette,
     /// Taken from the wallpaper.
@@ -340,6 +342,9 @@ pub struct State {
     pub wanted: RefCell<HashSet<String>>,
 
     pub track: Option<os::media::Track>,
+    pub updates: os::updates::Found,
+    /// What Windows Update says at its own icon, with how long it is going to take.
+    pub update_says: String,
     pub cover: Option<(Arc<Pixels>, Rc<Bitmap>, Option<Color>)>,
     pub spotify: Account,
     /// The song put into the library last: title, artist, and what Spotify calls it.
@@ -357,6 +362,7 @@ pub struct State {
 
     pub stats: os::stats::Stats,
     pub cpu: VecDeque<f32>,
+    pub gpu: VecDeque<f32>,
     pub traffic: VecDeque<(f32, f32)>,
     pub top: Vec<os::stats::Process>,
 
@@ -435,6 +441,8 @@ impl State {
             icons: Default::default(),
             wanted: Default::default(),
             track: None,
+            updates: Default::default(),
+            update_says: String::new(),
             cover: None,
             spotify: Account::Off,
             liked: None,
@@ -449,6 +457,7 @@ impl State {
             in_use: Default::default(),
             stats: Default::default(),
             cpu: Default::default(),
+            gpu: Default::default(),
             traffic: Default::default(),
             top: vec![],
             notes: vec![],
@@ -486,6 +495,7 @@ impl State {
             wifi_ask: None,
             switch: vec![],
             monitor: 0,
+            displays: vec![],
             claude_ready: false,
             autostart: false,
         }
@@ -557,8 +567,25 @@ impl State {
         Some(self.liked.as_ref().is_some_and(|l| l.0 == t.title && l.1 == t.artist))
     }
     /// Has an island anything to show?
+    /// Does this group belong on that screen?
+    pub fn on(&self, g: &Group, monitor: isize) -> bool {
+        let keys: Vec<_> = self.displays.iter().map(|d| d.key.as_str()).collect();
+        let at = smooth_core::layout::screen_of(g.monitor.as_deref(), &keys);
+        at.and_then(|k| self.displays.get(k)).is_none_or(|d| d.id == monitor)
+    }
+    /// The same for the group of an island. The apps stand in for one that is nowhere.
+    pub fn island_on(&self, i: Island, monitor: isize) -> bool {
+        let bar = &self.cfg.bar;
+        bar.groups.get(bar.home(i).unwrap_or(bar.main())).is_none_or(|g| self.on(g, monitor))
+    }
     pub fn present(&self, i: Island) -> bool {
-        i != Island::Music || self.track.is_some()
+        match i {
+            Island::Music => self.track.is_some(),
+            Island::Updates => self.updates.restart || !self.updates.list.is_empty() || !self.update_says.is_empty(),
+            Island::Gpu => self.stats.gpu.is_some(),
+            Island::Weather => self.weather.is_some(),
+            _ => true,
+        }
     }
     pub fn pill(&self) -> Pill {
         // The pill does not repeat what has an island of its own.

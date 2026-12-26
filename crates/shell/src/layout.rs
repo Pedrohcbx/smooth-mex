@@ -1,10 +1,10 @@
 //! Where the islands of one screen go.
 use crate::state::State;
-use crate::ui::Ctx;
+use crate::ui::{Ctx, TIGHTEST};
 use crate::views::bar;
 use smooth_compose::painter::Shared;
 use smooth_core::config::{Edge, Island};
-use smooth_core::layout::{fit_apps, grow, row, settle, start, Item};
+use smooth_core::layout::{fit_apps, grow, row, settle, stand, start, Item};
 use smooth_core::{rect, Rect};
 use std::cmp::Ordering;
 
@@ -19,8 +19,26 @@ pub fn shelf(ctx: Ctx, edge: Edge, i: Island) -> f32 {
     (if edge == Edge::Bottom { ctx.h - mid } else { mid }) - bar::rest(i) / 2.0
 }
 
-/// What of a group fits on the screen. For the apps it fills in `ctx.apps`.
-fn fitting(st: &State, sh: &Shared, ctx: &mut Ctx, order: &[Island]) -> Vec<Item<Island>> {
+/// What of the bar itself fits. The islands say less before one of them is left out. Next to a panel of the browser none
+/// is: what still does not fit there takes more of the edge.
+fn fitting_bar(st: &State, sh: &Shared, ctx: &mut Ctx, order: &[Island]) -> Vec<Item<Island>> {
+    let room = ctx.room.1 - ctx.room.0;
+    let beside = room < ctx.w;
+    for tight in 0..=TIGHTEST {
+        ctx.tight = tight;
+        let items = fitting(st, sh, ctx, order, room);
+        let apps = !beside || !order.contains(&Island::Apps) || ctx.apps >= st.tasks.len().min(APPS);
+        if items.len() == order.len() && apps && items.iter().map(|i| i.w + GAP).sum::<f32>() - GAP <= room - MARGIN * 2.0 {
+            return items;
+        }
+    }
+    fitting(st, sh, ctx, order, ctx.w)
+}
+/// So many apps are worth making the islands smaller for.
+const APPS: usize = 10;
+
+/// What of a group fits into that much of an edge. For the apps it fills in `ctx.apps`.
+fn fitting(st: &State, sh: &Shared, ctx: &mut Ctx, order: &[Island], width: f32) -> Vec<Item<Island>> {
     let mid = order.iter().position(|i| *i == Island::Pill).unwrap_or(0);
     let apps = order.contains(&Island::Apps);
     let mut items: Vec<_> = order.iter().map(|i| Item { kind: *i, w: if *i == Island::Apps { 0.0 } else { bar::size(st, sh, *ctx, *i).0 } }).collect();
@@ -28,7 +46,7 @@ fn fitting(st: &State, sh: &Shared, ctx: &mut Ctx, order: &[Island]) -> Vec<Item
     let n = st.tasks.len();
     loop {
         let others: f32 = items.iter().filter(|i| i.kind != Island::Apps).map(|i| i.w + GAP).sum();
-        let (least, room) = (10.0 + bar::SLOT, ctx.w - MARGIN * 2.0 - others);
+        let (least, room) = (10.0 + bar::SLOT, width - MARGIN * 2.0 - others);
         if apps {
             ctx.apps = fit_apps(n, bar::SLOT, least, room);
         }
@@ -56,12 +74,18 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
     // The bar itself comes first, the others take what is left of its edge.
     for k in std::iter::once(main).chain((0..bar.groups.len()).filter(|k| *k != main)) {
         let g = &bar.groups[k];
+        if !st.on(g, ctx.monitor) {
+            continue;
+        }
         let order: Vec<_> = g.islands.iter().copied().filter(|i| st.present(*i)).collect();
-        let mut placed = row(&fitting(st, sh, ctx, &order), ctx.w, GAP);
+        let items = if k == main { fitting_bar(st, sh, ctx, &order) } else { fitting(st, sh, ctx, &order, ctx.w) };
+        let mut placed = row(&items, ctx.w, GAP);
         let (Some(first), Some(last)) = (placed.first().copied(), placed.last().copied()) else { continue };
         let w = last.x + last.w - first.x;
         let there: Vec<_> = taken.iter().filter(|t| t.0 == g.edge).map(|t| t.1).collect();
-        let Some(x) = (if k == main { Some(start(g.align, g.offset, w, ctx.w, MARGIN)) } else { settle(start(g.align, g.offset, w, ctx.w, MARGIN), w, &there, ctx.w, GAP, MARGIN) }) else { continue };
+        let Some(x) = (if k == main { Some(stand(g.align, g.offset, w, ctx.room, ctx.w, MARGIN)) } else { settle(start(g.align, g.offset, w, ctx.w, MARGIN), w, &there, ctx.w, GAP, MARGIN) }) else {
+            continue;
+        };
         taken.push((g.edge, (x, x + w)));
         for p in &mut placed {
             p.x += x - first.x;
@@ -133,9 +157,10 @@ pub fn middle(ctx: Ctx, s: (f32, f32)) -> Rect {
 mod tests {
     use super::*;
     use smooth_compose::Gfx;
+    use smooth_core::config::Align;
     fn screen(w: f32, h: f32) -> (Ctx, State) {
         let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true };
-        (Ctx { apps: 0, monitor: 0, w, h }, State::new(Default::default(), look))
+        (Ctx::new(0, 0, w, h), State::new(Default::default(), look))
     }
     fn shared() -> Shared {
         Gfx::fonts().unwrap()
@@ -157,6 +182,52 @@ mod tests {
                 }
             }
         }
+    }
+    #[test]
+    fn in_a_corner_it_still_fits() {
+        let sh = shared();
+        for (w, h) in [(2560.0, 1440.0), (1366.0, 768.0)] {
+            for align in [Align::Left, Align::Right] {
+                for grown in [None, Some((Island::Pill, (456.0, 700.0))), Some((Island::Status, (384.0, 500.0))), Some((Island::Ai, (404.0, 400.0)))] {
+                    let (mut ctx, mut st) = screen(w, h);
+                    st.cfg.bar.set_align(align);
+                    let v = islands(&st, &sh, &mut ctx, grown);
+                    let (l, r) = v.iter().fold((w, 0.0f32), |m, i| (m.0.min(i.1.x), m.1.max(i.1.right())));
+                    assert!(l >= 0.0 && r <= w, "{l}..{r} of {w}");
+                    if grown.is_none() {
+                        assert_eq!(if align == Align::Left { l } else { w - r }, MARGIN);
+                    }
+                }
+            }
+        }
+    }
+    #[test]
+    fn beside_a_panel_nothing_is_lost() {
+        let sh = shared();
+        let mut st = screen(0.0, 0.0).1;
+        st.cfg.bar.groups[0].islands = vec![Island::Disk, Island::Memory, Island::Cpu, Island::Apps, Island::Pill, Island::Status, Island::Ai];
+        let whole = {
+            let mut ctx = screen(2048.0, 1152.0).0;
+            islands(&st, &sh, &mut ctx, None)
+        };
+        let width = |v: &[(Island, Rect)]| v[v.len() - 1].1.right() - v[0].1.x;
+        let mut last = f32::MAX;
+        for from in [0.0, 600.0, 848.0, 1200.0, 1400.0, 1700.0] {
+            let mut ctx = screen(2048.0, 1152.0).0;
+            ctx.room = (from, 2048.0);
+            let v = islands(&st, &sh, &mut ctx, None);
+            assert_eq!(v.len(), whole.len(), "from {from}");
+            let (l, r) = (v[0].1.x, v[v.len() - 1].1.right());
+            assert!(l >= MARGIN && r <= 2048.0 - MARGIN, "{l}..{r}");
+            assert!(width(&v) <= last, "it never grows with less room");
+            last = width(&v);
+            if last + MARGIN * 2.0 <= 2048.0 - from {
+                assert!(((l + r) / 2.0 - (from + 2048.0) / 2.0).abs() <= 1.0, "{l}..{r} from {from}");
+            } else {
+                assert!(ctx.tight == TIGHTEST && r == 2048.0 - MARGIN, "{l}..{r} from {from}");
+            }
+        }
+        assert!(last < width(&whole) * 0.8, "{last} of {}", width(&whole));
     }
     #[test]
     fn a_full_bar_gives_up_widgets_before_apps() {
@@ -228,6 +299,28 @@ mod tests {
         }
         // Too large for the screen, it starts where it can be read.
         assert_eq!(put(screen(800.0, 600.0).0, Some((300.0, 300.0)), s).x, MARGIN);
+    }
+    #[test]
+    fn every_screen_shows_its_own_groups() {
+        let sh = shared();
+        let (mut ctx, mut st) = screen(1920.0, 1080.0);
+        let display =
+            |id: isize, key: &str| smooth_platform::util::Monitor { id, name: String::new(), x: 0, y: 0, w: 1920, h: 1080, scale: 1.0, primary: id == 1, key: key.into(), label: String::new() };
+        st.displays = vec![display(1, "A:1"), display(2, "B:2")];
+        st.cfg.bar.part(Island::Cpu, Edge::Top, smooth_core::config::Align::Left, 0.0);
+        let k = st.cfg.bar.home(Island::Cpu).unwrap();
+        st.cfg.bar.groups[k].monitor = Some("B:2".into());
+        let mut on = |st: &State, m: isize| {
+            ctx.monitor = m;
+            islands(st, &sh, &mut ctx, None).into_iter().map(|i| i.0).collect::<Vec<_>>()
+        };
+        assert!(!on(&st, 1).contains(&Island::Cpu) && on(&st, 2).contains(&Island::Cpu) && on(&st, 2).contains(&Island::Apps));
+        let main = st.cfg.bar.main();
+        st.cfg.bar.groups[main].monitor = Some(smooth_core::config::MAIN.into());
+        assert_eq!(on(&st, 2), [Island::Cpu]);
+        // Unplugged, what was there comes to the main one.
+        st.displays.pop();
+        assert!(on(&st, 1).contains(&Island::Cpu) && on(&st, 1).contains(&Island::Apps));
     }
     #[test]
     fn panels_and_menus_stay_on_the_screen() {

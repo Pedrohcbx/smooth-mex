@@ -100,7 +100,8 @@ pub fn draw(ui: &mut Ui, i: Island) {
         s.detail = detail(st, i);
         s.take = st.shot.map(|s| s.id).filter(|_| i == Island::Pill && st.pill() == Pill::Shot);
         // Without words on it, it says them when pointed at.
-        s.tip = (i == Island::Ai && st.cfg.ai.detail == Detail::Rings).then(|| s.detail.clone());
+        let few = i == Island::Updates || i == Island::Ai && st.cfg.ai.detail == Detail::Rings || tight(st, ctx, i) > 0;
+        s.tip = (few && !s.detail.is_empty()).then(|| s.detail.clone());
     }
     island(&mut Flow { ui: Some(ui), sh, c, x: 0.0, h }, st, ctx, i);
 }
@@ -111,6 +112,8 @@ fn detail(st: &State, i: Island) -> String {
     match i {
         Island::Memory if s.mem_total > 0 => format!("{}, {}", percent(s.mem_used as f32 / s.mem_total as f32), bytes(s.mem_used)),
         Island::Cpu => percent(s.cpu),
+        Island::Gpu => s.gpu.as_ref().map_or(String::new(), |g| format!("{}, {}", degrees(st, g.temp), percent(g.load))),
+        Island::Weather => st.weather.as_ref().map_or(String::new(), |w| degrees(st, w.temp)),
         Island::Disk => s.disks.first().map_or(String::new(), |d| format!("{}: {} {}", d.letter, bytes(d.free), tr("free"))),
         Island::Network => format!("{} {}, {} {}", tr("Download"), speed(s.down), tr("Upload"), speed(s.up)),
         Island::Ai => {
@@ -119,6 +122,9 @@ fn detail(st: &State, i: Island) -> String {
             what + &all.join(", ")
         }
         Island::ScreenTime => span(st.screen.total(Date::of(st.now))),
+        Island::Updates if !st.update_says.is_empty() => st.update_says.clone(),
+        Island::Updates if st.updates.restart => tr("Waits for a restart").into(),
+        Island::Updates => st.updates.list.first().map_or(String::new(), |u| u.title.clone()),
         _ => String::new(),
     }
 }
@@ -156,6 +162,9 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
         Island::Github => w("GitHub"),
         Island::ScreenTime => w("Screen time"),
         Island::Wallpaper => w("Wallpaper"),
+        Island::Updates => w("Windows updates"),
+        Island::Gpu => w("Graphics card"),
+        Island::Weather => w("Weather"),
         Island::Status | Island::Apps => None,
     }
 }
@@ -257,10 +266,39 @@ pub fn battery_glyph(b: &smooth_platform::power::Battery) -> char {
     }
 }
 
+/// The colour of a graphics card's temperature.
+pub fn heat(c: &Palette, t: f32) -> Color {
+    if t >= 92.0 {
+        c.bad
+    } else if t >= 84.0 {
+        c.warn
+    } else {
+        c.text
+    }
+}
+
+/// How little an island says. Only those of the bar itself make room for each other that way.
+fn tight(st: &State, ctx: Ctx, i: Island) -> u8 {
+    if st.cfg.bar.home(i) == Some(st.cfg.bar.main()) {
+        ctx.tight
+    } else {
+        0
+    }
+}
+
 fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
     let c = f.c;
     let day = Date::of(st.now);
+    let tight = tight(st, ctx, i);
+    // A small round one, with a picture in the middle.
+    let round = (f.h - 24.0) / 2.0;
     match i {
+        Island::Pill if tight == TIGHTEST && st.pill() == Pill::Idle => {
+            f.gap(19.0);
+            f.add(8.0, |ui, r| ui.p.circle(r.cx(), r.cy(), 3.5, c.accent));
+            f.gap(19.0);
+            return;
+        }
         Island::Pill => return pill(f, st),
         Island::Music => return music(f, st),
         Island::Apps => return apps(f, st, ctx),
@@ -279,7 +317,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                     s.detail = detail;
                 }
             };
-            if let Some(w) = &st.weather {
+            if let Some(w) = st.weather.as_ref().filter(|_| !st.cfg.bar.has(Island::Weather)) {
                 chunk(f, tr("Weather"), degrees(st, w.temp), Act::Toggle(What::Weather), &mut |f| {
                     f.text(sky_glyph(w.sky, w.day), 14.0, 400, c.text);
                     f.gap(5.0);
@@ -308,11 +346,33 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             });
             let now = smooth_core::i18n::long_date(day) + ", " + &st.clock(minutes(st.now));
             chunk(f, tr("Home"), now, Act::Toggle(What::Home), &mut |f| {
-                f.text(&format!("{} {}", weekday_short(day.weekday()), day.d), 13.0, 400, c.dim);
-                f.gap(7.0);
+                if tight < TIGHTEST {
+                    f.text(&format!("{} {}", weekday_short(day.weekday()), day.d), 13.0, 400, c.dim);
+                    f.gap(7.0);
+                }
                 f.sized(&st.clock(minutes(st.now)), &st.clock(20 * 60), 13.5, 600, c.text);
             });
             f.gap(6.0);
+            return;
+        }
+        Island::Memory | Island::Disk if tight == TIGHTEST => {
+            let s = &st.stats;
+            let (used, total) = match i {
+                Island::Memory => (s.mem_used, s.mem_total),
+                _ => s.disks.first().map_or((0, 0), |d| (d.total.saturating_sub(d.free), d.total)),
+            };
+            f.gap(round);
+            gauge(f, if total > 0 { used as f32 / total as f32 } else { 0.0 }, if i == Island::Memory { g::MEMORY } else { g::DISK });
+            f.gap(round);
+            return;
+        }
+        Island::Weather => {
+            let Some(w) = &st.weather else { return };
+            f.gap(13.0);
+            f.text(sky_glyph(w.sky, w.day), 15.0, 400, c.text);
+            f.gap(6.0);
+            f.text(&degrees(st, w.temp), 13.0, 600, c.text);
+            f.gap(15.0);
             return;
         }
         _ => {}
@@ -325,22 +385,36 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             gauge(f, v, g::MEMORY);
             f.gap(8.0);
             f.sized(&percent(v), "88%", 13.0, 600, c.text);
-            f.gap(6.0);
-            f.sized(&bytes(s.mem_used), &bytes(s.mem_total), 12.5, 400, c.dim);
+            if tight == 0 {
+                f.gap(6.0);
+                f.sized(&bytes(s.mem_used), &bytes(s.mem_total), 12.5, 400, c.dim);
+            }
         }
         Island::Cpu => {
             let v = st.stats.cpu;
             f.icon(g::CPU, 15.0, c.dim);
             f.gap(7.0);
             f.sized(&percent(v), "88%", 13.0, 600, c.text);
+            if tight == 0 {
+                f.gap(8.0);
+                f.add(52.0, |ui, r| {
+                    let mut h: Vec<f32> = st.cpu.iter().copied().collect();
+                    while h.len() < 30 {
+                        h.insert(0, 0.0);
+                    }
+                    ui.p.chart(rect(r.x, 11.0, r.w, r.h - 22.0), &h[h.len() - 30..], 1.6, load_color(&c, v), true);
+                });
+            }
+        }
+        Island::Gpu => {
+            let Some(p) = &st.stats.gpu else { return };
+            gauge(f, p.load, g::SCREEN);
             f.gap(8.0);
-            f.add(52.0, |ui, r| {
-                let mut h: Vec<f32> = st.cpu.iter().copied().collect();
-                while h.len() < 30 {
-                    h.insert(0, 0.0);
-                }
-                ui.p.chart(rect(r.x, 11.0, r.w, r.h - 22.0), &h[h.len() - 30..], 1.6, load_color(&c, v), true);
-            });
+            f.sized(&degrees(st, p.temp), &degrees(st, 88.0), 13.0, 600, heat(&c, p.temp));
+            if tight == 0 {
+                f.gap(6.0);
+                f.sized(&percent(p.load), "88%", 12.5, 400, c.dim);
+            }
         }
         Island::Disk => {
             let d = st.stats.disks.first().cloned().unwrap_or_default();
@@ -348,8 +422,10 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             gauge(f, v, g::DISK);
             f.gap(8.0);
             f.text(&bytes(d.free), 13.0, 600, c.text);
-            f.gap(5.0);
-            f.text(tr("free"), 12.5, 400, c.dim);
+            if tight == 0 {
+                f.gap(5.0);
+                f.text(tr("free"), 12.5, 400, c.dim);
+            }
         }
         Island::Network => {
             for (glyph, v) in [('↓', st.stats.down), ('↑', st.stats.up)] {
@@ -362,7 +438,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
         Island::Ai => {
             let mut any = false;
             let cfg = &st.cfg.ai;
-            if cfg.detail == Detail::Rings && on_bar(st).next().is_some() {
+            if (cfg.detail == Detail::Rings || tight == TIGHTEST) && on_bar(st).next().is_some() {
                 // One small thing, quiet until a limit is nearly used up. The rest is a click away.
                 f.x = (f.h - 24.0) / 2.0;
                 f.add(24.0, |ui, r| {
@@ -381,7 +457,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 any = true;
                 f.add(20.0, |ui, r| ui.p.ring(r.cx(), r.cy(), 8.5, 3.0, shown, load_color(&c, v), load_track(&c, v)));
                 f.gap(7.0);
-                if cfg.detail == Detail::Names {
+                if cfg.detail == Detail::Names && tight == 0 {
                     f.text(&p.name, 12.5, 400, c.dim);
                     f.gap(5.0);
                 }
@@ -389,8 +465,10 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             }
             if !any {
                 f.icon(g::BOLT, 14.0, c.dim);
-                f.gap(7.0);
-                f.text(tr("AI limits"), 12.5, 400, c.dim);
+                if tight == 0 {
+                    f.gap(7.0);
+                    f.text(tr("AI limits"), 12.5, 400, c.dim);
+                }
             }
         }
         Island::Github => {
@@ -398,17 +476,19 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             f.icon(g::CODE, 14.0, c.dim);
             f.gap(8.0);
             f.text(&today.to_string(), 13.0, 600, c.text);
-            f.gap(5.0);
-            f.text(tr("today"), 12.5, 400, c.dim);
-            f.gap(9.0);
-            for i in (0..7).rev() {
+            if tight == 0 {
+                f.gap(5.0);
+                f.text(tr("today"), 12.5, 400, c.dim);
+                f.gap(9.0);
+            }
+            for i in (0..if tight == 0 { 7 } else { 0 }).rev() {
                 let level = st.github.iter().find(|d| d.0 == day.add(-i)).map_or(0, |d| d.1);
                 f.add(10.0, |ui, r| ui.p.fill(r.center(10.0, 10.0), 3.0, level_color(&c, level)));
                 f.gap(if i > 0 { 3.0 } else { 0.0 });
             }
         }
         Island::ScreenTime => {
-            for (id, _) in st.screen.top(day, 3) {
+            for (id, _) in st.screen.top(day, if tight == 0 { 3 } else { 1 }) {
                 f.add(20.0, |ui, r| ui.picture(&IconRef::App(id), r.center(20.0, 20.0)));
                 f.gap(3.0);
             }
@@ -417,7 +497,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
         }
         Island::Wallpaper => {
             f.x = 5.0;
-            f.add(74.0, |ui, r| {
+            f.add(if tight == 0 { 74.0 } else { 44.0 }, |ui, r| {
                 let r = r.inset(0.0, 5.0);
                 match &st.wallpaper {
                     Some(b) => ui.p.image(b, r, r.h / 2.0, 1.0),
@@ -425,6 +505,15 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 }
             });
             f.gap(5.0);
+            return;
+        }
+        Island::Updates => {
+            f.x = (f.h - 24.0) / 2.0;
+            f.add(24.0, |ui, r| {
+                ui.p.icon(g::SYNC, r, 16.0, c.text);
+                ui.p.circle(r.cx() + 7.0, r.cy() + 6.0, 4.5, c.warn);
+            });
+            f.x += (f.h - 24.0) / 2.0;
             return;
         }
         _ => {}
