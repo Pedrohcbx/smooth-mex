@@ -46,6 +46,8 @@ pub enum What {
     Settings(Page),
     /// The buttons for arranging the bar.
     Arrange,
+    /// Shapes for the window on the pointer, and the part it is over.
+    Fit(Option<crate::views::fit::Spot>),
     Welcome(u8),
 }
 
@@ -445,6 +447,8 @@ pub struct State {
     pub edit: Option<Draft>,
     pub claude_ready: bool,
     pub autostart: bool,
+    /// Windows shows its own shapes for windows at the top as well.
+    pub snap_bar: bool,
 }
 
 impl State {
@@ -536,6 +540,7 @@ impl State {
             displays: vec![],
             claude_ready: false,
             autostart: false,
+            snap_bar: false,
         }
     }
     pub fn today(&self) -> Date {

@@ -195,6 +195,8 @@ pub struct General {
     pub media_keys: bool,
     /// Win+V opens our list of copied things.
     pub clips_key: bool,
+    /// A window that is dragged to the top finds shapes to be fitted into.
+    pub fit_windows: bool,
     pub clock: Clock,
     pub week_starts_monday: bool,
     pub welcomed: bool,
@@ -329,6 +331,7 @@ impl Default for General {
             alt_tab: true,
             media_keys: true,
             clips_key: true,
+            fit_windows: true,
             clock: Clock::Auto,
             week_starts_monday: true,
             welcomed: false,

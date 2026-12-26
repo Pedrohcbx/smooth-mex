@@ -1,5 +1,21 @@
 # Roteiros de teste
 
+## Fase 2: encaixar janelas
+
+No seu PC, primeiro com `--try`. Desligue antes o painel do Windows: em *Configurações → Geral* do Smooth, em **O Windows também mostra os formatos dele**,
+clique em **Abrir** e, em **Ajustar janelas**, desmarque a opção que mostra os layouts ao arrastar uma janela para o topo. Reabra as configurações: o aviso some.
+
+1. Arraste o Bloco de Notas pelo título até perto do topo: a ilha da música sai e aparece um painel com seis formatos.
+2. Passe por cima das partes: a parte acende e um contorno mostra onde a janela vai ficar. Solte: ela ocupa exatamente aquela área, sem fresta.
+3. Repita com o navegador, o Explorador de Arquivos, o Discord e o Spotify, e com uma janela que estava maximizada.
+4. Leve a janela até o topo e desça de novo sem soltar: o painel some, a ilha volta e nada acontece.
+5. Encoste no limite do topo e solte fora do painel: a janela maximiza, como sempre.
+6. Aperte **Esc** no meio do arraste: a janela volta para onde estava.
+7. Mude o tamanho de uma janela puxando a borda de cima até o topo: o painel **não** aparece.
+8. Com dois monitores, de preferência com escalas diferentes, encaixe em cada um.
+9. Arraste uma janela aberta como administrador, como o Gerenciador de Tarefas: ela fica onde foi solta, e a pílula explica.
+10. Desligue **Encaixar janelas** nas configurações: o painel não aparece mais.
+
 ## Fase 3: clima, placa de vídeo e avisos
 
 O Windows Sandbox não vê a placa NVIDIA: lá, a ilha dela não deve aparecer, e isso não é erro. O clima e o aviso de disco funcionam nele.

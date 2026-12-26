@@ -140,6 +140,10 @@ pub struct SystemLook {
     pub animations: bool,
     pub h24: bool,
 }
+/// Does Windows show shapes of its own when a window is dragged to the top? It does unless told otherwise.
+pub fn snap_bar() -> bool {
+    reg_u32(HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "EnableSnapBar") != Some(0)
+}
 pub fn system_look() -> SystemLook {
     const P: &str = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
     unsafe {

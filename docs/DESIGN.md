@@ -270,6 +270,17 @@ Windows keeps it on its screen otherwise. Everything is posted, never sent, so a
 
 The live picture is moved, not registered again, or it would blink with every step of the mouse.
 
+## Fitting windows
+
+A window that somebody drags to the top of a screen finds shapes there: halves, thirds, quarters. It goes to the part it is let go on. The panel of Windows
+is not changed, that would take code inside Explorer; ours is another one, and *Settings → General* says so while the one of Windows is still on.
+
+Windows reports that a window is taken and let go (`EVENT_SYSTEM_MOVESIZESTART` and `END`), to change its size as well: `core/fit.rs` tells the two apart by
+where the window was taken. Only in between does Smooth look where the pointer is, every 30 ms, because the mouse belongs to the other program. So the panel
+is never clicked, and is no part of the input window. At the very edge nothing changes: letting go there maximises, as ever. What stands at the top leaves
+while the shapes are out. The window is placed 40 ms after it was let go, since its program is still busy until then. No program is entered: `SetWindowPos` from
+outside does it, which is why windows of an administrator stay where they are.
+
 ## Notification-area icons
 
 Programs send their icons to the window of class `Shell_TrayWnd`. Smooth has one of the same name in front of Explorer's, reads each request, and

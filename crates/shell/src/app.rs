@@ -56,6 +56,10 @@ pub enum Tick {
     Reveal,
     /// Is the window on the pointer still wanted there?
     Haul,
+    /// Where is the window that somebody drags?
+    Fit,
+    /// It was let go, and can be put in its place.
+    Fitted,
     /// Icons of what is being started hop again.
     Hop,
     Switcher,
@@ -141,6 +145,9 @@ pub struct App {
     pub to: Services,
     pub screens: Vec<Overlay>,
     pub shown: Shown,
+    /// A window that somebody drags, and one that is about to go to its place.
+    pub fitted: Option<isize>,
+    pub fit_later: Option<(isize, Rect)>,
     pub dirty: u32,
     timers: Vec<(Tick, Instant)>,
     pub unsaved: Unsaved,
@@ -267,6 +274,8 @@ impl App {
             to,
             screens: vec![],
             shown: Shown::default(),
+            fitted: None,
+            fit_later: None,
             dirty: topic::ALL,
             timers: vec![],
             unsaved: Unsaved::default(),
@@ -594,6 +603,8 @@ impl App {
                 self.haul();
                 self.watch_island();
             }
+            Tick::Fit => self.window_dragged(),
+            Tick::Fitted => self.fit_window(),
             Tick::Look => {
                 self.look_around();
                 self.after(Tick::Look, 2000);
@@ -936,6 +947,8 @@ impl App {
             Msg::Tray(e) => self.tray(e),
             Msg::Windows(wins::Change::List) => self.after(Tick::Windows, 40),
             Msg::Windows(wins::Change::Moved) => self.after(Tick::Look, 60),
+            Msg::Windows(wins::Change::Taken(h)) => self.window_taken(h),
+            Msg::Windows(wins::Change::Dropped(h)) => self.window_dropped(h),
             Msg::Windows(wins::Change::Taskbar) => {
                 if !self.run.trial {
                     taskbar::cover();
@@ -1464,7 +1477,9 @@ impl App {
             // The window that has the mouse has to stay while the settings are dragged to another screen.
             let dragged = matches!(self.grab, crate::input::Grab::Settings(h, ..) if h == s.input);
             let window = self.desk().is_some_and(|p| p.monitor == id) && (!full || self.active);
-            let mut sides = Sides { groups: vec![], more: middle || cargo || dragged || self.shown.picker.as_ref().is_some_and(|p| p.monitor == id), window };
+            // The shapes for windows take the place of what is at the top.
+            let shapes = self.shown.fit.is_some_and(|f| f.monitor == id);
+            let mut sides = Sides { groups: vec![], more: middle || cargo || dragged || shapes || self.shown.picker.as_ref().is_some_and(|p| p.monitor == id), window };
             let (mut revealed, mut look) = (self.revealed, false);
             for (k, g) in self.st.cfg.bar.groups.iter().enumerate().filter(|(_, g)| self.st.on(g, id) && g.islands.iter().any(|i| self.st.present(*i))) {
                 // A mark is in nobody's way, except for something that is full screen.
@@ -1486,6 +1501,7 @@ impl App {
                     used: panel.is_some_and(|w| !middle && !shot && has(belongs_to(w))) || menu && was != Side::Gone,
                     news: has(Island::Pill) && (pointed || shot || self.news(full)),
                 });
+                let side = if shapes && g.edge == Edge::Top { Side::Gone } else { side };
                 look |= pointed;
                 sides.groups.push((k, g.islands.clone(), side));
             }
@@ -1742,6 +1758,7 @@ impl App {
                     self.st.drafts.insert(f, TextBox::new(t));
                 }
                 self.st.autostart = crate::install::autostart();
+                self.st.snap_bar = util::snap_bar();
                 self.st.claude_ready = crate::install::claude_ready();
             }
             _ => {}

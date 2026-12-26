@@ -27,6 +27,8 @@ Written for those who use Smooth: what they will notice, in plain words.
   them. While a screen is not connected, its islands are on the main one.
 - Layouts: keep several arrangements of the islands, each with a name, and change between them in *Settings → Bar* or by a right-click on the bar.
 - Every group of islands can be smaller or larger than the rest, and what opens from it goes along. *Settings → Bar* has the choice.
+- Fit windows: drag one to the top of the screen, and shapes come out: halves, thirds, quarters. Let it go on a part, and it goes there. Windows has a
+  panel like this of its own; *Settings → General* leads to where that is switched off, and has the switch for ours.
 - Arrange the bar on the screen itself: right-click it and choose *Arrange the bar*. Drag whole groups, with lines at the middle, the corners and
   the groups next to them, and choose their size and screen. Nothing is kept until you save; Esc has everything back where it was.
 - Choose what the closed music island shows: cover, title, artist, sound wave, and buttons to pause and skip.

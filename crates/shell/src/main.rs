@@ -5,6 +5,7 @@ mod arrange;
 mod clips;
 mod drop;
 mod first;
+mod fit;
 mod guard;
 mod icons;
 mod input;
