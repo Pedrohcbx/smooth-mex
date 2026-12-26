@@ -6,8 +6,10 @@ use crate::state::*;
 use crate::surface::{Poke, STEP};
 use crate::views::topic;
 use smooth_core::config::Agents;
+use smooth_core::date::Date;
 use smooth_core::edit::TextBox;
 use smooth_core::i18n::tr;
+use smooth_core::remind;
 use smooth_core::removal::Remove;
 use smooth_core::stash::StashKind;
 use smooth_core::store::{OwnEvent, Todo};
@@ -120,10 +122,11 @@ impl App {
                 }
             }
             Act::Window(h) => {
-                if self.st.toast.as_ref().is_some_and(|t| t.to == To::Window(h)) {
-                    self.st.toast = None;
-                    self.dirty |= topic::NOTES;
+                if self.st.notice.as_ref().is_some_and(|n| matches!(n.act, Act::Window(w) if w == h)) {
+                    self.st.notice = None;
+                    self.dirty |= topic::PILL;
                 }
+                self.seen(h);
                 self.close(false);
                 wins::activate(h);
             }
@@ -151,13 +154,24 @@ impl App {
                         None => t.paused = Some(t.left()),
                     }
                 }
-                self.cancel(Tick::Second);
-                self.dirty |= topic::TIMER;
+                self.timer_changed();
             }
             Act::TimerStop => {
                 self.st.timer = None;
-                self.cancel(Tick::Second);
-                self.dirty |= topic::TIMER;
+                self.timer_changed();
+            }
+            Act::Snooze(i) => {
+                let until = remind::after(util::local_now(), remind::SNOOZE);
+                if let Some(e) = self.st.own.get_mut(i) {
+                    e.again = Some(until);
+                }
+                self.events_changed();
+            }
+            Act::EventDone(i) => {
+                if let Some(e) = self.st.own.get_mut(i) {
+                    e.done = true;
+                }
+                self.events_changed();
             }
 
             Act::Tab(t) => {
@@ -369,6 +383,22 @@ impl App {
                 self.st.autostart = crate::install::autostart();
                 self.dirty |= topic::VIEW;
             }
+            Act::Releases => self.look_for_releases(),
+            Act::Update(v) => {
+                self.expect();
+                match crate::install::updater(v, self.st.newer() == Some(v)) {
+                    // Windows may ask about the script first, and waits for the answer.
+                    Some((script, args)) => util::thread("update", move || {
+                        util::run(&script.to_string_lossy(), &args, false);
+                    }),
+                    None => {
+                        self.say(tr("This needs a newer updater"), tr("Download atualizar-smooth.cmd from the newest version and open it, only this once"));
+                        util::thread("open", || {
+                            util::open(smooth_core::release::PAGE);
+                        });
+                    }
+                }
+            }
             Act::ClaudeSetup => {
                 match crate::install::claude_setup() {
                     Ok(()) => self.say("Claude Code", tr("Connected. The limits appear after its next answer.")),
@@ -377,6 +407,12 @@ impl App {
                 self.st.claude_ready = crate::install::claude_ready();
                 self.dirty |= topic::VIEW | topic::LIMITS;
             }
+            Act::AskDrop(i) => {
+                if i < self.st.asks.len() {
+                    self.st.asks.remove(i);
+                }
+                self.dirty |= topic::PILL;
+            }
             Act::ClaudeTells(what) => {
                 match crate::install::claude_tell(what) {
                     Ok(()) if what != Agents::Off => self.say("Claude Code", tr("Connected. It counts from the next session you start.")),
@@ -384,7 +420,10 @@ impl App {
                     Err(e) => self.say(tr("That did not work"), &e),
                 }
                 self.st.claude_tells = crate::install::claude_tells();
-                self.dirty |= topic::VIEW;
+                if self.st.claude_tells == Agents::Off {
+                    self.st.asks.clear();
+                }
+                self.dirty |= topic::VIEW | topic::PILL;
             }
             Act::ColorPicker => {
                 self.close(false);
@@ -446,11 +485,16 @@ impl App {
     }
     fn timer(&mut self, secs: i64, focus: bool) {
         self.st.timer = Some(Timer { total: secs, ends: Instant::now() + Duration::from_secs(secs.max(1) as u64), paused: None, focus });
-        self.cancel(Tick::Second);
-        self.dirty |= topic::TIMER;
+        self.timer_changed();
         if self.panel() == Some(&What::Start) {
             self.close(true);
         }
+    }
+    pub fn timer_changed(&mut self) {
+        self.cancel(Tick::Second);
+        self.unsaved.timer = true;
+        self.after(Tick::Save, 500);
+        self.dirty |= topic::TIMER;
     }
     fn dismiss(&mut self, id: u32) {
         if id != 0 {
@@ -486,6 +530,7 @@ impl App {
         self.unsaved.own = true;
         self.after(Tick::Save, 500);
         self.dirty |= topic::AGENDA;
+        self.remind();
     }
 
     /// Enter in a field, or the button next to it.
@@ -498,6 +543,13 @@ impl App {
         match f {
             Field::Search | Field::Filter | Field::Clips => {}
             Field::Todo | Field::Agenda => {
+                if let Some((title, secs)) = quickadd::after(&text) {
+                    let start = remind::after(util::local_now(), secs);
+                    self.st.own.push(OwnEvent::new(title, start));
+                    self.st.day = Date::of(start);
+                    self.events_changed();
+                    return clear(self);
+                }
                 let today = self.st.today();
                 let Some(e) = quickadd::parse(&text, today) else { return };
                 // On another day's page a day has to be named only to mean a different one.
@@ -508,7 +560,10 @@ impl App {
                         self.todos_changed();
                     }
                     (_, m) => {
-                        self.st.own.push(OwnEvent { title: e.title, start: day.at(m.unwrap_or(0)) });
+                        let start = day.at(m.unwrap_or(0));
+                        // Nobody wants to be reminded of what was over when it was written down.
+                        let done = m.is_some() && start <= util::local_now();
+                        self.st.own.push(OwnEvent { done, ..OwnEvent::new(e.title, start) });
                         self.events_changed();
                         if f == Field::Todo {
                             self.st.day = day;
@@ -575,7 +630,14 @@ impl App {
                     self.say(tr("There is no such file"), &from);
                 }
             }
-            Field::Name | Field::Font | Field::Github => self.set_field(None),
+            Field::LayoutNew => {
+                if !text.is_empty() {
+                    clear(self);
+                    self.set_field(None);
+                    self.set(|c| c.bar.new_layout(&text));
+                }
+            }
+            Field::Name | Field::LayoutName | Field::Font | Field::Github => self.set_field(None),
         }
     }
     /// Fields that hold a setting take effect when they are left.
@@ -584,6 +646,11 @@ impl App {
         let t = self.st.draft(f).trim().to_string();
         match f {
             Field::Name => self.set(|c| c.general.name = t),
+            Field::LayoutName => {
+                self.set(|c| c.bar.rename_layout(&t));
+                // It may have got a number.
+                self.st.drafts.insert(f, TextBox::new(&self.st.cfg.bar.layout));
+            }
             Field::Font => self.set(|c| c.look.font = t),
             Field::Github => {
                 // A pasted address of the profile is fine too.

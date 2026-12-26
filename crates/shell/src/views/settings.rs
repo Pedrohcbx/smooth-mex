@@ -1,11 +1,14 @@
 //! Settings. Each page is a list of rows; every change applies at once.
 use super::bar::degrees;
 use super::bar::{limit, utc};
+use super::menu::layout_name;
 use super::welcome::mark;
 use crate::state::*;
 use crate::ui::*;
 use smooth_core::config::*;
-use smooth_core::i18n::{plural, tr};
+use smooth_core::date::minutes;
+use smooth_core::i18n::{capital, long_date, plural, tr};
+use smooth_core::release::{Release, Version};
 use smooth_core::usage::seats;
 use smooth_core::watch::Rule;
 use smooth_core::{rect, Rect};
@@ -29,6 +32,7 @@ fn page(p: Page) -> (char, &'static str) {
         Page::Ai => (g::BOLT, tr("AI limits")),
         Page::Feeds => (g::GLOBE, tr("Weather and accounts")),
         Page::Privacy => (g::SHIELD, tr("Privacy")),
+        Page::Updates => (g::UPDATE, tr("Updates")),
         Page::About => (g::INFO, tr("About")),
     }
 }
@@ -56,6 +60,16 @@ pub fn draw(ui: &mut Ui, p: Page) {
         q.cut_left(11.0);
         ui.text(name, q, 13.0, if on { 600 } else { 400 }, c.text);
     }
+    // Always there, whatever page is open.
+    let newer = ui.st.newer();
+    let r = nav.cut_bottom(26.0);
+    let version = format!("{} {}", tr("Version"), Version::own());
+    let mut q = r.inset(11.0, 0.0);
+    if newer.is_some() {
+        ui.p.fill(q.cut_right(8.0).center(8.0, 8.0), 4.0, c.accent);
+    }
+    ui.text(&version, q, 12.0, 400, c.dim);
+    ui.spot(r, &version, 10.0, Act::Open(What::Settings(Page::Updates))).detail = newer.map_or(String::new(), |v| tr("Version {} is available").replace("{}", &v.to_string()));
     ui.p.fill(rect(a.x, a.y + 16.0, 1.0, a.h - 32.0), 0.0, c.line);
     let mut a = a.inset(26.0, 16.0);
     let mut head = a.cut_top(42.0);
@@ -135,10 +149,25 @@ impl List<'_, '_, '_> {
         self.ui.out.spots[from..].iter_mut().for_each(|s| s.detail = title.into());
     }
     fn button(&mut self, title: &str, sub: &str, label: &str, act: Act) {
-        let w = self.ui.p.measure(label, 13.0, 600) + 32.0;
-        if let Some(q) = self.row(title, sub, w) {
-            self.ui.button(rect(q.right() - w, q.cy() - 16.0, w, 32.0), None, label, Kind::Normal, act).detail =
+        self.press(title, sub, label, Kind::Normal, act);
+    }
+    fn press(&mut self, title: &str, sub: &str, label: &str, kind: Kind, act: Act) {
+        self.buttons(title, sub, &[(label, kind, act)]);
+    }
+    fn buttons(&mut self, title: &str, sub: &str, all: &[(&str, Kind, Act)]) {
+        let wide: Vec<_> = all.iter().map(|b| self.ui.p.measure(b.0, 13.0, 600) + 32.0).collect();
+        let w = wide.iter().sum::<f32>() + 8.0 * (all.len() - 1) as f32;
+        let Some(q) = self.row(title, sub, w) else { return };
+        let mut x = q.right() - w;
+        for ((label, kind, act), w) in all.iter().zip(wide) {
+            self.ui.button(rect(x, q.cy() - 16.0, w, 32.0), None, label, *kind, act.clone()).detail =
                 [title, sub].iter().filter(|s| !s.is_empty()).map(|s| s.to_string()).collect::<Vec<_>>().join(", ");
+            x += w + 8.0;
+        }
+    }
+    fn value(&mut self, title: &str, sub: &str, v: &str) {
+        if let Some(q) = self.row(title, sub, 120.0) {
+            self.ui.right(v, rect(q.right() - 120.0, q.y, 120.0, q.h), 13.5, 600, self.ui.c.text);
         }
     }
     fn field(&mut self, title: &str, sub: &str, f: Field, hint: &str) {
@@ -265,10 +294,11 @@ fn rows(l: &mut List, p: Page) {
             l.pick(tr("Character"), "", picks!(cfg.look.style, look.style; tr("Springy") => MotionStyle::Springy, tr("Calm") => MotionStyle::Calm));
             l.pick(tr("Speed"), "", picks!(cfg.look.speed, look.speed; tr("Relaxed") => MotionSpeed::Relaxed, tr("Normal") => MotionSpeed::Normal, tr("Snappy") => MotionSpeed::Snappy));
             l.toggle(tr("Scroll long titles"), "", cfg.look.marquee, |c| c.look.marquee ^= true);
-            l.toggle(tr("Colour from the album cover"), "", cfg.look.album_colour, |c| c.look.album_colour ^= true);
             if !st.look.animations {
                 l.note(tr("Animation effects are switched off in Windows, so everything appears at once here too."));
             }
+            l.section(tr("Music"));
+            l.toggle(tr("Colour from the album cover"), tr("Otherwise the music has the accent colour"), cfg.look.album_colour, |c| c.look.album_colour ^= true);
         }
         Page::Bar => {
             l.section(tr("Position"));
@@ -324,6 +354,20 @@ fn rows(l: &mut List, p: Page) {
                 };
                 l.switch(island_name(i), sub, on, Act::Set(Rc::new(move |c| c.bar.switch(i, !on))));
             }
+            l.section(tr("Layouts"));
+            l.note(tr("A layout keeps where the islands are, on which screen, and when they hide. Change it, and only the one in use changes."));
+            if !cfg.bar.layouts.is_empty() {
+                l.field(tr("In use"), tr("What it is called"), Field::LayoutName, tr("Standard"));
+            }
+            for name in cfg.bar.layout_names().into_iter().filter(|n| *n != cfg.bar.layout) {
+                let to = name.to_string();
+                l.buttons(
+                    layout_name(name),
+                    "",
+                    &[(tr("Use"), Kind::Normal, Act::Set(Rc::new(move |c| c.bar.use_layout(&to)))), (tr("Delete"), Kind::Normal, Act::Open(What::Menu(Menu::LayoutDelete(name.into()))))],
+                );
+            }
+            l.field(tr("New layout"), tr("Starts as a copy of this one. Type a name and press Enter"), Field::LayoutNew, tr("Work"));
             l.section(tr("Apps"));
             l.toggle(tr("Magnify icons"), "", cfg.bar.magnify, |c| c.bar.magnify ^= true);
             l.toggle(tr("Show names while pointing"), "", cfg.bar.labels, |c| c.bar.labels ^= true);
@@ -364,6 +408,14 @@ fn rows(l: &mut List, p: Page) {
             l.pick(tr("For how long"), "", picks!(cfg.alerts.seconds, alerts.seconds; "4 s" => 4, "6 s" => 6, "10 s" => 10, "20 s" => 20));
             l.toggle(tr("Offer login codes"), tr("A code from a message is one click from the clipboard"), cfg.alerts.codes, |c| c.alerts.codes ^= true);
             l.toggle(tr("Screenshots"), tr("They wait in the pill for a moment, to be dragged where you need them"), cfg.alerts.shots, |c| c.alerts.shots ^= true);
+            l.section(tr("When there is nothing else to tell"));
+            l.toggle(tr("Next today"), tr("What comes next in your calendars and reminders"), cfg.alerts.later, |c| c.alerts.later ^= true);
+            l.toggle(
+                tr("Rain on its way"),
+                if cfg.weather.town.is_some() { tr("When it is likely within three hours") } else { tr("Needs your town, under “Weather and accounts”") },
+                cfg.alerts.rain,
+                |c| c.alerts.rain ^= true,
+            );
             l.section(tr("This computer"));
             l.note(tr("Told in the pill once it has lasted, and not during a game."));
             let off = tr("Off");
@@ -530,12 +582,43 @@ fn rows(l: &mut List, p: Page) {
                 l.button(tr("What you copied"), "", tr("Clear everything"), Act::Open(What::Menu(Menu::StashClear)));
             }
             l.section(tr("What goes online"));
-            l.note(tr("Nothing, unless you switch it on: weather (Open-Meteo), calendars at the addresses you add, public contributions from GitHub. Web searches open in your browser."));
+            l.note(tr("A question to GitHub for new versions, unless you switch it off under Updates. The rest only if you switch it on: weather (Open-Meteo), calendars at the addresses you add, public contributions from GitHub. Web searches open in your browser."));
             l.button(tr("Your data"), "", tr("Open folder"), Act::Url(smooth_platform::util::data_dir().to_string_lossy().into_owned()));
+        }
+        Page::Updates => {
+            let own = Version::own();
+            let day = |r: &Release| r.day.map_or(String::new(), |d| capital(&long_date(d)));
+            l.section(smooth_core::APP);
+            l.value(tr("Installed version"), "", &own.to_string());
+            if let Some(r) = st.releases.first() {
+                l.value(tr("Newest version"), &day(r), &r.version.to_string());
+            }
+            if let Some(v) = st.newer() {
+                let title = tr("Version {} is available").replace("{}", &v.to_string());
+                l.press(&title, tr("Smooth closes for a few seconds and opens again"), tr("Update"), Kind::Primary, Act::Update(v));
+            }
+            let how = match st.looked {
+                Looked::Never => tr("Not looked yet").into(),
+                Looked::Now => tr("Looking…").into(),
+                Looked::Failed => tr("GitHub did not answer. Nothing has changed").into(),
+                Looked::At(t) if st.newer().is_none() => format!("{} · {}", tr("You have the newest version"), st.clock(minutes(t))),
+                Looked::At(t) => st.clock(minutes(t)),
+            };
+            l.button(tr("Look for new versions"), &how, tr("Look now"), Act::Releases);
+            l.toggle(tr("Look by itself"), tr("Asks GitHub after the start and once a day. Nothing is downloaded"), cfg.general.updates, |c| c.general.updates ^= true);
+            l.note(tr("A window opens that downloads the version, checks it and puts it in place. It asks whether Smooth opened well, and goes back if not."));
+            let others: Vec<_> = st.releases.iter().filter(|r| r.version != own && Some(r.version) != st.newer()).collect();
+            if !others.is_empty() {
+                l.section(tr("Other versions"));
+                l.note(tr("Every version gets back the settings it had. One you have not used takes the present ones, and may not understand all of them."));
+                for r in others {
+                    l.button(&r.version.to_string(), &day(r), tr("Use this one"), Act::Update(r.version));
+                }
+            }
         }
         Page::About => {
             l.section(smooth_core::APP);
-            l.row(&format!("{} {}", tr("Version"), env!("CARGO_PKG_VERSION")), tr("Smooth never updates itself. A newer one is something you put in place"), 0.0);
+            l.button(&format!("{} {}", tr("Version"), Version::own()), tr("A newer one is put in place only when you say so"), tr("Updates"), Act::Open(What::Settings(Page::Updates)));
             l.note(tr("Free software under the GPL 3.0 licence. An independent project, not connected with Microsoft."));
             l.button(tr("Quit"), tr("The Windows taskbar comes back at once"), tr("Quit"), Act::Quit);
         }

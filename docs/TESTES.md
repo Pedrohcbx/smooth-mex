@@ -6,13 +6,33 @@ No seu PC, primeiro com `.\smooth.exe --try`. Se o Defender acusar, pare.
 
 1. Em *Configurações → Notificações → Claude Code*, escolha **Também ao concluir**. O Smooth guarda uma cópia em
    `%USERPROFILE%\.claude\settings.json.before-smooth`, se ainda não houver uma.
-2. Abra uma sessão nova do Claude Code, peça algo curto e vá para outra janela. Ao terminar, aparece um aviso com o nome da pasta e **Concluído**.
+2. Abra uma sessão nova do Claude Code, peça algo curto e vá para outra janela. Ao terminar, a ilha do topo mostra por alguns segundos o nome da
+   pasta e **Concluído**, mesmo sem música.
 3. Clique no aviso: a janela do Claude Code vem para a frente.
-4. Peça algo que precise de permissão e troque de janela. O aviso vem uns seis segundos depois.
-5. Peça "me faça uma pergunta com opções" e troque de janela: vem um aviso de pergunta, uma vez só.
+4. Peça algo que precise de permissão e troque de janela. Uns seis segundos depois a ilha avisa, e o aviso fica. Volte à janela dele: some.
+5. Peça "me faça uma pergunta com opções" e troque de janela: vem um aviso de pergunta, uma vez só. Clique no **X**: some sem abrir nada.
 6. Fique olhando para a janela do Claude Code até ele terminar: não deve vir aviso.
 7. Ligue **Não perturbe**: não deve vir aviso. Desligue.
 8. Escolha **Desligado** e abra o `settings.json`: não deve sobrar nada com `--claude-hook`, e o resto deve estar como antes.
+
+## Foco, lembretes, próximo compromisso e chuva na ilha do topo
+
+Comece com a ilha do topo inteira, sem a marquinha, e sem música tocando.
+
+1. Clique na pílula de baixo e em **Foco**. A ilha aparece no topo com o tempo, pausa e **X**. A pílula não repete o tempo.
+2. Toque uma música: a capa e o título aparecem, com o tempo ao lado. Pare a música: volta só o tempo.
+3. Clique na ilha: abre o tocador com o timer embaixo. Encerre o foco ali: o painel continua aberto. Feche: sem música, a ilha some.
+4. Comece outro foco, saia do Smooth e abra de novo: o tempo continua de onde estaria.
+5. No painel da pílula, aba **Tarefas**, escreva `testar lembrete em 2 min` e aperte Enter. A ilha mostra a contagem e, na hora, toca e pede
+   uma resposta, mesmo com música.
+6. Clique em **+10 min**: ele volta dez minutos depois. Clique no **✓**: ele não volta mais.
+7. Escreva um lembrete para daqui a duas horas, por exemplo `ligar para Ana 18:00`. Ele aparece na pílula e, na última hora, passa para a ilha.
+8. Gire a roda para cima na ilha, com um timer rodando: fica a marquinha se houver música, e o timer passa para a pílula. Volte com a marquinha
+   ou em *Configurações → Barra*.
+9. Em tela cheia nada disso aparece. Ao sair, o lembrete que venceu está esperando.
+10. Em *Configurações → Clima e contas*, escolha sua cidade. O clima fica ao lado do relógio, e a ilha avisa quando é provável chover nas próximas
+    três horas.
+11. Em *Configurações → Notificações*, desligue **Próximo de hoje** e **Chuva a caminho**: os dois somem.
 
 ## Fase 3: clima, placa de vídeo e avisos
 
@@ -71,6 +91,17 @@ Precisa de dois monitores, então é no seu PC. O Sandbox serve só para o passo
 7. Ponha um vídeo em tela cheia só em uma: a outra não muda.
 8. Arraste uma ilha com a música só na tela 2, saia e abra de novo: tudo no mesmo lugar.
 9. Ponha tudo de volta em **Todas**.
+
+## Fase 2, parte 2: arranjos
+
+Pode ser no Sandbox ou no seu PC com `--try`.
+
+1. Em *Configurações → Barra → Arranjos*, digite `Jogos` em **Novo arranjo** e aperte `Enter`. Nada muda na tela, e **Em uso** mostra `Jogos`.
+2. Desligue algumas ilhas, arraste a música para outro canto e ponha **Esconder sozinha** em **Sempre**.
+3. Em **Padrão**, clique em **Usar**: volta tudo como era. Volte para `Jogos`: as mudanças estão lá.
+4. Clique com o botão direito na barra, em **Arranjos**: o que está em uso tem uma marca. Troque por ali.
+5. Mude o nome em **Em uso** e clique fora. Tente dar o nome de outro arranjo: ele ganha um número.
+6. Saia e abra de novo: os arranjos continuam. Exclua um: o Smooth pergunta antes, e o que está em uso não tem o botão.
 
 ## Ilha de música por cima das janelas
 
@@ -167,10 +198,20 @@ Só depois de tudo acima. Salve seu trabalho e deixe o `RECUPERAR.md` aberto no 
 5. Com a ilha aberta, mude o Spotify no misturador do Windows: a barra acompanha em cerca de um segundo.
 6. Toque um vídeo no navegador e troque de player na ilha: a barra passa a ser a do navegador.
 
+# Aleatório, repetir, escolher o app e cor da capa
+
+1. Toque uma lista no Spotify e abra a ilha de música. Aleatório fica à esquerda dos botões e repetir à direita. Se não aparecerem, o app não informou ao Windows que aceita.
+2. Clique em aleatório: o botão ganha cor e um ponto, e o Spotify muda junto. Mude no Spotify: a ilha acompanha.
+3. Clique em repetir três vezes: tudo, esta música, desligado.
+4. Toque também um vídeo no navegador. No canto do player aparece o ícone do app; clique e escolha o outro. A ilha fica nele, mesmo que o outro toque.
+5. Escolha **O que estiver tocando**: a ilha volta a seguir o Windows.
+6. Com o Spotify escolhido, feche o Spotify: a ilha passa para o navegador, sem sumir.
+7. Clique com o botão direito na ilha de música e desmarque **Cor da capa do álbum**: ondas, barra e fundo do player passam para a cor de destaque. Marque de novo.
+
 # Atualizador
 
 **Depois de instalar:** rode `.\smooth.exe --install`, espere 20 segundos e procure **smooth** no Iniciar. **Smooth** e **Atualizar Smooth** devem
-aparecer como apps. Abra o `atualizar-smooth.cmd` da pasta Downloads: ele deve passar para o da pasta instalada.
+aparecer como apps. Abra o `atualizar-smooth.cmd` da pasta Downloads: ele deve atualizar o Smooth da pasta instalada.
 
 A atualização de verdade só pode ser testada depois que houver uma versão publicada, mais nova que a sua. **Se o Defender acusar, pare.** Não crie
 exceção; guarde o nome da detecção.
@@ -182,6 +223,18 @@ exceção; guarde o nome da detecção.
 5. Abra o `voltar-versao.cmd`: a versão anterior volta, com as configurações de antes.
 6. Atualize de novo e responda **N**: ele deve voltar na hora.
 7. Desligue a internet e abra o atualizador: ele avisa e nada muda.
+
+**Saindo da 0.5.0, só uma vez:** baixe o `atualizar-smooth.cmd` da versão nova e abra esse, no lugar do atalho. Ele atualiza o Smooth instalado e os
+scripts. Dali em diante, tudo é pelo botão ou pelo atalho.
+
+**Tela de atualização.** Se o Defender acusar em qualquer passo, pare.
+
+1. O pé do menu das configurações deve mostrar a sua versão em todas as páginas. Clique nela: abre **Updates**.
+2. Clique em **Look now**. Deve aparecer a versão mais nova, ou "GitHub did not answer" se você estiver sem internet.
+3. Quando houver uma versão mais nova, um ícone deve aparecer ao lado do relógio até uns 40 segundos depois de abrir. Ele leva à mesma página.
+4. Clique em **Update**: abre a janela preta do atualizador. Continue como nos passos 3 e 4 acima.
+5. Mude algo nas configurações, escolha a versão anterior em **Other versions** e depois volte. Cada versão deve ter as próprias configurações.
+6. Desligue **Look by itself** e reabra: sem clicar em **Look now**, nada é procurado.
 
 # Idioma
 

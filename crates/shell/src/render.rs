@@ -11,6 +11,7 @@ use smooth_core::date::Date;
 use smooth_core::edit::TextBox;
 use smooth_core::feeds::{Sky, Town, Weather};
 use smooth_core::ics::Event;
+use smooth_core::release::{Release, Version};
 use smooth_core::removal::{Entry, Remove};
 use smooth_core::stash::{Picture, Sort, StashKind};
 use smooth_core::store::{OwnEvent, Todo};
@@ -92,14 +93,23 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             What::Home
         }
         "music" => What::Music,
-        "island-music" => What::Island(Island::Music),
-        "menu-music" | "settings-bar" => {
+        "island-music" => {
+            st.events.clear();
+            What::Island(Island::Music)
+        }
+        "menu-player" => What::Menu(Menu::Player),
+        "menu-music" | "menu-layouts" | "settings-bar" => {
             let display =
                 |id, label: &str| os::util::Monitor { id, name: String::new(), x: 0, y: 0, w: 1920, h: 1080, scale: 1.0, primary: id == 1, key: format!("{label}:{id}"), label: label.into() };
             st.displays = vec![display(1, "DELL U2723QE"), display(2, "LG ULTRAGEAR")];
             // The music where it is at first.
             st.cfg.bar.switch(Island::Music, true);
-            if name == "menu-music" {
+            st.cfg.bar.new_layout("Work");
+            st.cfg.bar.new_layout("Games");
+            st.drafts.insert(Field::LayoutName, TextBox::new("Games"));
+            if name == "menu-layouts" {
+                What::Menu(Menu::Layouts)
+            } else if name == "menu-music" {
                 What::Menu(Menu::Island(Island::Music))
             } else {
                 What::Settings(Page::Bar)
@@ -137,6 +147,18 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             }
         }
         "about" => What::Settings(Page::About),
+        // The bar tells of a new version, and so do the settings.
+        "bar-update" | "settings-updates" => {
+            let own = Version::own();
+            let day = Date::of(st.now);
+            let r = |v, n: i64| Release { version: v, day: Some(day.add(-n)) };
+            st.releases = vec![r(Version(own.0, own.1 + 1, 0), 0), r(own, 12), r(Version(0, 4, 9), 30)];
+            st.looked = Looked::At(st.now);
+            if name == "bar-update" {
+                return Some(vec![]);
+            }
+            What::Settings(Page::Updates)
+        }
         "switcher" => What::Switcher,
         "windows" => What::Windows("Notes".into()),
         "carried" => What::Carried(61),
@@ -157,8 +179,10 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         _ => match name.split_once('-') {
             Some(("settings", p)) => What::Settings(page(p)?),
             Some(("widget", i)) => What::Widget(island(i)?),
-            Some(("pill", mode)) => {
-                if mode != "music" {
+            Some((place @ ("pill" | "island" | "top"), mode)) => {
+                // `island-…` is the one at the top, `top-…` the panel it grows into.
+                st.cfg.bar.switch(Island::Music, place != "pill");
+                if mode != "music" && !(place != "pill" && matches!(mode, "timer" | "next" | "rain")) {
                     st.track = None;
                 }
                 let soon = Instant::now() + Duration::from_secs(60);
@@ -168,7 +192,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                     "agents" => st.agents = Some(vec![agent("Dark theme for the settings", Phase::Working), agent("Release notes", Phase::Working)]),
                     "code" => {}
                     "volume" => st.volume_until = Some(soon),
-                    "timer" => st.timer = Some(Timer { total: 1500, ends: Instant::now() + Duration::from_secs(1112), paused: None, focus: true }),
+                    "timer" | "focus" => st.timer = Some(Timer { total: 1500, ends: Instant::now() + Duration::from_secs(1112), paused: None, focus: true }),
                     _ => {}
                 }
                 st.cfg.alerts.agents = Agents::All;
@@ -177,8 +201,28 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                 }
                 if mode == "next" {
                     st.events[0].start = st.now + 720;
+                } else if matches!(mode, "idle" | "later" | "rain" | "remind" | "timer" | "focus" | "notice" | "claude") {
+                    st.events.clear();
                 }
-                What::Island(Island::Pill)
+                match mode {
+                    "remind" => st.own[0].start = st.now,
+                    "rain" => {
+                        if let Some(w) = &mut st.weather {
+                            w.hours[2] = (18, 16.0, Sky::Rain, 70.0);
+                        }
+                    }
+                    "notice" => {
+                        st.notice = Some(Notice { icon: IconRef::Glyph(crate::ui::g::FOCUS), title: smooth_core::i18n::tr("Focus is over").into(), body: "25 min".into(), act: Act::None, until: soon })
+                    }
+                    "claude" => st.asks.push(Ask { phase: Phase::Approval, project: "smooth".into(), window: st.wins.first().map(|w| w.hwnd) }),
+                    "idle" => st.own.clear(),
+                    _ => {}
+                }
+                match place {
+                    "pill" => What::Island(Island::Pill),
+                    "top" => What::Music,
+                    _ => What::Island(Island::Music),
+                }
             }
             _ => return None,
         },
@@ -526,7 +570,10 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
         can_next: true,
         can_prev: true,
         can_seek: true,
-        sources: 2,
+        shuffle: Some(true),
+        repeat: Some(smooth_core::player::Repeat::One),
+        players: vec!["MSEdge".into(), "Notes".into()],
+        picked: None,
     });
     let dev = |id: &str, name: &str, h| os::audio::Device { id: id.into(), name: name.into(), headphones: h };
     let ses = |exe: &str, volume, muted| os::audio::Session { exe: exe.into(), volume, muted, playing: true };
@@ -591,7 +638,7 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     st.todos = [("Send the invoice", false), ("Water the plants", false), ("Book train tickets", true)].iter().map(|t| Todo { text: t.0.into(), done: t.1, day }).collect();
     let ev = |t: &str, place: &str, d: i64, m: i64, len: i64| Event { title: t.into(), place: place.into(), start: day.add(d).at(m), end: day.add(d).at(m + len), all_day: false };
     st.events = vec![ev("Design review", "Small room", 0, 990, 45), ev("Dinner with Ola", "", 0, 1140, 90), ev("Dentist", "", 2, 600, 30), ev("Release day", "", 4, 540, 60)];
-    st.own = vec![OwnEvent { title: "Call the bank".into(), start: day.at(17 * 60 + 30) }];
+    st.own = vec![OwnEvent::new("Call the bank".into(), day.at(17 * 60 + 30))];
     st.weather = Some(Weather {
         temp: 17.0,
         feels: 15.4,
