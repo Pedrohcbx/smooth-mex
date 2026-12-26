@@ -33,6 +33,8 @@ Written for those who use Smooth: what they will notice, in plain words.
   processor busy. Limits, how long it has to last and when it is told again are under *Settings → Notifications → This computer*.
 - With more than one screen, *Settings → Bar* says where the bar and every group of islands is: on every screen, on the main one, or on one of
   them. While a screen is not connected, its islands are on the main one.
+- A companion in Node.js, for what will need a login or the network. For now it only says what time it is, to see that it works. It is off, it
+  runs only while something needs it, and it needs Node.js 26 from its installer. *Settings → Weather and accounts → Companion*.
 - Layouts: keep several arrangements of the islands, each with a name, and change between them in *Settings → Bar* or by a right-click on the bar.
 - The open player has a volume of its own. It is that of the app that plays, such as Spotify, and leaves the volume of Windows and of every
   other app alone. Drag it, turn the wheel over it, or click the speaker to mute.

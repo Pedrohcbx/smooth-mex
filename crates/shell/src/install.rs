@@ -33,6 +33,23 @@ const SCRIPTS: [&str; 3] = [RESCUE, UPDATE, "voltar-versao.cmd"];
 /// The version from before, which `atualizar-smooth.cmd` keeps.
 const EARLIER: &str = "smooth.anterior.exe";
 
+/// What runs in Node.js: a folder of text files.
+const COMPANION: &str = "companion";
+
+fn copy_folder(from: &Path, to: &Path) -> std::io::Result<()> {
+    let all: Vec<_> = std::fs::read_dir(from)?.flatten().collect();
+    std::fs::create_dir_all(to)?;
+    for e in all {
+        let to = to.join(e.file_name());
+        if e.file_type()?.is_dir() {
+            copy_folder(&e.path(), &to)?;
+        } else {
+            std::fs::copy(e.path(), to)?;
+        }
+    }
+    Ok(())
+}
+
 fn exe() -> PathBuf {
     std::env::current_exe().unwrap_or_default()
 }
@@ -92,6 +109,7 @@ pub fn install() -> Done {
         for f in SCRIPTS {
             let _ = std::fs::copy(from.with_file_name(f), to.with_file_name(f));
         }
+        let _ = copy_folder(&from.with_file_name(COMPANION), &to.with_file_name(COMPANION));
     }
     let path = to.to_string_lossy();
     apps::write_link(&shortcut(), &path, "", tr("A shell for Windows 11"))?;
@@ -176,12 +194,14 @@ pub fn uninstall() -> Done {
         // A running program cannot delete itself, so a command does it a moment later:
         // our files, and their folder if nothing else is in it.
         let list: String = files.iter().map(|f| format!(" \"{}\"", f.display())).collect();
-        let line = format!("/C ping -n 4 127.0.0.1 >nul & del /q{list} & rmdir \"{}\"", home().display());
+        let line = format!("/C ping -n 4 127.0.0.1 >nul & del /q{list} & rmdir /s /q \"{0}\" \"{0}.anterior\" & rmdir \"{1}\"", home().join(COMPANION).display(), home().display());
         Command::new("cmd.exe").raw_arg(line).current_dir(std::env::temp_dir()).creation_flags(CREATE_NO_WINDOW.0).spawn().map_err(wrong)?;
     } else {
         for f in &files {
             let _ = std::fs::remove_file(f);
         }
+        let _ = std::fs::remove_dir_all(home().join(COMPANION));
+        let _ = std::fs::remove_dir_all(home().join("companion.anterior"));
         let _ = std::fs::remove_dir(home());
     }
     Ok(())

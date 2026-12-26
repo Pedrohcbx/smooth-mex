@@ -30,6 +30,10 @@ if errorlevel 1 (
   echo  Nao consegui trocar o arquivo. Se a barra sumiu, abra o restaurar-barra.cmd.
   goto end
 )
+if exist companion.anterior (
+  if exist companion rmdir /s /q companion
+  move companion.anterior companion >nul
+)
 if exist "%DATA%\config.anterior.toml" move /y "%DATA%\config.anterior.toml" "%DATA%\config.toml" >nul
 if errorlevel 1 echo  O programa voltou, mas as configuracoes nao. Elas estao em "%DATA%\config.anterior.toml".
 start "" smooth.exe

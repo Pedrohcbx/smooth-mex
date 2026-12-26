@@ -174,7 +174,22 @@ pub struct Config {
     pub watch: crate::watch::Rules,
     pub games: Games,
     pub feeds: Feeds,
+    pub companion: Companion,
     pub ai: Ai,
+}
+
+/// What the Node.js companion does. All of it is off until somebody switches it on.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Companion {
+    /// Says what time it is, to see whether the companion works.
+    pub test: bool,
+}
+impl Companion {
+    /// The names of what is switched on.
+    pub fn on(&self) -> Vec<String> {
+        [(self.test, "test")].iter().filter(|x| x.0).map(|x| x.1.to_string()).collect()
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -655,6 +670,7 @@ impl Config {
             watch: section(&t, "watch"),
             games: section(&t, "games"),
             feeds: section(&t, "feeds"),
+            companion: section(&t, "companion"),
             ai: section(&t, "ai"),
         };
         if let Some(bar) = t.get("bar").and_then(|b| b.as_table()) {

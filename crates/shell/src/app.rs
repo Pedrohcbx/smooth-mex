@@ -1,5 +1,6 @@
 //! The program: one thread that waits, hears what happened, changes the state and repaints
 //! what the change touched. Between events it sleeps.
+use crate::companion::{self, Mate, News};
 use crate::icons::FACE;
 use crate::jobs::{self, Link, Loader, Msg};
 use crate::overlay::{belongs_to, in_the_middle, Overlay, Panel, Scene, Shown, Side, Sides, Slot};
@@ -121,6 +122,7 @@ pub struct Services {
     pub light: Sender<power::Cmd>,
     pub stats: Sender<jobs::Ask>,
     pub clips: Sender<()>,
+    pub mate: Sender<companion::Cmd>,
     pub loader: Loader,
 }
 
@@ -264,6 +266,7 @@ impl App {
             light: power::brightness(link.post(Msg::Screens)),
             stats: jobs::stats(&link),
             clips: jobs::clips(&link),
+            mate: companion::start(&link),
             loader: Loader::new(&link),
         };
         let mut a = App {
@@ -352,6 +355,10 @@ impl App {
         // It takes a while, and nobody waits for it.
         a.after(Tick::Updates, 45_000);
         a.after(Tick::Watch, 60_000);
+        let on = a.st.cfg.companion.on();
+        if !on.is_empty() {
+            let _ = a.to.mate.send(companion::Cmd::Want(on));
+        }
         crate::install::refresh();
         if crate::install::fresh() {
             a.apps_changed(4000);
@@ -995,6 +1002,7 @@ impl App {
                 self.came_or_went(Island::Gpu, was);
             }
             Msg::Watched(v) => self.watched(v),
+            Msg::Companion(n) => self.companion(n),
             Msg::Copied(c) => self.copied(c),
             Msg::Dragged => self.drag_on(),
             Msg::Taken(yes) => self.taken(yes),
@@ -1926,6 +1934,29 @@ impl App {
             self.later(Tick::Look, 60);
         }
     }
+    fn companion(&mut self, n: News) {
+        let st = &mut self.st;
+        match n {
+            News::Mate(m) => {
+                st.mate = m;
+                if m != Mate::On {
+                    st.parts.clear();
+                    st.mate_time.clear();
+                }
+            }
+            News::Part(name, phase, code) => {
+                st.parts.insert(name, (phase, code));
+            }
+            News::Data(name, data) => {
+                // Text from outside: only what is expected, and not more of it.
+                if let ("test", Some(t)) = (name.as_str(), data.get("time").and_then(|t| t.as_str())) {
+                    st.mate_time = t.chars().take(8).collect();
+                }
+            }
+            News::Failed(name, code) => self.say(tr("That did not work"), &format!("{} ({name}: {code})", tr("The companion did not answer as expected"))),
+        }
+        self.dirty |= topic::VIEW;
+    }
     /// Tell what has gone on for too long, one thing at a time and not during a game.
     fn watched(&mut self, mut all: Vec<Reading>) {
         // What the user is looking at may take what it needs.
@@ -2086,6 +2117,9 @@ impl App {
         }
         if !was.bar.has(Island::Gpu) && now.bar.has(Island::Gpu) {
             self.gpu_asked = false;
+        }
+        if was.companion != now.companion {
+            let _ = self.to.mate.send(companion::Cmd::Want(now.companion.on()));
         }
         if !was.watch.any() && now.watch.any() {
             self.later(Tick::Watch, 0);
