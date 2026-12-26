@@ -7,6 +7,7 @@ use smooth_core::config::{Agents, Config, Group, Island};
 use smooth_core::date::{minutes, Date};
 use smooth_core::edit::TextBox;
 use smooth_core::feeds::{Sky, Town, Weather};
+use smooth_core::gear::{self, Charge, Gear};
 use smooth_core::ics::Event;
 use smooth_core::release::{self, Release, Version};
 use smooth_core::remind::{self, Coming};
@@ -225,6 +226,10 @@ pub enum Act {
     Disconnect,
     Output(String),
     Mute,
+    /// The microphone, for every program.
+    Mic,
+    /// Choose the keys for that.
+    MicKey,
     MuteApp(String, bool),
     Mode(os::power::Mode),
     Plan(u128),
@@ -354,6 +359,22 @@ pub struct Notice {
     /// What a click does.
     pub act: Act,
     pub until: Instant,
+    /// The colour of a glyph, if not the usual one.
+    pub tint: Option<Color>,
+    /// Shown even over what is full screen, and before anything else but the volume.
+    pub urgent: bool,
+}
+/// Is the microphone on or off now? Only for a moment, as it is said on every press of the keys.
+pub fn mic_notice(st: &State) -> Notice {
+    use crate::ui::g;
+    use smooth_core::i18n::tr;
+    let c = &st.pal;
+    let (icon, tint, title, body) = match st.mic {
+        m if !m.there => (g::MIC, c.dim, tr("No microphone"), ""),
+        m if m.muted => (g::MIC_OFF, c.bad, tr("Microphone off"), tr("In every app")),
+        _ => (g::MIC, c.good, tr("Microphone on"), ""),
+    };
+    Notice { icon: IconRef::Glyph(icon), title: title.into(), body: body.into(), act: Act::Mic, until: Instant::now() + Duration::from_secs(2), tint: Some(tint), urgent: true }
 }
 
 /// What the pill is showing while closed; the first that applies.
@@ -418,7 +439,15 @@ pub struct State {
     pub mode: Option<os::power::Mode>,
     pub plans: Vec<os::power::Plan>,
     pub in_use: os::privacy::InUse,
-
+    pub mic: os::mic::Mic,
+    /// Another program has the keys for the microphone.
+    pub mic_key_taken: bool,
+    /// The next keys pressed are the new ones for it.
+    pub recording: bool,
+    pub pads: Vec<Option<Charge>>,
+    /// Headphones and controllers.
+    pub gear: Vec<Gear>,
+    /// What the island says for a moment, and until when.
     pub stats: os::stats::Stats,
     pub cpu: VecDeque<f32>,
     pub gpu: VecDeque<f32>,
@@ -526,6 +555,11 @@ impl State {
             mode: None,
             plans: vec![],
             in_use: Default::default(),
+            mic: Default::default(),
+            mic_key_taken: false,
+            recording: false,
+            pads: vec![],
+            gear: vec![],
             stats: Default::default(),
             cpu: Default::default(),
             gpu: Default::default(),
@@ -629,6 +663,13 @@ impl State {
     pub fn pins(&self) -> &[String] {
         self.cfg.bar.pins.as_deref().unwrap_or(&self.taskbar_pins)
     }
+    /// Headphones and controllers, from everything that knows about them.
+    pub fn find_gear(&self) -> Vec<Gear> {
+        let on = self.net.devices.iter().filter(|d| d.connected);
+        let bluetooth = on.map(|d| Gear { name: d.name.clone(), kind: d.kind, charge: d.battery.map(Charge::Percent) }).collect();
+        let worn: Vec<&str> = self.sound.devices.iter().filter(|d| d.headphones).map(|d| d.name.as_str()).collect();
+        gear::merge(bluetooth, &self.pads, smooth_core::i18n::tr("Controller"), &worn)
+    }
     /// The sound of the app that plays, apart from that of everything else.
     pub fn player_sound(&self) -> Option<&os::audio::Session> {
         let app = &self.track.as_ref()?.app;
@@ -686,6 +727,8 @@ impl State {
         let shot = self.shot.map(|s| s.until).filter(|t| *t > now);
         if self.volume_until.is_some_and(|t| t > now) {
             Pill::Volume
+        } else if let Some(l) = live.take_if(|l| *l == Live::Notice && self.notice.as_ref().is_some_and(|n| n.urgent)) {
+            Pill::Live(l)
         } else if shot.is_some() && shot > toast {
             // Of these two whichever came last.
             Pill::Shot
@@ -782,8 +825,16 @@ mod tests {
         // Only a mark is left of it, so the pill takes over.
         st.cfg.bar.tuck(Island::Music, true);
         assert_eq!((st.live_on_top(), st.pill()), (None, Pill::Live(Live::Reminder(0))));
-        st.notice = Some(Notice { icon: IconRef::Glyph('x'), title: "Now".into(), body: String::new(), act: Act::None, until: Instant::now() + Duration::from_secs(60) });
+        st.notice = Some(Notice { icon: IconRef::Glyph('x'), title: "Now".into(), body: String::new(), act: Act::None, until: Instant::now() + Duration::from_secs(60), tint: None, urgent: false });
         assert_eq!(st.live(), Some(Live::Notice));
+        // The microphone has the island to itself, and without the island it waits for nothing else in the pill.
+        st.mic = os::mic::Mic { there: true, muted: true };
+        st.notice = Some(mic_notice(&st));
+        st.cfg.bar.tuck(Island::Music, false);
+        assert_eq!(st.live_on_top(), Some(Live::Notice));
+        st.code = Some(Code { digits: "123456".into(), from: String::new(), copied: false, until: Instant::now() + Duration::from_secs(60) });
+        st.cfg.bar.tuck(Island::Music, true);
+        assert_eq!(st.pill(), Pill::Live(Live::Notice));
     }
     #[test]
     fn a_holiday_lasts_all_day() {

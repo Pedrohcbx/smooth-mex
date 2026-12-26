@@ -1,5 +1,6 @@
 //! Windows and their messages. A window procedure only writes down what happened; the program
 //! reads it later, so nothing is ever called back in the middle of something else.
+use smooth_core::shortcut::Shortcut;
 use smooth_platform::util::{hwnd, id};
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
@@ -43,6 +44,10 @@ pub enum Ev {
     /// The screen went on or off, or the session was locked or unlocked.
     Visible(bool),
     Power,
+    /// The keys of `hotkey`.
+    Hotkey,
+    /// Something was plugged in or pulled out.
+    Plugged,
     Explorer,
     /// The session ends; keep what must be kept.
     Ending,
@@ -176,6 +181,9 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                 return DefWindowProcW(h, m, w, l);
             }
             WM_CLIPBOARDUPDATE => push(Ev::Clipboard),
+            WM_HOTKEY => push(Ev::Hotkey),
+            // DBT_DEVNODES_CHANGED
+            WM_DEVICECHANGE if w.0 == 7 => push(Ev::Plugged),
             WM_SETTINGCHANGE => push(Ev::Settings(w.0 as u32)),
             WM_DISPLAYCHANGE | WM_DPICHANGED => push(Ev::Display),
             WM_POWERBROADCAST => match w.0 as u32 {
@@ -318,6 +326,16 @@ pub fn capture(h: Option<isize>) {
                 let _ = ReleaseCapture();
             }
         }
+    }
+}
+/// Have Windows tell this window about these keys, wherever they are pressed. It takes no hook, so it can stay while
+/// a game runs. `false` if another program has them.
+pub fn hotkey(h: isize, k: Option<Shortcut>) -> bool {
+    unsafe {
+        let _ = UnregisterHotKey(Some(hwnd(h)), 1);
+        let Some(k) = k else { return true };
+        let held = [(k.ctrl, MOD_CONTROL), (k.alt, MOD_ALT), (k.shift, MOD_SHIFT)].iter().filter(|m| m.0).fold(MOD_NOREPEAT, |a, m| a | m.1);
+        RegisterHotKey(Some(hwnd(h)), 1, held, k.key as u32).is_ok()
     }
 }
 /// Take the keyboard.
