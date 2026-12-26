@@ -29,19 +29,14 @@ const LIMIT: usize = 8 << 20;
 pub struct Answer {
     pub code: u32,
     pub text: String,
-    /// It wants to be left alone for so many seconds.
-    pub wait: Option<u32>,
 }
 
 pub fn get(url: &str) -> Result<String> {
-    let a = ask(url)?;
+    let a = send(&Ask { method: "GET", url, headers: "", body: "" })?;
     if a.code != 200 {
         return Err(Error::new(HRESULT(0x8019_0000u32 as i32 | a.code as i32), format!("HTTP {}", a.code)));
     }
     Ok(a.text)
-}
-pub fn ask(url: &str) -> Result<Answer> {
-    send(&Ask { method: "GET", url, headers: "", body: "" })
 }
 /// A question with more to it than an address.
 pub struct Ask<'a> {
@@ -77,13 +72,8 @@ pub fn send(a: &Ask) -> Result<Answer> {
         let (body, n) = (a.body.as_bytes(), a.body.len() as u32);
         WinHttpSendRequest(r.0, (!headers.is_empty()).then_some(&headers), (n > 0).then_some(body.as_ptr() as _), n, n, 0)?;
         WinHttpReceiveResponse(r.0, std::ptr::null_mut())?;
-        let number = |what: u32| -> Result<u32> {
-            let (mut v, mut n) = (0u32, 4u32);
-            WinHttpQueryHeaders(r.0, what | WINHTTP_QUERY_FLAG_NUMBER, None, Some(&mut v as *mut _ as _), &mut n, std::ptr::null_mut())?;
-            Ok(v)
-        };
-        let code = number(WINHTTP_QUERY_STATUS_CODE)?;
-        let wait = number(WINHTTP_QUERY_RETRY_AFTER).ok();
+        let (mut code, mut n) = (0u32, 4u32);
+        WinHttpQueryHeaders(r.0, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, None, Some(&mut code as *mut _ as _), &mut n, std::ptr::null_mut())?;
         let mut out = vec![];
         let mut b = [0u8; 16384];
         loop {
@@ -94,7 +84,7 @@ pub fn send(a: &Ask) -> Result<Answer> {
             }
             out.extend_from_slice(&b[..n as usize]);
         }
-        Ok(Answer { code, text: String::from_utf8_lossy(&out).into_owned(), wait })
+        Ok(Answer { code, text: String::from_utf8_lossy(&out).into_owned() })
     }
 }
 
@@ -123,16 +113,16 @@ mod tests {
     }
     #[test]
     fn says_exactly_what_it_is_told() {
-        let (url, t) = once("HTTP/1.1 429 Slow\r\nRetry-After: 7\r\nContent-Length: 2\r\nConnection: close\r\n\r\nno");
+        let (url, t) = once("HTTP/1.1 429 Slow\r\nContent-Length: 2\r\nConnection: close\r\n\r\nno");
         let a = send(&Ask { method: "PUT", url: &url, headers: "Authorization: Bearer x\r\n", body: "" }).unwrap();
-        assert_eq!((a.code, a.text.as_str(), a.wait), (429, "no", Some(7)));
+        assert_eq!((a.code, a.text.as_str()), (429, "no"));
         let q = t.join().unwrap();
         assert!(q.starts_with("PUT /a?b=c%3Ad HTTP/1.1\r\n") && q.contains("\r\nAuthorization: Bearer x\r\n"), "{q}");
         assert!(q.contains("\r\nContent-Length: 0\r\n"), "servers refuse a PUT without it: {q}");
 
         let (url, t) = once("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok");
         let a = send(&Ask { method: "POST", url: &url, headers: "Content-Type: text/plain\r\n", body: "a=b" }).unwrap();
-        assert_eq!((a.code, a.text.as_str(), a.wait), (200, "ok", None));
+        assert_eq!((a.code, a.text.as_str()), (200, "ok"));
         let q = t.join().unwrap();
         assert!(q.contains("\r\nContent-Length: 3\r\n") && q.ends_with("\r\n\r\na=b"), "{q}");
     }
