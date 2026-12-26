@@ -815,9 +815,10 @@ mod tests {
         // The microphone has the island to itself, and without the island it waits for nothing else in the pill.
         st.mic = os::mic::Mic { there: true, muted: true };
         st.notice = Some(mic_notice(&st));
+        st.cfg.bar.tuck(Island::Music, false);
         assert_eq!(st.live_on_top(), Some(Live::Notice));
         st.code = Some(Code { digits: "123456".into(), from: String::new(), copied: false, until: Instant::now() + Duration::from_secs(60) });
-        st.cfg.bar.switch(Island::Music, false);
+        st.cfg.bar.tuck(Island::Music, true);
         assert_eq!(st.pill(), Pill::Live(Live::Notice));
     }
     #[test]
