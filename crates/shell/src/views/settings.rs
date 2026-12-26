@@ -3,8 +3,10 @@ use super::bar::degrees;
 use super::bar::{limit, utc};
 use super::menu::layout_name;
 use super::welcome::mark;
+use crate::companion::Mate;
 use crate::state::*;
 use crate::ui::*;
+use smooth_core::companion::Phase;
 use smooth_core::config::*;
 use smooth_core::date::minutes;
 use smooth_core::i18n::{capital, long_date, plural, tr};
@@ -136,11 +138,13 @@ impl List<'_, '_, '_> {
         }
     }
     fn pick(&mut self, title: &str, sub: &str, items: &[Pick]) {
-        let w = items.iter().map(|i| self.ui.p.measure(i.0, 12.5, 600)).fold(0.0, f32::max) + 26.0;
-        let w = (w * items.len() as f32).min((self.a.w - 2.0 * ROW_PAD) * 0.62);
+        self.choose(title, sub, items.iter().map(|(l, on, f)| (l.to_string(), *on, Act::Set(f.clone()))).collect());
+    }
+    fn choose(&mut self, title: &str, sub: &str, v: Vec<(String, bool, Act)>) {
+        let w = v.iter().map(|i| self.ui.p.measure(&i.0, 12.5, 600)).fold(0.0, f32::max) + 26.0;
+        let w = (w * v.len() as f32).min((self.a.w - 2.0 * ROW_PAD) * 0.62);
         let Some(q) = self.row(title, sub, w) else { return };
         let r = rect(q.right() - w, q.cy() - 17.0, w, 34.0);
-        let v: Vec<_> = items.iter().map(|(l, on, f)| (l.to_string(), *on, Act::Set(f.clone()))).collect();
         let from = self.ui.out.spots.len();
         self.ui.segments(r, &v);
         // Whoever cannot see the row hears which one it is.
@@ -213,6 +217,20 @@ pub fn island_name(i: Island) -> &'static str {
         Island::Updates => tr("Windows updates"),
         Island::Gpu => tr("Graphics card"),
         Island::Weather => tr("Weather"),
+    }
+}
+
+/// How the companion is doing, and whether to offer starting it again.
+fn companion(m: Mate) -> (&'static str, bool) {
+    match m {
+        Mate::Off | Mate::Starting => (tr("Starting…"), false),
+        Mate::On => (tr("Connected"), false),
+        Mate::Lost => (tr("Disconnected. It is started again in a moment"), true),
+        Mate::GaveUp => (tr("Disconnected. It has stopped too often"), true),
+        Mate::Mismatch => (tr("Its files are from another version of Smooth"), true),
+        Mate::NoNode => (tr("Needs Node.js 26 or newer, from its installer"), false),
+        Mate::OldNode => (tr("This Node.js is too old. It needs 26 or newer"), false),
+        Mate::NoFiles => (tr("The folder “companion” is missing next to smooth.exe"), true),
     }
 }
 
@@ -406,6 +424,15 @@ fn rows(l: &mut List, p: Page) {
             l.pick(tr("For how long"), "", picks!(cfg.alerts.seconds, alerts.seconds; "4 s" => 4, "6 s" => 6, "10 s" => 10, "20 s" => 20));
             l.toggle(tr("Offer login codes"), tr("A code from a message is one click from the clipboard"), cfg.alerts.codes, |c| c.alerts.codes ^= true);
             l.toggle(tr("Screenshots"), tr("They wait in the pill for a moment, to be dragged where you need them"), cfg.alerts.shots, |c| c.alerts.shots ^= true);
+            l.toggle(tr("Headphones and controllers"), tr("When one is connected, with its battery if it tells"), cfg.alerts.gear, |c| c.alerts.gear ^= true);
+            l.section(tr("When there is nothing else to tell"));
+            l.toggle(tr("Next today"), tr("What comes next in your calendars and reminders"), cfg.alerts.later, |c| c.alerts.later ^= true);
+            l.toggle(
+                tr("Rain on its way"),
+                if cfg.weather.town.is_some() { tr("When it is likely within three hours") } else { tr("Needs your town, under “Weather and accounts”") },
+                cfg.alerts.rain,
+                |c| c.alerts.rain ^= true,
+            );
             l.section(tr("This computer"));
             l.note(tr("Told in the pill once it has lasted, and not during a game."));
             let off = tr("Off");
@@ -424,6 +451,10 @@ fn rows(l: &mut List, p: Page) {
                 if st.found.t3.is_some() { tr("The pill tells, a click opens the thread") } else { tr("T3 Code is not on this computer") },
                 picks!(cfg.alerts.agents, alerts.agents; tr("Off") => Agents::Off, tr("When needed") => Agents::Needed, tr("Also when done") => Agents::All),
             );
+            l.section("Claude Code");
+            let to = |s: &str, a: Agents| (s.to_string(), st.claude_tells == a, Act::ClaudeTells(a));
+            l.choose(tr("Tell me"), tr("A click opens its window"), vec![to(tr("Off"), Agents::Off), to(tr("When needed"), Agents::Needed), to(tr("Also when done"), Agents::All)]);
+            l.note(tr("This adds hooks to the settings of Claude Code, and Off removes them. Smooth never reads the conversation."));
             l.section(tr("From other programs"));
             for id in &cfg.alerts.muted {
                 let k = id.clone();
@@ -445,6 +476,15 @@ fn rows(l: &mut List, p: Page) {
                 cfg.general.clips_key,
                 |c| c.general.clips_key ^= true,
             );
+            l.section(tr("Microphone"));
+            let key = cfg.general.mic_key.as_str();
+            let (sub, label) = match key {
+                _ if st.recording => (tr("Esc changes nothing, Del takes the shortcut away"), tr("Press the keys…")),
+                "" => (tr("Switches it off and on for every app"), tr("Choose keys")),
+                _ if st.mic_key_taken => (tr("Another program has these keys. Choose others"), key),
+                _ => (tr("Switches it off and on for every app"), key),
+            };
+            l.button(tr("Mute the microphone"), sub, label, Act::MicKey);
             l.section(tr("All shortcuts"));
             for (k, t) in [
                 ("Win", tr("Start and search")),
@@ -567,6 +607,43 @@ fn rows(l: &mut List, p: Page) {
                 Account::On => l.button("Spotify", tr("Connected. A heart in the player saves the song"), tr("Disconnect"), Act::Spotify(false)),
             }
             l.note(tr("The sign-in is encrypted on this PC and lasts six months. To take it back at Spotify too, remove the app under spotify.com/account/apps."));
+            l.section(tr("Companion"));
+            l.note(tr("A second program, in Node.js, for what needs a login or the network. It runs only while something here is on."));
+            l.toggle(tr("Try the companion"), tr("Says what time it is. Uses no internet"), cfg.companion.test, |c| c.companion.test ^= true);
+            if cfg.companion.test {
+                let (how, again) = companion(st.mate);
+                match st.mate {
+                    Mate::NoNode | Mate::OldNode => l.button(tr("Companion"), how, "nodejs.org", Act::Url("https://nodejs.org/en/download".into())),
+                    Mate::On => {
+                        let ready = st.parts.get("test").is_some_and(|p| p.0 == Phase::Ready);
+                        let sub = if st.mate_time.is_empty() { how } else { &st.mate_time };
+                        if ready {
+                            l.button(tr("Companion"), sub, tr("Ask"), Act::Mate("test", "time"));
+                        } else {
+                            l.row(tr("Companion"), sub, 0.0);
+                        }
+                    }
+                    _ => {}
+                }
+                if again {
+                    l.button(tr("Companion"), how, tr("Try again"), Act::MateAgain);
+                } else if matches!(st.mate, Mate::Off | Mate::Starting) {
+                    l.row(tr("Companion"), how, 0.0);
+                }
+            }
+            l.section("Claude");
+            l.toggle(tr("Let Claude look at this computer"), tr("Load, temperature, programs and alerts of the last 24 hours. It can only read"), cfg.companion.claude, |c| c.companion.claude ^= true);
+            if cfg.companion.claude {
+                match &st.node {
+                    None => l.button("Node.js", tr("Needs Node.js 26 or newer, from its installer"), "nodejs.org", Act::Url("https://nodejs.org/en/download".into())),
+                    Some(n) => {
+                        let (code, desktop) = crate::share::setup(n);
+                        l.button("Claude Code", tr("A command for the Command Prompt"), tr("Copy"), Act::Copy(code));
+                        l.button("Claude Desktop", tr("For claude_desktop_config.json"), tr("Copy"), Act::Copy(desktop));
+                    }
+                }
+                l.note(tr("What Claude asks for goes to Anthropic, as everything you write to it does. Never what you copied, notifications, window titles or files. Switching this off deletes what was kept."));
+            }
         }
         Page::Privacy => {
             l.section(tr("What stays here"));

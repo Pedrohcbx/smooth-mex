@@ -1,6 +1,7 @@
 //! Settings. One TOML file; anything missing or wrong falls back to its default.
 use crate::color::Color;
 use crate::feeds::Town;
+use crate::shortcut::Shortcut;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -174,7 +175,24 @@ pub struct Config {
     pub watch: crate::watch::Rules,
     pub games: Games,
     pub feeds: Feeds,
+    pub companion: Companion,
     pub ai: Ai,
+}
+
+/// What the Node.js companion does. All of it is off until somebody switches it on.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Companion {
+    /// Says what time it is, to see whether the companion works.
+    pub test: bool,
+    /// Write down how the computer is doing, for Claude to read. Claude starts the companion itself for this.
+    pub claude: bool,
+}
+impl Companion {
+    /// The names of what is switched on.
+    pub fn on(&self) -> Vec<String> {
+        [(self.test, "test")].iter().filter(|x| x.0).map(|x| x.1.to_string()).collect()
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -189,6 +207,8 @@ pub struct General {
     pub media_keys: bool,
     /// Win+V opens our list of copied things.
     pub clips_key: bool,
+    /// Switches the microphone off and on, as `shortcut` writes it; empty for none.
+    pub mic_key: String,
     pub clock: Clock,
     pub week_starts_monday: bool,
     pub welcomed: bool,
@@ -274,6 +294,12 @@ pub struct Alerts {
     pub agents: Agents,
     /// Screenshots wait in the pill for a moment, to be dragged somewhere.
     pub shots: bool,
+    /// Headphones and controllers say hello on the island, with their battery.
+    pub gear: bool,
+    /// With nothing else to tell, the pill shows what comes later today.
+    pub later: bool,
+    /// Or that rain is on its way.
+    pub rain: bool,
     pub muted: Vec<String>,
 }
 
@@ -313,6 +339,7 @@ pub struct Ai {
     pub accounts: BTreeMap<String, Seat>,
 }
 
+const MIC_KEY: &str = "Ctrl+Alt+M";
 impl Default for General {
     fn default() -> Self {
         Self {
@@ -324,6 +351,7 @@ impl Default for General {
             alt_tab: true,
             media_keys: true,
             clips_key: true,
+            mic_key: MIC_KEY.into(),
             clock: Clock::Auto,
             week_starts_monday: true,
             welcomed: false,
@@ -409,6 +437,10 @@ impl Bar {
     /// Is only the mark left of that island?
     pub fn tucked(&self, i: Island) -> bool {
         self.home(i).is_some_and(|k| self.groups[k].tucked)
+    }
+    /// Is there an island at the top, on its own and whole? What goes on is shown there then, and not in the pill.
+    pub fn on_top(&self) -> bool {
+        self.home(Island::Music).is_some_and(|k| self.groups[k].edge == Edge::Top && self.groups[k].can_tuck() && !self.groups[k].tucked)
     }
     /// Leave only the mark of an island, or bring it back.
     pub fn tuck(&mut self, i: Island, on: bool) {
@@ -603,7 +635,7 @@ impl Default for SearchCfg {
 }
 impl Default for Alerts {
     fn default() -> Self {
-        Self { do_not_disturb: false, in_pill: true, codes: true, seconds: 6, agents: Agents::Off, shots: true, muted: vec![] }
+        Self { do_not_disturb: false, in_pill: true, codes: true, seconds: 6, agents: Agents::Off, shots: true, gear: true, later: true, rain: true, muted: vec![] }
     }
 }
 impl Default for Games {
@@ -649,6 +681,7 @@ impl Config {
             watch: section(&t, "watch"),
             games: section(&t, "games"),
             feeds: section(&t, "feeds"),
+            companion: section(&t, "companion"),
             ai: section(&t, "ai"),
         };
         if let Some(bar) = t.get("bar").and_then(|b| b.as_table()) {
@@ -680,6 +713,9 @@ impl Config {
         }
         if !crate::spotify::is_client(&self.feeds.spotify) {
             self.feeds.spotify.clear();
+        }
+        if !self.general.mic_key.is_empty() {
+            self.general.mic_key = Shortcut::parse(&self.general.mic_key).map_or(MIC_KEY.into(), |k| k.to_string());
         }
         self.watch.repair();
         self.alerts.seconds = self.alerts.seconds.clamp(2, 60);
@@ -775,6 +811,21 @@ mod tests {
         assert_eq!((g.float, g.hide), (false, Some(Hide::Covered)));
         let g = old("hide = \"covered\"\nislands = [\"music\", \"cpu\"]");
         assert_eq!((g.float, g.hide), (false, Some(Hide::Covered)));
+    }
+    #[test]
+    fn the_island_at_the_top_is_alone_there() {
+        use Island::*;
+        let changed = |f: fn(&mut Bar)| {
+            let mut b = Bar::default();
+            f(&mut b);
+            b.on_top()
+        };
+        assert!(Bar::default().on_top());
+        assert!(!changed(|b| b.tuck(Music, true)));
+        assert!(!changed(|b| b.switch(Music, false)));
+        assert!(!changed(|b| b.join(Cpu, 1, 0)));
+        assert!(!changed(|b| b.join(Music, 0, 0)));
+        assert!(!changed(|b| b.part(Music, Edge::Bottom, Align::Left, 0.0)));
     }
     #[test]
     fn every_group_has_its_screens() {
@@ -932,6 +983,14 @@ mod tests {
         let id = "0123456789abcdef0123456789abcdef";
         let at = |s: &str| Config::parse(&format!("[feeds]\nspotify = \"{s}\"\n")).feeds.spotify;
         assert_eq!((at(id).as_str(), at("a password").as_str()), (id, ""));
+    }
+    #[test]
+    fn the_key_for_the_microphone() {
+        let key = |s: &str| Config::parse(s).general.mic_key;
+        assert_eq!((key(""), key("[general]\nmic_key = \"\"\n")), ("Ctrl+Alt+M".into(), String::new()));
+        assert_eq!(key("[general]\nmic_key = \"shift+ctrl+f9\"\n"), "Ctrl+Shift+F9");
+        // Ctrl+C would be gone from every program.
+        assert_eq!(key("[general]\nmic_key = \"Ctrl+C\"\n"), "Ctrl+Alt+M");
     }
     #[test]
     fn values_are_clamped() {

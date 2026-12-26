@@ -116,6 +116,22 @@ not return within the time Windows allows, it would be removed without notice, s
 its idea of the held keys with the real one, since key releases disappear behind the lock screen and administrator prompts. And a release always
 goes where its press went: if Windows saw Ctrl go down and not come up, it would stay down for every program.
 
+The keys for the microphone are not the hook's business: `RegisterHotKey` has Windows itself tell us. So they keep working while a game runs, when the
+hook is gone. `core/shortcut.rs` refuses what other programs live on, such as Ctrl+C. In test mode they are not taken.
+
+## Microphone, headphones, controllers
+
+Programs choose their microphone themselves, so all of them are muted, where Windows keeps the switch. `core/mic.rs` remembers which ones we switched off:
+one that was off before stays off, one plugged in meanwhile joins them, and one switched on elsewhere ends the silence. The island says what Windows
+answers, never what was asked for, and as the notice is `urgent` it does so over a full screen, too. When Smooth ends, nothing is switched back: better muted by mistake than heard by mistake.
+
+`core/gear.rs` makes one list of three sources: Bluetooth (a `DeviceWatcher` for paired devices, which searches for nothing), XInput (asked after Windows
+says that some device came or went) and the outputs that are worn on the head. Batteries are read when something is connected and when the quick settings
+open, not in between. Headphones with a USB receiver of their own tell their battery only to the program of their maker, and so do controllers for PlayStation.
+
+Windows has no documented way to choose the sound output for others. `platform/audio.rs` uses `IPolicyConfig`, the interface behind the sound settings of
+Windows. If it is gone one day, the list jumps back to the old output, and the button to those settings is right below.
+
 ## Handing on the keyboard
 
 Start needs the keyboard, so its window is the one in front when something is launched from it. Windows lets a program we start take over from there,
@@ -235,6 +251,19 @@ between two looks, sleep for example, starts the time again. `Tick::Watch` measu
 list of processes is read only when the rule for them is on and no game runs. The program in front is never told about. What is found during
 a game, in full screen or while it should be quiet waits until that is over. Nothing of this is written down or sent.
 
+## The companion
+
+What needs a login or the network runs in Node.js, apart from Smooth (`docs/COMPANION.md`). `core/companion.rs` has the messages and what is wrong
+with them, `platform/companion.rs` the process and the pipe, `shell/companion.rs` keeps it running. That thread sleeps until there is a message or
+something was not answered in time, and there is no process at all while every integration is off.
+
+## What Claude may see
+
+`shell/share.rs` writes `now.json` once a minute and adds a line to `history.jsonl`, with the measurement `Tick::Watch` makes anyway. Claude starts
+`companion/src/mcp.ts` itself. That process reads those two files, and Node.js lets it do nothing else: no network, no writing, no other folder.
+So nothing asks Smooth for anything, and a server that is wrong cannot do more than show those files. They hold names of programs, never
+command lines, folders or titles. See `docs/CLAUDE-MCP.md`.
+
 ## Hiding
 
 What a screen shows of each group is one of three things (`Side` in `shell/overlay.rs`): all of it, only the pill, or nothing.
@@ -285,9 +314,38 @@ database of 1.2 GB), because T3 Code replaces the file when it tidies up, and on
 titles and states, never for messages. `core/agents.rs` decides what they mean, by the rules T3 Code applies itself. A database this does not
 understand is the same as none.
 
+Claude Code tells by itself, through its hooks (`core/claude.rs`). Its own settings file is the only place that says which: there is no second switch in
+`config.toml` that could disagree. A hook starts `smooth.exe --claude-hook <what>`, which sends the running copy one message with that word, the name of the folder and
+the processes it was started from, and ends. One of those processes has the window a click leads to. What Claude Code hands to the hook (the last answer is
+in there) is thrown away unread. The hooks are `async`, so Claude Code never waits for them, and the news of a permission comes some six seconds after the question,
+only if nobody has answered. A task that ends while its window is in front is not told about.
+The end is a notice for a moment. A question stays (`State::asks`) until its window comes to the front or is gone, Claude Code tells something new from there, or
+it is taken away; if the window is in front already, nobody could say when it is answered, so that too is a notice.
+
 Windows gives other programs the words of a notification but not its picture. That is in the original text, which Windows keeps in
 `wpndatabase.db`; it is opened read-only, with the SQLite that comes with Windows, and only when there is a new notification. If that ever stops working, the icon of the app
 is shown instead.
+
+## What goes on
+
+`State::live` names the one thing that goes on (`Live`), the first of its list that applies. Its place is the island at the top (`Island::Music` in the
+code, since the music was there first), or the pill if that island is off, tucked away, or not alone at the top (`Bar::on_top`). It is never in both.
+
+A new kind needs a variant of `Live`, its rank in `State::live`, and what it looks like in `views/bar.rs`: on its own (`live`), next to the
+music (`beside`) and in words (`told`). If it has to have the island to itself, `Live::alone` says so. For something to say once there is no
+need for that: `App::notice` takes a picture, two lines and what a click does, and lets a hidden island out.
+
+The island is there while `State::present` says so. Its panel shows the player, and below it what is in `extras` (`views/home.rs`).
+
+## Reminders
+
+An event of one's own asks when its time comes; `core/remind.rs` decides which one and when. The clock is looked at once a minute anyway, so nothing
+else has to run for that, and “in ten minutes” means the full minute after. It stays on show, before the timer, until it is
+answered. `App::remind` only notices that it is a new one: it rings (not during focus) and lets a hidden island out for a minute. What waited for
+twelve hours is dropped, or a holiday would end with a pile of them. Events from calendars at an address are only announced, as there is no way to tick them off.
+
+The forecast of rain comes from the hours that are fetched for the weather panel. An hour that is not where the clock says it should be means an old
+forecast or a town in another time zone, and nothing is said.
 
 ## Uninstalling
 
@@ -346,11 +404,13 @@ In `%LOCALAPPDATA%\Smooth` (or the folder in `SMOOTH_HOME`):
 |---|---|
 | `config.toml` | settings; a wrong value falls back alone, an unreadable file is kept as `config.broken.toml`, the last one of an older version as `config.before.toml` |
 | `todos.json`, `events.json`, `stash.json`, `screen.json` | your data |
+| `timer.json` | the running timer, so that a restart does not end it |
 | `stash` | the pictures that were copied |
 | `config.X.Y.Z.toml` | the settings version X.Y.Z had when it was left |
 | `config.anterior.toml` | the settings from before the last update, for `voltar-versao.cmd` |
 | `spotify.txt` | the sign-in to Spotify, sealed with DPAPI |
 | `taskbar.txt` | there only while the taskbar is hidden |
+| `claude` | how the computer is doing, for Claude to read; there only while that is switched on |
 | `claude.json` | the last plan limits Claude Code reported |
 | `crash.txt` | the last panic, if there was one; it is not sent anywhere |
 

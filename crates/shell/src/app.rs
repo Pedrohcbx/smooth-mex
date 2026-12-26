@@ -1,18 +1,24 @@
 //! The program: one thread that waits, hears what happened, changes the state and repaints
 //! what the change touched. Between events it sleeps.
+use crate::companion::{self, Mate, News};
 use crate::icons::FACE;
 use crate::jobs::{self, Link, Loader, Msg};
 use crate::overlay::{belongs_to, in_the_middle, Overlay, Panel, Scene, Shown, Side, Sides, Slot};
 use crate::state::*;
 use crate::surface::{Place, Poke, LEAP};
+use crate::ui::g;
 use crate::views::topic;
 use crate::win::{self, Call, Ev};
 use smooth_compose::{Bitmap, Gfx};
 use smooth_core::agents::{Agent, Phase};
+use smooth_core::claude::Told;
 use smooth_core::color::{Color, Palette};
 use smooth_core::config::{Agents, Config, Edge, Glass, Hide, Island, Lang, MotionSpeed, MotionStyle, Seat, Theme};
 use smooth_core::edit::TextBox;
+use smooth_core::gear;
 use smooth_core::i18n::tr;
+use smooth_core::remind;
+use smooth_core::shortcut::Shortcut;
 use smooth_core::store;
 use smooth_core::usage::{self, Turn};
 use smooth_core::watch::{Kind, Reading, Watch};
@@ -63,6 +69,12 @@ pub enum Tick {
     Files,
     Towns,
     Rescan,
+    /// Which controllers are there?
+    Pads,
+    /// Has something been connected?
+    Gear,
+    /// By now it may tell how full it is.
+    Charge,
     Weather,
     Calendars,
     Github,
@@ -86,6 +98,8 @@ pub enum Tick {
 const GIVE_BACK: u32 = 3;
 /// How long a login code is offered.
 const CODE: Duration = Duration::from_secs(45);
+/// How long the pill of a hidden bar stays out for a reminder.
+const RING: Duration = Duration::from_secs(60);
 
 /// What must be written to disk.
 #[derive(Default)]
@@ -93,6 +107,7 @@ pub struct Unsaved {
     pub config: bool,
     pub todos: bool,
     pub own: bool,
+    pub timer: bool,
     pub stash: bool,
     pub screen: bool,
 }
@@ -112,10 +127,12 @@ pub struct Services {
     pub audio: Sender<audio::Cmd>,
     pub media: Sender<media::Cmd>,
     pub net: Sender<net::Cmd>,
+    pub mic: Sender<os::mic::Cmd>,
     pub notes: Sender<notify::Cmd>,
     pub light: Sender<power::Cmd>,
     pub stats: Sender<jobs::Ask>,
     pub clips: Sender<()>,
+    pub mate: Sender<companion::Cmd>,
     pub loader: Loader,
 }
 
@@ -157,6 +174,8 @@ pub struct App {
     worth: Vec<Reading>,
     /// When T3 Code last wrote something.
     agents_at: Option<(u64, std::time::SystemTime)>,
+    /// Where Claude Code last asked for the user, and when.
+    claude_asked: Option<(String, Instant)>,
     // The pointer and the keyboard.
     pub hover: Option<(isize, Slot, Option<Place>)>,
     /// Where it is, on which input window.
@@ -204,11 +223,17 @@ pub struct App {
     pub taking: Option<crate::clips::Taking>,
     /// Bring what is selected into view after the next painting.
     pub reveal: bool,
+    /// Whether the island at the top had something to show.
+    top: bool,
+    /// The reminder the pill came out for: its name and its time.
+    rang: Option<(String, i64)>,
     apps_at: Option<Instant>,
     /// How long to wait before each further look at them, the next one last.
     apps_again: Vec<u64>,
     /// The pins the order of the apps was made for.
     pins_were: Vec<String>,
+    /// Until then everything connected was there before us.
+    settled: Instant,
     quit: bool,
 }
 
@@ -237,6 +262,7 @@ impl App {
         st.user = util::user_name();
         st.todos = store::load(&file("todos.json"));
         st.own = store::load(&file("events.json"));
+        st.timer = store::load::<Option<store::KeptTimer>>(&file("timer.json")).and_then(|k| Timer::kept(&k, util::now()));
         st.stash = store::load(&file("stash.json"));
         let kept = st.stash.items.len();
         st.stash.drop_codes();
@@ -247,16 +273,18 @@ impl App {
             st.spotify = Account::On;
         }
         st.battery = power::battery();
-        st.claude_ready = crate::install::claude_ready();
+        (st.claude_ready, st.claude_tells) = (crate::install::claude_ready(), crate::install::claude_tells());
         st.autostart = crate::install::autostart();
         let to = Services {
             audio: audio::start(link.post(Msg::Sound)),
             media: media::start(link.post(Msg::Track)),
             net: net::start(link.post(Msg::Net)),
+            mic: os::mic::start(link.post(|(m, ours)| Msg::Mic(m, ours))),
             notes: notify::start(link.post(Msg::Notes)),
             light: power::brightness(link.post(Msg::Screens)),
             stats: jobs::stats(&link),
             clips: jobs::clips(&link),
+            mate: companion::start(&link),
             loader: Loader::new(&link),
         };
         let mut a = App {
@@ -281,6 +309,7 @@ impl App {
             watch: Watch::default(),
             worth: vec![],
             agents_at: None,
+            claude_asked: None,
             hover: None,
             pointer: None,
             last: (0, 0),
@@ -311,9 +340,12 @@ impl App {
             sketch: None,
             taking: None,
             reveal: false,
+            top: false,
+            rang: None,
             apps_at: None,
             apps_again: vec![],
             pins_were: vec![],
+            settled: Instant::now() + Duration::from_secs(10),
             quit: false,
         };
         a.tidy();
@@ -327,6 +359,7 @@ impl App {
         a.windows();
         a.build()?;
         a.take_over();
+        a.mic_key();
         // Everything else arrives while the bar is already there.
         wins::watch(a.link.post(Msg::Windows));
         os::privacy::watch(a.link.post(Msg::InUse));
@@ -335,7 +368,7 @@ impl App {
         a.wallpaper();
         a.power();
         let now = Instant::now();
-        for t in [Tick::Minute, Tick::Weather, Tick::Calendars, Tick::Github, Tick::Limits, Tick::Agents, Tick::Look] {
+        for t in [Tick::Minute, Tick::Weather, Tick::Calendars, Tick::Github, Tick::Limits, Tick::Agents, Tick::Look, Tick::Pads] {
             a.at(t, now);
         }
         // Later than all of these: the start is busy enough, and this one can wait.
@@ -343,6 +376,10 @@ impl App {
         // It takes a while, and nobody waits for it.
         a.after(Tick::Updates, 45_000);
         a.after(Tick::Watch, 60_000);
+        let on = a.st.cfg.companion.on();
+        if !on.is_empty() {
+            let _ = a.to.mate.send(companion::Cmd::Want(on));
+        }
         crate::install::refresh();
         if crate::install::fresh() {
             a.apps_changed(4000);
@@ -423,6 +460,7 @@ impl App {
     /// Repaint what changed and find out when something happens next.
     fn settle(&mut self) -> Option<Instant> {
         if self.dirty != 0 {
+            self.come_and_go();
             self.aside();
             let dirty = std::mem::take(&mut self.dirty);
             self.refresh(dirty);
@@ -437,6 +475,20 @@ impl App {
         self.timers.iter().map(|t| t.1).chain(next).min()
     }
 
+    /// The island at the top is there only while it has something to show.
+    fn come_and_go(&mut self) {
+        if self.panel() == Some(&What::Music) && self.st.track.is_none() && !self.st.cfg.bar.on_top() {
+            self.close(false);
+        }
+        // Nor does it leave while it is open: a timer can be started there.
+        self.st.top_open = self.st.cfg.bar.on_top() && self.panel().is_some_and(|w| crate::overlay::grows_from(w) == Some(Island::Music));
+        let there = self.st.present(Island::Music);
+        if std::mem::replace(&mut self.top, there) != there {
+            // It has to know whether something is in its way.
+            self.follow();
+            self.later(Tick::Look, 60);
+        }
+    }
     fn refresh(&mut self, dirty: u32) {
         let mut failed = false;
         for s in &mut self.screens {
@@ -509,7 +561,14 @@ impl App {
         }
         // When does what the pill shows run out?
         let now = Instant::now();
-        let ends = [self.st.volume_until, self.st.toast.as_ref().map(|t| t.until), self.st.code.as_ref().map(|c| c.until), self.st.shot.map(|s| s.until)];
+        let ends = [
+            self.st.volume_until,
+            self.st.toast.as_ref().map(|t| t.until),
+            self.st.code.as_ref().map(|c| c.until),
+            self.st.shot.map(|s| s.until),
+            self.st.notice.as_ref().map(|n| n.until),
+            self.st.ringing,
+        ];
         if let Some(t) = ends.into_iter().flatten().filter(|t| *t > now).min() {
             self.cancel(Tick::Pill);
             self.at(Tick::Pill, t);
@@ -533,6 +592,7 @@ impl App {
             Tick::Minute => {
                 self.st.now = util::local_now();
                 self.dirty |= topic::CLOCK | topic::AGENDA;
+                self.remind();
                 self.power();
                 self.screen_time();
                 if self.st.now / 60 % 10 == 0 && self.st.stats.gpu.is_none() {
@@ -559,8 +619,10 @@ impl App {
             }
             Tick::Watch => {
                 let r = &self.st.cfg.watch;
-                if r.any() {
-                    let _ = self.to.stats.send(jobs::Ask::Watch { gpu: r.gpu.limit > 0, processes: r.process.limit > 0 && !self.game });
+                let share = self.st.cfg.companion.claude;
+                if r.any() || share {
+                    let (gpu, processes) = (share || r.gpu.limit > 0, (share || r.process.limit > 0) && !self.game);
+                    let _ = self.to.stats.send(jobs::Ask::Watch { gpu, processes, share });
                     self.after(Tick::Watch, 60_000);
                 }
             }
@@ -574,6 +636,9 @@ impl App {
                     if self.soft && self.panel() == Some(&What::Code) {
                         self.close(false);
                     }
+                }
+                if self.st.notice.as_ref().is_some_and(|n| n.until <= now) {
+                    self.st.notice = None;
                 }
                 self.shot_expires();
                 self.dirty |= topic::PILL | topic::NOTES;
@@ -641,6 +706,9 @@ impl App {
                     self.after(Tick::Rescan, 10_000);
                 }
             }
+            Tick::Pads => jobs::pads(&self.link),
+            Tick::Gear => self.gear(),
+            Tick::Charge => self.look_at_gear(),
             Tick::Weather => {
                 if let Some(t) = &self.st.cfg.weather.town {
                     jobs::weather(&self.link, t);
@@ -711,6 +779,9 @@ impl App {
                     return;
                 }
                 self.active = on;
+                if !on {
+                    self.record(false);
+                }
                 // Clicking anywhere else closes what is open.
                 if !on && !self.soft && self.shown.panel.is_some() && !matches!(self.panel(), Some(What::Switcher | What::Welcome(_))) {
                     self.close(false);
@@ -762,6 +833,9 @@ impl App {
                 self.dirty |= topic::CLOCK;
             }
             Ev::Power => self.power(),
+            Ev::Hotkey => self.act_mic(),
+            // One thing plugged in is several devices, and they take a moment.
+            Ev::Plugged => self.later(Tick::Pads, 1000),
             Ev::Explorer => {
                 // A new taskbar knows nothing about the old one, nor about our strips.
                 if !self.run.trial {
@@ -779,6 +853,7 @@ impl App {
             }
             Ev::Call(Call::Quit) => self.quit(),
             Ev::Call(Call::Show) => self.open(What::Settings(Page::General), None, None),
+            Ev::Claude(t) => self.claude(t),
             Ev::Drop(h, files, text) => self.dropped(h, files, text),
             Ev::Drag(h, at) => self.dragged(h, at),
             Ev::Ask(h, n, a) => self.asked(h, n, a),
@@ -874,6 +949,7 @@ impl App {
             self.st.active = h;
             self.st.attention.remove(&h);
             self.dirty |= topic::APPS;
+            self.seen(h);
         }
         self.used.0 = self.st.owner.get(&h).cloned().unwrap_or_default();
     }
@@ -893,17 +969,8 @@ impl App {
                     }
                     None => st.cover = None,
                 }
-                let other = st.track.is_some() != t.is_some();
                 st.track = t;
                 self.dirty |= topic::MEDIA;
-                if other {
-                    // Its island comes or goes, and has to know whether something is in its way.
-                    if self.st.track.is_none() && self.panel() == Some(&What::Music) {
-                        self.close(false);
-                    }
-                    self.follow();
-                    self.later(Tick::Look, 60);
-                }
             }
             Msg::Levels(v) => {
                 st.levels = v;
@@ -914,15 +981,36 @@ impl App {
             Msg::Sound(s) => {
                 // While a slider is being dragged it knows better.
                 let mine = matches!(&self.grab, crate::input::Grab::Slide(Slide::Volume | Slide::App(_), ..));
+                if st.sound.devices != s.devices {
+                    self.later(Tick::Gear, 1200);
+                }
+                let st = &mut self.st;
                 if !mine && st.sound != s {
                     st.sound = s;
                     self.dirty |= topic::SOUND;
                 }
             }
             Msg::Net(n) => {
+                if st.net.devices != n.devices {
+                    self.later(Tick::Gear, 1200);
+                }
+                let st = &mut self.st;
                 if st.net != n {
                     st.net = n;
                     self.dirty |= topic::NET;
+                }
+            }
+            Msg::Pads(v) => {
+                if st.pads != v {
+                    st.pads = v;
+                    self.later(Tick::Gear, 200);
+                }
+            }
+            Msg::Mic(m, ours) => {
+                st.mic = m;
+                self.dirty |= topic::SOUND;
+                if ours {
+                    self.tell(mic_notice(&self.st));
                 }
             }
             Msg::Screens(v) => {
@@ -969,6 +1057,7 @@ impl App {
                 self.came_or_went(Island::Gpu, was);
             }
             Msg::Watched(v) => self.watched(v),
+            Msg::Companion(n) => self.companion(n),
             Msg::Copied(c) => self.copied(c),
             Msg::Dragged => self.drag_on(),
             Msg::Taken(yes) => self.taken(yes),
@@ -1372,6 +1461,11 @@ impl App {
             self.dirty |= topic::APPS;
         }
         st.attention.retain(|h| owner.contains_key(h));
+        let asks = st.asks.len();
+        st.asks.retain(|a| a.window.is_none_or(|h| owner.contains_key(&h)));
+        if st.asks.len() != asks {
+            self.dirty |= topic::PILL;
+        }
         (st.wins, st.owner, st.tasks) = (list, owner, tasks);
         self.activated();
         if let Some(p) = &self.passing {
@@ -1464,7 +1558,12 @@ impl App {
                 let was = s.sides.of(k);
                 // One that has just come up waits until it is known whether something is in its place.
                 let unknown = hide == Hide::Covered && s.reach(&self.st, k).is_none();
-                let away = full || hide == Hide::Always || unknown || self.reached.contains(&(id, k));
+                // Something new brings the island at the top out, as it does the pill.
+                let top = g.islands == [Island::Music] && self.st.cfg.bar.on_top();
+                let rings = top && self.st.ringing.is_some_and(|t| t > Instant::now());
+                // Whether they hear you matters in a game above all.
+                let urgent = top && self.st.notice.as_ref().is_some_and(|n| n.urgent && n.until > Instant::now());
+                let away = !urgent && full || !rings && (hide == Hide::Always || unknown || self.reached.contains(&(id, k)));
                 // It does not leave from under the pointer, except for something that is full screen.
                 if away && !full && was == Side::Here && revealed.is_none() && self.near(s, k) {
                     revealed = Some((id, g.edge));
@@ -1493,14 +1592,17 @@ impl App {
             }
         }
     }
-    /// Has the pill something to say that is worth coming out for? Over a video only the volume is.
+    /// Has the pill something to say that is worth coming out for? Over a video only the volume and the microphone are.
     fn news(&self, full: bool) -> bool {
         let (st, now) = (&self.st, Instant::now());
         let secs = Duration::from_secs(st.cfg.alerts.seconds as u64);
         // A code is offered for longer than anyone wants the pill in the way.
         let code = st.code.as_ref().is_some_and(|c| c.until > now && (c.copied || c.until - now + secs > CODE));
         let shot = st.shot.is_some_and(|s| s.until > now);
-        st.volume_until.is_some_and(|t| t > now) || !full && (shot || st.toast.as_ref().is_some_and(|t| t.until > now) || code)
+        let notice = st.notice.as_ref().filter(|n| n.until > now && !st.cfg.bar.on_top());
+        st.volume_until.is_some_and(|t| t > now)
+            || notice.is_some_and(|n| !full || n.urgent)
+            || !full && (shot || !st.cfg.bar.on_top() && st.ringing.is_some_and(|t| t > now) || st.toast.as_ref().is_some_and(|t| t.until > now) || code)
     }
     /// Where the pointer is on the desktop. Automatic checks only pretend to have one.
     pub fn pointer(&self) -> (i32, i32) {
@@ -1538,6 +1640,51 @@ impl App {
     fn near(&self, s: &Overlay, group: usize) -> bool {
         let (Some((a, b)), Some(x)) = (s.reach(&self.st, group), self.along(s)) else { return false };
         x >= a - 40.0 && x <= b + 40.0 && self.depth(s, self.st.cfg.bar.groups[group].edge).is_some_and(|d| (d as f32) < 80.0 * s.scale)
+    }
+
+    /// Switch the microphone, wherever this was asked for. The island tells when it has happened.
+    pub fn act_mic(&mut self) {
+        let _ = self.to.mic.send(os::mic::Cmd::Toggle);
+    }
+    /// Have the keys for it, unless new ones are being chosen or none may be taken.
+    pub fn mic_key(&mut self) {
+        let off = self.run.trial || self.run.hands_off || self.st.recording;
+        let k = Shortcut::parse(&self.st.cfg.general.mic_key).filter(|_| !off);
+        self.st.mic_key_taken = !crate::win::hotkey(self.host, k);
+        self.dirty |= topic::VIEW;
+    }
+    pub fn record(&mut self, on: bool) {
+        if self.st.recording != on {
+            self.st.recording = on;
+            self.mic_key();
+        }
+    }
+    /// Ask everybody who knows about batteries.
+    fn look_at_gear(&mut self) {
+        let _ = self.to.net.send(net::Cmd::Devices);
+        jobs::pads(&self.link);
+    }
+    fn gear(&mut self) {
+        let now = self.st.find_gear();
+        let old = std::mem::replace(&mut self.st.gear, now);
+        if old != self.st.gear {
+            self.dirty |= topic::NET | topic::PILL;
+        }
+        // The battery is often known a moment later.
+        if let Some(n) = &mut self.st.notice {
+            if let Some(g) = self.st.gear.iter().find(|g| g.name == n.title) {
+                n.body = crate::views::bar::connected(g);
+            }
+        }
+        // What was there before us is no news.
+        let Some(g) = gear::arrived(&old, &self.st.gear).filter(|_| Instant::now() > self.settled).cloned() else { return };
+        if g.charge.is_none() {
+            self.after(Tick::Charge, 3000);
+        }
+        if self.st.cfg.alerts.gear && !self.quiet() {
+            let icon = IconRef::Glyph(crate::views::bar::gear_glyph(g.kind));
+            self.notice(icon, &g.name, &crate::views::bar::connected(&g), Act::Toggle(What::Quick(Quick::Main)));
+        }
     }
 
     fn power(&mut self) {
@@ -1700,7 +1847,7 @@ impl App {
                         self.after(Tick::Rescan, 0);
                     }
                     Quick::Main => {
-                        let _ = self.to.net.send(net::Cmd::Refresh);
+                        self.look_at_gear();
                     }
                     _ => {}
                 }
@@ -1722,7 +1869,8 @@ impl App {
                     self.st.drafts.insert(f, TextBox::new(t));
                 }
                 self.st.autostart = crate::install::autostart();
-                self.st.claude_ready = crate::install::claude_ready();
+                self.st.node = os::companion::node().map(|p| p.to_string_lossy().into_owned());
+                (self.st.claude_ready, self.st.claude_tells) = (crate::install::claude_ready(), crate::install::claude_tells());
             }
             _ => {}
         }
@@ -1899,6 +2047,29 @@ impl App {
             self.later(Tick::Look, 60);
         }
     }
+    fn companion(&mut self, n: News) {
+        let st = &mut self.st;
+        match n {
+            News::Mate(m) => {
+                st.mate = m;
+                if m != Mate::On {
+                    st.parts.clear();
+                    st.mate_time.clear();
+                }
+            }
+            News::Part(name, phase, code) => {
+                st.parts.insert(name, (phase, code));
+            }
+            News::Data(name, data) => {
+                // Text from outside: only what is expected, and not more of it.
+                if let ("test", Some(t)) = (name.as_str(), data.get("time").and_then(|t| t.as_str())) {
+                    st.mate_time = t.chars().take(8).collect();
+                }
+            }
+            News::Failed(name, code) => self.say(tr("That did not work"), &format!("{} ({name}: {code})", tr("The companion did not answer as expected"))),
+        }
+        self.dirty |= topic::VIEW;
+    }
     /// Tell what has gone on for too long, one thing at a time and not during a game.
     fn watched(&mut self, mut all: Vec<Reading>) {
         // What the user is looking at may take what it needs.
@@ -1906,7 +2077,11 @@ impl App {
         all.retain(|r| r.kind != Kind::Process || !r.what.eq_ignore_ascii_case(&front));
         let rules = self.st.cfg.watch;
         self.worth.retain(|w| rules.of(w.kind).limit > 0);
-        for r in self.watch.look(util::now(), &rules, &all) {
+        let news = self.watch.look(util::now(), &rules, &all);
+        if self.st.cfg.companion.claude && !news.is_empty() {
+            let _ = self.to.stats.send(jobs::Ask::Told(news.clone()));
+        }
+        for r in news {
             self.worth.retain(|w| (w.kind, &w.what) != (r.kind, &r.what));
             self.worth.push(r);
         }
@@ -1973,14 +2148,97 @@ impl App {
             (t.note.app, t.note.aumid, t.to) = ("T3 Code".into(), app, To::Thread(a.id));
         }
     }
+    /// Claude Code is done, or needs the user. Whoever has its window in front sees that it is done, but may be
+    /// looking at another tab when it asks.
+    fn claude(&mut self, t: Told) {
+        let window = t.inside.iter().find_map(|p| self.st.wins.iter().map(|w| w.hwnd).find(|h| wins::pid(util::hwnd(*h)) == *p));
+        let project = if t.project.is_empty() { "Claude Code".to_string() } else { t.project };
+        // Whatever it asked before has been answered, or it would not have gone on.
+        let before = self.st.asks.len();
+        self.st.asks.retain(|a| a.project != project || a.window != window);
+        if self.st.asks.len() != before {
+            self.dirty |= topic::PILL;
+        }
+        if !t.phase.wanted(self.st.claude_tells) || self.quiet() {
+            return;
+        }
+        let front = t.inside.contains(&wins::pid(util::hwnd(self.st.active)));
+        if t.phase.waits() {
+            // A question can be announced a second time as one for permission.
+            let again = self.claude_asked.as_ref().is_some_and(|(p, at)| *p == project && at.elapsed() < Duration::from_secs(15));
+            self.claude_asked = Some((project.clone(), Instant::now()));
+            if again {
+                if before != self.st.asks.len() {
+                    self.st.asks.push(Ask { phase: t.phase, project, window });
+                }
+                return;
+            }
+        } else if front {
+            return;
+        }
+        // In front there is no telling when it has been answered, so it is only said.
+        if t.phase.waits() && !front {
+            let out = Instant::now() + RING;
+            self.st.ringing = Some(self.st.ringing.map_or(out, |t| t.max(out)));
+            crate::uia::announce(self, &format!("{project} {}", crate::views::bar::doing(t.phase)));
+            self.st.asks.push(Ask { phase: t.phase, project, window });
+            self.dirty |= topic::PILL;
+        } else {
+            let icon = self.st.window_icon(window);
+            self.notice(icon, &project, &format!("Claude Code · {}", crate::views::bar::doing(t.phase)), window.map_or(Act::None, Act::Window));
+        }
+    }
+    /// The user looks at this window, so what Claude Code asks in there has been seen.
+    pub fn seen(&mut self, h: isize) {
+        let before = self.st.asks.len();
+        self.st.asks.retain(|a| a.window != Some(h));
+        if self.st.asks.len() != before {
+            self.dirty |= topic::PILL;
+        }
+    }
+    /// Say something for as long as the settings have messages stay, in the island at the top or else in the pill. An island that is hidden
+    /// comes out for it. It takes the place of the one before.
+    pub fn notice(&mut self, icon: IconRef, title: &str, body: &str, act: Act) {
+        let until = Instant::now() + Duration::from_secs(self.st.cfg.alerts.seconds as u64);
+        self.tell(Notice { icon, title: title.into(), body: body.into(), act, until, tint: None, urgent: false });
+    }
+    fn tell(&mut self, n: Notice) {
+        self.st.ringing = Some(self.st.ringing.map_or(n.until, |t| t.max(n.until)));
+        if n.urgent {
+            self.st.volume_until = None;
+        }
+        crate::uia::announce(self, &format!("{} {}", n.title, n.body));
+        self.st.notice = Some(n);
+        self.dirty |= topic::PILL;
+    }
+    /// Let the island come out if the time of something has come. It stays there until it is answered.
+    pub fn remind(&mut self) {
+        let due = remind::waiting(&self.st.own, self.st.now).map(|i| &self.st.own[i]);
+        let due = due.and_then(|e| Some((e.title.clone(), remind::due(e)?)));
+        if due == self.rang {
+            return;
+        }
+        self.st.ringing = due.as_ref().map(|_| Instant::now() + RING).or(self.st.notice.as_ref().map(|n| n.until));
+        if let Some((title, _)) = &due {
+            if !self.quiet() {
+                unsafe {
+                    let _ = windows::Win32::System::Diagnostics::Debug::MessageBeep(MB_ICONASTERISK);
+                }
+            }
+            crate::uia::announce(self, &format!("{}: {title}", tr("Reminder")));
+        }
+        self.rang = due;
+        self.dirty |= topic::PILL;
+    }
     fn timer_done(&mut self) {
         let Some(t) = self.st.timer.take() else { return };
+        self.timer_changed();
         unsafe {
             let _ = windows::Win32::System::Diagnostics::Debug::MessageBeep(MB_ICONASTERISK);
         }
         let len = smooth_core::date::exact(t.total);
-        self.say(if t.focus { tr("Focus is over") } else { tr("Time is up") }, &len);
-        self.dirty |= topic::TIMER;
+        let (icon, title) = if t.focus { (g::FOCUS, tr("Focus is over")) } else { (g::TIMER, tr("Time is up")) };
+        self.notice(IconRef::Glyph(icon), title, &len, Act::Toggle(What::Home));
     }
 
     // Settings and files.
@@ -2024,6 +2282,9 @@ impl App {
             self.take_over();
             self.look_around();
         }
+        if was.general.mic_key != now.general.mic_key {
+            self.mic_key();
+        }
         if was.bar.layout != now.bar.layout {
             self.st.drafts.insert(Field::LayoutName, TextBox::new(&now.bar.layout));
             self.dirty |= topic::VIEW | topic::EDIT;
@@ -2031,7 +2292,13 @@ impl App {
         if !was.bar.has(Island::Gpu) && now.bar.has(Island::Gpu) {
             self.gpu_asked = false;
         }
-        if !was.watch.any() && now.watch.any() {
+        if was.companion.on() != now.companion.on() {
+            let _ = self.to.mate.send(companion::Cmd::Want(now.companion.on()));
+        }
+        if was.companion.claude && !now.companion.claude {
+            let _ = self.to.stats.send(jobs::Ask::Unshare);
+        }
+        if !was.watch.any() && now.watch.any() || !was.companion.claude && now.companion.claude {
             self.later(Tick::Watch, 0);
         }
         if !was.bar.has(Island::Updates) && now.bar.has(Island::Updates) {
@@ -2107,6 +2374,9 @@ impl App {
         }
         if u.own {
             ok &= store::save(&file("events.json"), &st.own).is_ok();
+        }
+        if u.timer {
+            ok &= store::save(&file("timer.json"), &st.timer.as_ref().map(|t| t.keep(util::now()))).is_ok();
         }
         if u.stash {
             ok &= store::save(&file("stash.json"), &st.stash).is_ok();

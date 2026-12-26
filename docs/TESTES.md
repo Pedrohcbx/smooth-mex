@@ -1,5 +1,65 @@
 # Roteiros de teste
 
+## Aviso do Claude Code
+
+No seu PC, primeiro com `.\smooth.exe --try`. Se o Defender acusar, pare.
+
+1. Em *Configurações → Notificações → Claude Code*, escolha **Também ao concluir**. O Smooth guarda uma cópia em
+   `%USERPROFILE%\.claude\settings.json.before-smooth`, se ainda não houver uma.
+2. Abra uma sessão nova do Claude Code, peça algo curto e vá para outra janela. Ao terminar, a ilha do topo mostra por alguns segundos o nome da
+   pasta e **Concluído**, mesmo sem música.
+3. Clique no aviso: a janela do Claude Code vem para a frente.
+4. Peça algo que precise de permissão e troque de janela. Uns seis segundos depois a ilha avisa, e o aviso fica. Volte à janela dele: some.
+5. Peça "me faça uma pergunta com opções" e troque de janela: vem um aviso de pergunta, uma vez só. Clique no **X**: some sem abrir nada.
+6. Fique olhando para a janela do Claude Code até ele terminar: não deve vir aviso.
+7. Ligue **Não perturbe**: não deve vir aviso. Desligue.
+8. Escolha **Desligado** e abra o `settings.json`: não deve sobrar nada com `--claude-hook`, e o resto deve estar como antes.
+
+## Fase 7: o Claude vê o estado do PC
+
+No Sandbox dá para ver só os arquivos sendo criados e apagados. O resto é no seu PC, com Node.js 26.
+
+1. Em *Settings → Weather and accounts → Claude*, ligue **Let Claude look at this computer**. Em cerca de um minuto aparecem `now.json` e
+   `history.jsonl` em `%LOCALAPPDATA%\Smooth\claude`. Abra os dois no Bloco de Notas e confira que não há nada pessoal além de nomes de programas.
+2. Em **Claude Code**, clique em **Copy**, cole no Prompt de Comando e aperte Enter. Abra o Claude Code e pergunte "como está meu PC?".
+3. Compare a resposta com o Gerenciador de Tarefas. O uso é a média do último minuto.
+4. Peça "feche o programa que mais usa memória": pelo Smooth ele não consegue, porque só há ferramentas de leitura.
+5. Saia do Smooth, espere quatro minutos e pergunte de novo: ele deve dizer que o Smooth não está aberto.
+6. Desligue a opção: a pasta `claude` some.
+
+## Fase 4: companheiro em Node.js
+
+O Sandbox serve para quase tudo aqui; só não vem com Node, então comece por ele sem instalar nada.
+
+1. Em *Settings → Weather and accounts → Companion*, ligue **Try the companion**. Sem Node, aparece o aviso com o link, e o resto do Smooth segue normal.
+2. Instale o Node.js 26 LTS pelo instalador de nodejs.org. Desligue e ligue a opção: deve aparecer **Connected**.
+3. Clique em **Ask**: aparece a hora.
+4. No Gerenciador de Tarefas, finalize o processo **Node.js**: aparece "Disconnected" e ele volta em cerca de 1 segundo. Repita: 5 segundos, depois
+   30. Na quarta vez ele para e espera **Try again**.
+5. Desligue a opção: o processo Node.js some. Ligue de novo e saia do Smooth: ele também some.
+6. Renomeie a pasta `companion` e ligue a opção: o aviso fala da pasta. Devolva o nome.
+
+Se o Defender acusar algo, pare e guarde o nome da detecção.
+
+## Foco, lembretes, próximo compromisso e chuva na ilha do topo
+
+Comece com a ilha do topo inteira, sem a marquinha, e sem música tocando.
+
+1. Clique na pílula de baixo e em **Foco**. A ilha aparece no topo com o tempo, pausa e **X**. A pílula não repete o tempo.
+2. Toque uma música: a capa e o título aparecem, com o tempo ao lado. Pare a música: volta só o tempo.
+3. Clique na ilha: abre o tocador com o timer embaixo. Encerre o foco ali: o painel continua aberto. Feche: sem música, a ilha some.
+4. Comece outro foco, saia do Smooth e abra de novo: o tempo continua de onde estaria.
+5. No painel da pílula, aba **Tarefas**, escreva `testar lembrete em 2 min` e aperte Enter. A ilha mostra a contagem e, na hora, toca e pede
+   uma resposta, mesmo com música.
+6. Clique em **+10 min**: ele volta dez minutos depois. Clique no **✓**: ele não volta mais.
+7. Escreva um lembrete para daqui a duas horas, por exemplo `ligar para Ana 18:00`. Ele aparece na pílula e, na última hora, passa para a ilha.
+8. Gire a roda para cima na ilha, com um timer rodando: fica a marquinha se houver música, e o timer passa para a pílula. Volte com a marquinha
+   ou em *Configurações → Barra*.
+9. Em tela cheia nada disso aparece. Ao sair, o lembrete que venceu está esperando.
+10. Em *Configurações → Clima e contas*, escolha sua cidade. O clima fica ao lado do relógio, e a ilha avisa quando é provável chover nas próximas
+    três horas.
+11. Em *Configurações → Notificações*, desligue **Próximo de hoje** e **Chuva a caminho**: os dois somem.
+
 ## Fase 3: clima, placa de vídeo e avisos
 
 O Windows Sandbox não vê a placa NVIDIA: lá, a ilha dela não deve aparecer, e isso não é erro. O clima e o aviso de disco funcionam nele.
@@ -225,3 +285,19 @@ Precisa de Premium e do seu app no painel do Spotify, com o Redirect URI `http:/
 8. Saia e abra o Smooth: continua conectado. Abra `%LOCALAPPDATA%\Smooth\spotify.txt`: deve começar com `dpapi:`.
 9. Desligue a internet e clique no coração: aparece um aviso, e nada trava.
 10. Clique em **Desconectar**: o coração some e o `spotify.txt` também. Conecte de novo e, desta vez, cancele no navegador: volta a **Conectar**.
+
+# Microfone, fones e saída de som
+
+Precisa do modo completo: no modo de teste o Smooth não assume teclas, e o atalho não funciona.
+
+1. Sem música tocando, aperte `Ctrl+Alt+M`. A ilha deve aparecer no topo com **Microfone desligado**, e um microfone vermelho fica ao lado do relógio. Aperte de novo: **Microfone ligado**.
+   Repita com música: o aviso toma a ilha por dois segundos e a música volta. Com a ilha desligada, ele sai na pílula.
+2. Repita durante uma chamada no Discord ou no WhatsApp, com outra pessoa confirmando que o som some e volta.
+3. Desligue pelo Smooth e ligue pelas configurações de som do Windows: o sinal vermelho deve sumir sozinho.
+4. Em *Configurações → Atalhos*, clique no atalho do microfone e aperte outras teclas. `Del` tira o atalho, `Esc` não muda nada.
+5. Abra um jogo em janela sem borda e use o atalho. Em tela cheia exclusiva o aviso não aparece, mas o microfone deve mudar. **Se o Vanguard reclamar
+   de algo, feche o Smooth e me conte.**
+6. Conecte um fone ou um controle, com o Smooth aberto há mais de 10 segundos. O nome deve aparecer na ilha do topo, com a bateria se o aparelho informar. Fone com
+   receptor USB próprio e controle de PlayStation normalmente não informam.
+7. Clique com o botão direito na ilha da música e escolha outra saída. O som deve mudar na hora.
+8. O Bluetooth só dá para testar depois de resolver o erro do driver dele.

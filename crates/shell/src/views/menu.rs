@@ -3,6 +3,7 @@ use crate::search;
 use crate::state::*;
 use crate::ui::*;
 use smooth_compose::painter::Shared;
+use smooth_core::config::Island;
 use smooth_core::i18n::tr;
 use smooth_core::rect;
 use smooth_core::removal::{self, Remove};
@@ -120,6 +121,16 @@ fn items(st: &State, m: &Menu) -> Vec<Option<Item>> {
                 v.push(i(if on { g::DOWN } else { g::HIDE }, if on { tr("Show the island") } else { tr("Leave only a mark") }, Act::Set(Rc::new(move |c| c.bar.tuck(which, !on)))));
             }
             if !v.is_empty() {
+                v.push(None);
+            }
+            if which == Island::Music && st.sound.devices.len() > 1 {
+                // Where the music comes out, one click from the music.
+                for d in &st.sound.devices {
+                    let on = d.id == st.sound.device;
+                    let kind = if d.headphones { g::HEADPHONES } else { g::SPEAKER };
+                    v.push(i(if on { g::CHECK } else { kind }, &d.name, Act::Output(d.id.clone())));
+                }
+                v.push(i(g::SETTINGS, tr("Sound settings of Windows"), Act::Url("ms-settings:sound".into())));
                 v.push(None);
             }
             v.extend(items(st, &Menu::Bar));

@@ -77,6 +77,7 @@ Os dados ficam em `%LOCALAPPDATA%\Smooth` (`platform/src/util.rs:39`; `SMOOTH_HO
 | Estado original da barra em `taskbar.txt` | `platform/src/taskbar.rs:21`, `:94`, `:139`, `:156` |
 | Instalação: copia o `.exe` para os seus programas e cria um atalho | `shell/src/install.rs:77-78` |
 | Desinstalação: apaga o `.exe`, os dados e o atalho | `shell/src/install.rs:129-147` |
+| Hooks do Claude Code em `~/.claude/settings.json`, só se você ligar o aviso, com cópia antes; desligar remove | `core/src/claude.rs`, `shell/src/install.rs` |
 | `~/.claude/settings.json`, só se você pedir, com cópia antes | `shell/src/install.rs:167-228` |
 | Lê uso do Claude, Codex e T3 | `shell/src/jobs.rs:345`, `:361`, `:424-437`, `platform/src/agents.rs:11-58` |
 | Lê a lista de jogos da Steam | `platform/src/apps.rs:183-200`, `:294` |
@@ -107,6 +108,7 @@ entrada que já existe.
 | O quê | Onde |
 |---|---|
 | Gancho de teclado do modo completo (Win, Alt+Tab, Win+V) | `platform/src/keys.rs:295` |
+| Atalho do microfone (depois da auditoria): `RegisterHotKey`, em que o próprio Windows avisa. Sem gancho, continua valendo durante jogos | `shell/src/win.rs` |
 | Envia uma tecla neutra, para o menu do Windows não abrir | `platform/src/keys.rs:225` |
 | Envia Ctrl+V quando você escolhe algo no Win+V | `platform/src/keys.rs:235` |
 | Pergunta se uma tecla está pressionada | `platform/src/keys.rs:240-251`, `platform/src/util.rs:212` |

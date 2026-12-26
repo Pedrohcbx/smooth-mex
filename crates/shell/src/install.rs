@@ -2,6 +2,8 @@
 //! the connection to Claude Code. All of it belongs to the current user and can be undone.
 use crate::first::RESCUE;
 use crate::win::{call, Call};
+use smooth_core::claude;
+use smooth_core::config::Agents;
 use smooth_core::i18n::tr;
 use smooth_core::release::Version;
 use smooth_core::store::write_atomic;
@@ -32,6 +34,23 @@ const UPDATE: &str = "atualizar-smooth.cmd";
 const SCRIPTS: [&str; 3] = [RESCUE, UPDATE, "voltar-versao.cmd"];
 /// The version from before, which `atualizar-smooth.cmd` keeps.
 const EARLIER: &str = "smooth.anterior.exe";
+
+/// What runs in Node.js: a folder of text files.
+const COMPANION: &str = "companion";
+
+fn copy_folder(from: &Path, to: &Path) -> std::io::Result<()> {
+    let all: Vec<_> = std::fs::read_dir(from)?.flatten().collect();
+    std::fs::create_dir_all(to)?;
+    for e in all {
+        let to = to.join(e.file_name());
+        if e.file_type()?.is_dir() {
+            copy_folder(&e.path(), &to)?;
+        } else {
+            std::fs::copy(e.path(), to)?;
+        }
+    }
+    Ok(())
+}
 
 fn exe() -> PathBuf {
     std::env::current_exe().unwrap_or_default()
@@ -92,6 +111,7 @@ pub fn install() -> Done {
         for f in SCRIPTS {
             let _ = std::fs::copy(from.with_file_name(f), to.with_file_name(f));
         }
+        let _ = copy_folder(&from.with_file_name(COMPANION), &to.with_file_name(COMPANION));
     }
     let path = to.to_string_lossy();
     apps::write_link(&shortcut(), &path, "", tr("A shell for Windows 11"))?;
@@ -117,6 +137,9 @@ pub fn install() -> Done {
         // From now on Windows starts the installed copy, not the downloaded one.
         if util::reg_text(HKEY_CURRENT_USER, RUN, APP).is_some() {
             util::reg_set_text(HKEY_CURRENT_USER, RUN, APP, &format!("\"{path}\""))?;
+        }
+        if claude_tells() != Agents::Off {
+            let _ = hooks(&to, claude_tells());
         }
         Command::new(&to).spawn().map_err(wrong)?;
     }
@@ -161,6 +184,9 @@ pub fn uninstall() -> Done {
     std::thread::sleep(Duration::from_millis(1500));
     taskbar::restore();
     let _ = claude_undo();
+    if claude_tells() != Agents::Off {
+        let _ = claude_tell(Agents::Off);
+    }
     set_autostart(false)?;
     let _ = std::fs::remove_file(shortcut());
     let _ = std::fs::remove_file(update_shortcut());
@@ -176,12 +202,14 @@ pub fn uninstall() -> Done {
         // A running program cannot delete itself, so a command does it a moment later:
         // our files, and their folder if nothing else is in it.
         let list: String = files.iter().map(|f| format!(" \"{}\"", f.display())).collect();
-        let line = format!("/C ping -n 4 127.0.0.1 >nul & del /q{list} & rmdir \"{}\"", home().display());
+        let line = format!("/C ping -n 4 127.0.0.1 >nul & del /q{list} & rmdir /s /q \"{0}\" \"{0}.anterior\" & rmdir \"{1}\"", home().join(COMPANION).display(), home().display());
         Command::new("cmd.exe").raw_arg(line).current_dir(std::env::temp_dir()).creation_flags(CREATE_NO_WINDOW.0).spawn().map_err(wrong)?;
     } else {
         for f in &files {
             let _ = std::fs::remove_file(f);
         }
+        let _ = std::fs::remove_dir_all(home().join(COMPANION));
+        let _ = std::fs::remove_dir_all(home().join("companion.anterior"));
         let _ = std::fs::remove_dir(home());
     }
     Ok(())
@@ -231,6 +259,51 @@ fn line_of(m: &serde_json::Map<String, serde_json::Value>) -> Option<&str> {
 pub fn claude_ready() -> bool {
     read_settings().is_ok_and(|m| line_of(&m).is_some_and(|c| c.contains(FLAG)))
 }
+/// The settings of Claude Code as they were before the first change.
+fn keep_settings() -> Result<(), String> {
+    let p = claude_settings();
+    let copy = p.with_extension("json.before-smooth");
+    if p.exists() && !copy.exists() {
+        std::fs::copy(&p, &copy).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+/// Which news Claude Code sends here.
+pub fn claude_tells() -> Agents {
+    read_settings().map_or(Agents::Off, |m| claude::connected(&m))
+}
+/// Called only when the user asks for it.
+pub fn claude_tell(what: Agents) -> Result<(), String> {
+    hooks(&exe(), what)
+}
+fn hooks(program: &Path, what: Agents) -> Result<(), String> {
+    let mut m = read_settings()?;
+    if !claude_settings().parent().is_some_and(|d| d.is_dir()) {
+        return Err(tr("Claude Code was not found on this computer").into());
+    }
+    if what != Agents::Off && m.get("disableAllHooks").and_then(|v| v.as_bool()) == Some(true) {
+        return Err(tr("Hooks are switched off in the settings of Claude Code").into());
+    }
+    let was = m.clone();
+    if !claude::connect(&mut m, &claude::program(&util::short_path(program)), what) {
+        return Err(format!("{}: {}", tr("This file cannot be read"), claude_settings().display()));
+    }
+    if m == was {
+        return Ok(());
+    }
+    keep_settings()?;
+    write_settings(m)
+}
+/// What a hook starts: say what happened and in which folder, and end. What Claude Code hands over about the
+/// conversation is thrown away unread.
+pub fn claude_hook(word: &str) {
+    let Some(phase) = claude::phase(word) else { return };
+    let project = std::env::current_dir().ok().and_then(|d| Some(d.file_name()?.to_string_lossy().into_owned())).unwrap_or_default();
+    crate::win::tell(&claude::Told { phase, inside: util::started_from(), project });
+    let _ = std::io::copy(&mut std::io::stdin(), &mut std::io::sink());
+}
+
 /// Called only when the user asks for it.
 pub fn claude_setup() -> Result<(), String> {
     let mut m = read_settings()?;
@@ -245,10 +318,7 @@ pub fn claude_setup() -> Result<(), String> {
             let _ = std::fs::remove_file(earlier_line());
         }
     }
-    let copy = p.with_extension("json.before-smooth");
-    if p.exists() && !copy.exists() {
-        std::fs::copy(&p, &copy).map_err(|e| e.to_string())?;
-    }
+    keep_settings()?;
     // Runs in whatever shell Claude Code uses: forward slashes work in all of them.
     let path = util::short_path(&exe()).replace('\\', "/");
     let path = if path.contains(' ') { format!("\"{path}\"") } else { path };

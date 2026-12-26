@@ -28,15 +28,17 @@ sides.
 light up from the point of the click, islands rise to meet the pointer. There is a calm style without the bounces, and
 three speeds.
 
-**The music** has an island at the top, with the cover and a live sound wave. Click it and it grows into the player, which also has the volume of the app that plays.
+**The island at the top** has the music, with the cover and a live sound wave, and what goes on right now: a timer, a reminder, what starts within
+the hour, rain on its way. It is there only while it has something to show. Click it and it grows into the player, which also has the volume of the app that plays.
 Once you have connected Spotify, a heart there saves the song to your library.
 
-**The pill** in the middle shows what matters now: a running timer, the next event, a
+**The pill** in the middle shows what matters now: what comes next today, a
 notification, a volume change, a microphone or camera in use, a login code to copy. Click it and it becomes the home panel:
 
 - player with seeking, timer and focus mode;
 - stash: the last things you copied, and files you dropped on the pill, ready to be dragged out again into any program;
-- to-do list, notifications, calendar. “Dentist at 3 pm tomorrow” is enough to add an event.
+- to-do list, notifications, calendar. “Dentist at 3 pm tomorrow” is enough to add an event. When its time comes, it reminds you, and
+  waits until you put it off for ten minutes or tick it off. “Take out the cake in 20 min” works too.
 
 **What you copied** opens with <kbd>Win</kbd>+<kbd>V</kbd>: texts, links, colours, files, and pictures you can actually see.
 Type to search, arrows to choose, and <kbd>Enter</kbd> puts it right where you were typing. What you use often can be kept for good.
@@ -58,9 +60,10 @@ this pace. The numbers come from what other programs keep on your computer: [T3 
 (every account you use in it), Claude Code, Codex, or [any file or address of your own](#limits-from-anywhere).
 
 **Agents.** If you let several of them work in T3 Code, the pill can tell you when one is done, has a question or needs your
-permission, and a click opens that thread. Off until you switch it on under *Notifications*.
+permission, and a click opens that thread. It can do the same for Claude Code, where a click brings its window to the front. Both are off until you
+switch them on under *Notifications*.
 
-**Quick settings** hold Wi-Fi, Bluetooth, sound output, a volume for every app, brightness (external monitors too), power
+**Quick settings** hold Wi-Fi, Bluetooth, sound output, the microphone, the battery of headphones and controllers, a volume for every app, brightness (external monitors too), power
 mode, colour picker, night light, and the icons other programs keep in the notification area.
 
 ![Light theme: weather, home panel and Start](docs/images/light.jpg)
@@ -76,6 +79,7 @@ and values for screen readers, and no movement when Windows is told to show no a
 | <kbd>Win</kbd>+<kbd>B</kbd> | focus the first notification-area icon in quick settings. Use the arrows to choose one and <kbd>Shift</kbd>+<kbd>F10</kbd> or the Menu key to open its menu |
 | <kbd>Win</kbd>+<kbd>V</kbd> | what you copied; <kbd>Ctrl</kbd>+<kbd>Enter</kbd> copies it without pasting, <kbd>Ctrl</kbd>+<kbd>P</kbd> keeps it, <kbd>Ctrl</kbd>+<kbd>Tab</kbd> shows only pictures, texts or files |
 | <kbd>Alt</kbd>+<kbd>Tab</kbd> | windows |
+| <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>M</kbd> | microphone off and on, for every app; other keys under *Settings → Shortcuts* |
 | middle click on an app | new window |
 | drag a window's preview | move the window there, also to another screen; <kbd>Esc</kbd> puts it back |
 | right click | menu; <kbd>Shift</kbd>+right click on a notification-area icon ends its program |
@@ -159,7 +163,9 @@ Web searches and links open in your browser.
 Login codes are found by looking at notifications on your computer. They are offered in the pill for a moment and never written down. The clipboard list, pictures included, is
 a folder on your computer and nothing else. It can be switched off, leaves out what password managers mark as private, forgets what is older than seven days
 (or 1, 30 or never) unless you keep it, and can be cleared at once. It is not encrypted. The addresses of your calendars are: only your Windows account can read them. AI plan limits come from files T3 Code and Codex keep on your computer and from the
-status line of Claude Code, which you can connect in the settings; Smooth never signs in anywhere for them. The pictures of
+status line of Claude Code, which you can connect in the settings; Smooth never signs in anywhere for them. If you let Claude Code tell you when it
+is done, Smooth adds hooks to its settings file, after making a copy of it, and *Off* takes them out again. A hook passes on what happened (done, a question,
+a permission, an error), the name of the folder and which window it is in, and nothing else. Nothing of it is written down. The pictures of
 people in notifications come from the list of notifications Windows keeps.
 
 ## Limits from anywhere
