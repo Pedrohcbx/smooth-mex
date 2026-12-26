@@ -612,6 +612,19 @@ fn rows(l: &mut List, p: Page) {
                     l.row(tr("Companion"), how, 0.0);
                 }
             }
+            l.section("Claude");
+            l.toggle(tr("Let Claude look at this computer"), tr("Load, temperature, programs and alerts of the last 24 hours. It can only read"), cfg.companion.claude, |c| c.companion.claude ^= true);
+            if cfg.companion.claude {
+                match &st.node {
+                    None => l.button("Node.js", tr("Needs Node.js 26 or newer, from its installer"), "nodejs.org", Act::Url("https://nodejs.org/en/download".into())),
+                    Some(n) => {
+                        let (code, desktop) = crate::share::setup(n);
+                        l.button("Claude Code", tr("A command for the Command Prompt"), tr("Copy"), Act::Copy(code));
+                        l.button("Claude Desktop", tr("For claude_desktop_config.json"), tr("Copy"), Act::Copy(desktop));
+                    }
+                }
+                l.note(tr("What Claude asks for goes to Anthropic, as everything you write to it does. Never what you copied, notifications, window titles or files. Switching this off deletes what was kept."));
+            }
         }
         Page::Privacy => {
             l.section(tr("What stays here"));

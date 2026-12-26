@@ -422,6 +422,8 @@ pub struct State {
     pub track: Option<os::media::Track>,
     pub updates: os::updates::Found,
     pub mate: Mate,
+    /// Where Node.js is, as of when the settings were opened.
+    pub node: Option<String>,
     /// How the integrations of the companion are doing.
     pub parts: HashMap<String, (smooth_core::companion::Phase, Option<String>)>,
     /// The last answer of the one that is there for trying.
@@ -540,6 +542,7 @@ impl State {
             track: None,
             updates: Default::default(),
             mate: Mate::Off,
+            node: None,
             parts: Default::default(),
             mate_time: String::new(),
             update_says: String::new(),
