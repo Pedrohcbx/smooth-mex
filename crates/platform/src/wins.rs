@@ -455,6 +455,24 @@ thread_local! {
     static FOLLOWED: Cell<Option<HWINEVENTHOOK>> = const { Cell::new(None) };
     static MOVED: Cell<Option<Instant>> = const { Cell::new(None) };
     static SHOWN: Cell<Option<Instant>> = const { Cell::new(None) };
+    /// The window that holds the mouse for a drag.
+    static HOLDS: Cell<isize> = const { Cell::new(0) };
+}
+
+/// Does this window begin or end a drag by holding the mouse? At the end it may be gone already, class and all.
+fn drags(ev: u32, h: HWND) -> Option<bool> {
+    let w = h.0 as isize;
+    match ev == EVENT_SYSTEM_CAPTURESTART {
+        true if class(h) == DRAGS => {
+            HOLDS.set(w);
+            Some(true)
+        }
+        false if HOLDS.get() == w => {
+            HOLDS.set(0);
+            Some(false)
+        }
+        _ => None,
+    }
 }
 
 /// Watch for what the shell hook does not report. Runs on its own thread; costs nothing while nothing happens.
@@ -487,8 +505,10 @@ pub fn watch(post: Post<Change>) {
                 SHOWN.set(Some(now));
                 Change::Taskbar
             }
-            EVENT_SYSTEM_CAPTURESTART | EVENT_SYSTEM_CAPTUREEND if class(h) != DRAGS => return,
-            EVENT_SYSTEM_CAPTURESTART | EVENT_SYSTEM_CAPTUREEND => Change::Drag(ev == EVENT_SYSTEM_CAPTURESTART),
+            EVENT_SYSTEM_CAPTURESTART | EVENT_SYSTEM_CAPTUREEND => match drags(ev, h) {
+                Some(on) => Change::Drag(on),
+                None => return,
+            },
             _ => Change::List,
         };
         POST.with_borrow(|p| {
@@ -591,11 +611,9 @@ mod tests {
                 DRAGDROP_S_USEDEFAULTCURSORS
             }
         }
-        thread_local!(static HOLDS: Cell<isize> = const { Cell::new(0) });
-        thread_local!(static SEEN: RefCell<Vec<(u32, String)>> = const { RefCell::new(vec![]) });
+        thread_local!(static SEEN: RefCell<Vec<bool>> = const { RefCell::new(vec![]) });
         unsafe extern "system" fn hook(_: HWINEVENTHOOK, ev: u32, h: HWND, _: i32, _: i32, _: u32, _: u32) {
-            HOLDS.set(h.0 as isize);
-            SEEN.with_borrow_mut(|s| s.push((ev, class(h))));
+            SEEN.with_borrow_mut(|s| s.extend(drags(ev, h)));
         }
         let (tx, ended) = std::sync::mpsc::channel();
         let on = unsafe { SetWinEventHook(EVENT_SYSTEM_CAPTURESTART, EVENT_SYSTEM_CAPTUREEND, None, Some(hook), GetCurrentProcessId(), 0, WINEVENT_OUTOFCONTEXT) };
@@ -621,7 +639,7 @@ mod tests {
         }
         let _ = unsafe { UnhookWinEvent(on) };
         let seen = SEEN.with_borrow(|s| s.clone());
-        assert_eq!((result, seen), (Some(DRAGDROP_S_CANCEL), vec![(EVENT_SYSTEM_CAPTURESTART, DRAGS.to_string()), (EVENT_SYSTEM_CAPTUREEND, DRAGS.to_string())]));
+        assert_eq!((result, seen), (Some(DRAGDROP_S_CANCEL), vec![true, false]));
     }
     #[test]
     fn click_through_and_overlay_styles() {
