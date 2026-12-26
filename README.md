@@ -28,14 +28,16 @@ sides.
 light up from the point of the click, islands rise to meet the pointer. There is a calm style without the bounces, and
 three speeds.
 
-**The music** has an island at the top, with the cover and a live sound wave. Click it and it grows into the player, which also has the volume of the app that plays.
+**The island at the top** has the music, with the cover and a live sound wave, and what goes on right now: a timer, a reminder, what starts within
+the hour, rain on its way. It is there only while it has something to show. Click it and it grows into the player, which also has the volume of the app that plays.
 
-**The pill** in the middle shows what matters now: a running timer, the next event, a
+**The pill** in the middle shows what matters now: what comes next today, a
 notification, a volume change, a microphone or camera in use, a login code to copy. Click it and it becomes the home panel:
 
 - player with seeking, timer and focus mode;
 - stash: the last things you copied, ready to be dragged out again into any program;
-- to-do list, notifications, calendar. “Dentist at 3 pm tomorrow” is enough to add an event.
+- to-do list, notifications, calendar. “Dentist at 3 pm tomorrow” is enough to add an event. When its time comes, it reminds you, and
+  waits until you put it off for ten minutes or tick it off. “Take out the cake in 20 min” works too.
 
 **The shelf** takes files you need somewhere else in a moment. Drop them on the island, open the other program or folder, and drag them
 out again, one by one or all at once. The files stay where they are: only their places are remembered.

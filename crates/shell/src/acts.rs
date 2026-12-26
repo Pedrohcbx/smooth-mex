@@ -5,8 +5,10 @@ use crate::overlay::{grows_from, Slot};
 use crate::state::*;
 use crate::surface::{Poke, STEP};
 use crate::views::topic;
+use smooth_core::date::Date;
 use smooth_core::edit::TextBox;
 use smooth_core::i18n::tr;
+use smooth_core::remind;
 use smooth_core::removal::Remove;
 use smooth_core::stash::StashKind;
 use smooth_core::store::{OwnEvent, Todo};
@@ -146,13 +148,24 @@ impl App {
                         None => t.paused = Some(t.left()),
                     }
                 }
-                self.cancel(Tick::Second);
-                self.dirty |= topic::TIMER;
+                self.timer_changed();
             }
             Act::TimerStop => {
                 self.st.timer = None;
-                self.cancel(Tick::Second);
-                self.dirty |= topic::TIMER;
+                self.timer_changed();
+            }
+            Act::Snooze(i) => {
+                let until = remind::after(util::local_now(), remind::SNOOZE);
+                if let Some(e) = self.st.own.get_mut(i) {
+                    e.again = Some(until);
+                }
+                self.events_changed();
+            }
+            Act::EventDone(i) => {
+                if let Some(e) = self.st.own.get_mut(i) {
+                    e.done = true;
+                }
+                self.events_changed();
             }
 
             Act::Tab(t) => {
@@ -441,11 +454,16 @@ impl App {
     }
     fn timer(&mut self, secs: i64, focus: bool) {
         self.st.timer = Some(Timer { total: secs, ends: Instant::now() + Duration::from_secs(secs.max(1) as u64), paused: None, focus });
-        self.cancel(Tick::Second);
-        self.dirty |= topic::TIMER;
+        self.timer_changed();
         if self.panel() == Some(&What::Start) {
             self.close(true);
         }
+    }
+    pub fn timer_changed(&mut self) {
+        self.cancel(Tick::Second);
+        self.unsaved.timer = true;
+        self.after(Tick::Save, 500);
+        self.dirty |= topic::TIMER;
     }
     fn dismiss(&mut self, id: u32) {
         if id != 0 {
@@ -481,6 +499,7 @@ impl App {
         self.unsaved.own = true;
         self.after(Tick::Save, 500);
         self.dirty |= topic::AGENDA;
+        self.remind();
     }
 
     /// Enter in a field, or the button next to it.
@@ -493,6 +512,13 @@ impl App {
         match f {
             Field::Search | Field::Filter | Field::Clips => {}
             Field::Todo | Field::Agenda => {
+                if let Some((title, secs)) = quickadd::after(&text) {
+                    let start = remind::after(util::local_now(), secs);
+                    self.st.own.push(OwnEvent::new(title, start));
+                    self.st.day = Date::of(start);
+                    self.events_changed();
+                    return clear(self);
+                }
                 let today = self.st.today();
                 let Some(e) = quickadd::parse(&text, today) else { return };
                 // On another day's page a day has to be named only to mean a different one.
@@ -503,7 +529,10 @@ impl App {
                         self.todos_changed();
                     }
                     (_, m) => {
-                        self.st.own.push(OwnEvent { title: e.title, start: day.at(m.unwrap_or(0)) });
+                        let start = day.at(m.unwrap_or(0));
+                        // Nobody wants to be reminded of what was over when it was written down.
+                        let done = m.is_some() && start <= util::local_now();
+                        self.st.own.push(OwnEvent { done, ..OwnEvent::new(e.title, start) });
                         self.events_changed();
                         if f == Field::Todo {
                             self.st.day = day;

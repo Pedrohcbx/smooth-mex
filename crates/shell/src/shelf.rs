@@ -25,7 +25,9 @@ impl App {
         }
         if on != self.st.dragging {
             self.st.dragging = on;
-            self.dirty |= topic::PILL | topic::LISTS;
+            self.dirty |= topic::PILL;
+            // A hidden island comes out for it.
+            self.after(Tick::Look, 0);
         }
     }
     pub fn shelve(&mut self, n: usize, files: &[String]) {
@@ -37,7 +39,7 @@ impl App {
             Some(What::Switcher | What::Welcome(_)) => {}
             _ => {
                 self.close(false);
-                self.show_shelf(n, Island::Pill);
+                self.show_shelf(n, self.st.shelf_at());
             }
         }
         if left > 0 {

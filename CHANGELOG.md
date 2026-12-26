@@ -8,6 +8,14 @@ Written for those who use Smooth: what they will notice, in plain words.
 
 - A shelf for files: drop them on the island, and drag them into another program later, one by one or all at once. The files stay where
   they are, only their places are remembered, and one that has gone since is shown as such.
+- The island at the top is there for more than the music: a running timer or focus, a reminder, what starts within the hour, and rain on its way. With
+  music they stand next to it, without music the island comes for them alone. Click it for the timer, the reminder and the next event. Tucked
+  away, switched off or moved elsewhere, it leaves all that to the pill, as before.
+- Something you add with a time, such as *call Ana 15:00* or *take out the cake in 20 min*, now reminds you. It rings once and waits
+  until you put it off for ten minutes or tick it off. An island that is hidden comes out for a minute.
+- With nothing else to tell, the pill shows the next thing today, your own included. Rain, snow or a storm is announced when it is likely
+  within three hours. *Settings → Notifications* switches both off.
+- A timer goes on after Smooth is restarted or updated, and can be ended without opening anything.
 - When Windows has an update waiting, a small island with two arrows appears. Click it to see what it is and how long Windows expects it
   to take, with a button to Windows Update. It asks only what Windows has already found and installs nothing itself. If you have used
   Smooth before, switch it on under *Settings → Bar → Windows updates*.

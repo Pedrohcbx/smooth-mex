@@ -74,9 +74,9 @@ pub fn topics(w: &What) -> u32 {
     use smooth_core::config::Island as I;
     use topic::*;
     match w {
-        What::Island(I::Pill) => PILL | MEDIA | TIMER | NOTES | ICONS | AGENDA | CLOCK | SOUND | LISTS,
-        What::Island(I::Music) => MEDIA | ICONS,
-        What::Music => MEDIA | ICONS | SOUND,
+        What::Island(I::Pill) => PILL | MEDIA | TIMER | NOTES | ICONS | AGENDA | CLOCK | SOUND | LISTS | WEATHER,
+        What::Island(I::Music) => LISTS | MEDIA | ICONS | PILL | TIMER | AGENDA | CLOCK | WEATHER,
+        What::Music => MEDIA | ICONS | SOUND | PILL | TIMER | AGENDA | CLOCK | EDIT,
         What::Island(I::Status) => CLOCK | NET | SOUND | POWER | WEATHER | PRIVACY,
         What::Island(I::Apps) | What::Widget(I::Apps) => APPS | ICONS,
         What::Island(I::Memory | I::Cpu | I::Disk | I::Network | I::Gpu) | What::Widget(I::Gpu) => STATS,
@@ -132,6 +132,14 @@ pub fn change(old: &Key, new: &Key) -> Change {
     }
 }
 
+/// What tells one thing that goes on from another. Numbers that count are not part of it.
+fn live(st: &State, l: &Live) -> String {
+    match l {
+        Live::Notice => format!("n{}", st.notice.as_ref().map_or(String::new(), |n| format!("{}{}", n.title, n.body))),
+        Live::Reminder(i) => format!("r{:?}", st.own.get(*i)),
+        l => format!("{l:?}"),
+    }
+}
 pub fn key(st: &State, w: &What) -> Key {
     use smooth_core::config::Island as I;
     let (shell, content) = match w {
@@ -140,12 +148,17 @@ pub fn key(st: &State, w: &What) -> Key {
                 Pill::Media => format!("m{}", st.track.as_ref().map_or("", |t| t.title.as_str())),
                 Pill::Shot => format!("s{}", st.shot.map_or(0, |s| s.id)),
                 Pill::Toast => st.toast.as_ref().map_or(String::new(), |t| format!("t{}{}", t.note.id, t.note.title)),
+                Pill::Live(l) => live(st, &l),
                 p => format!("{p:?}"),
             },
             String::new(),
         ),
         What::Island(I::Music) if st.cfg.bar.tucked(I::Music) => ("mark".into(), String::new()),
-        What::Island(I::Music) => (format!("music{}", st.track.as_ref().map_or("", |t| t.title.as_str())), String::new()),
+        What::Island(I::Music) => {
+            let on = st.live_on_top();
+            let song = st.track.as_ref().filter(|_| !on.as_ref().is_some_and(|l| l.alone())).map_or("", |t| t.title.as_str());
+            (format!("music{song}{}", on.map_or(String::new(), |l| live(st, &l))), String::new())
+        }
         What::Island(i) => (format!("{i:?}"), String::new()),
         What::Home => ("home".into(), format!("{:?}", st.tab)),
         What::Clips => ("clips".into(), format!("{:?}", st.sort)),

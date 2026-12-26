@@ -4,7 +4,7 @@ use crate::app::{App, Tick};
 use crate::overlay::{Cargo, Carried, Panel, Slot};
 use crate::state::*;
 use crate::surface::{Place, Poke};
-use crate::ui::Role;
+use crate::ui::{g, Role};
 use crate::uia::Ask;
 use crate::views::topic;
 use crate::win::{self, Button, Ev};
@@ -1276,6 +1276,9 @@ impl App {
             }
         } else if let Some(t) = text.filter(|t| !t.trim().is_empty()) {
             self.keep(StashKind::Text(t));
+            if self.panel().is_none() {
+                self.notice(IconRef::Glyph(g::STASH), tr("Stash"), "", Act::Open(What::Clips));
+            }
         }
         self.after(Tick::Unhover, 1200);
     }
