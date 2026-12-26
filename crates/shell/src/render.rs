@@ -92,16 +92,11 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             What::Home
         }
         "music" => What::Music,
-        "lyrics" | "island-lyrics" => {
-            st.cfg.feeds.lyrics = true;
+        "heart" => {
+            st.spotify = Account::On;
             st.track.as_mut()?.app = "Spotify.exe".into();
-            let words = "[01:10.00] The harbour sleeps, the lamps are low\n[01:20.00] And over us the green lights go\n[01:59.00] They write a word nobody knows";
-            st.lyrics = vec![(st.song()?, smooth_core::lyrics::lines(words))];
-            if name == "lyrics" {
-                What::Music
-            } else {
-                What::Island(Island::Music)
-            }
+            st.liked = st.track.as_ref().map(|t| (t.title.clone(), t.artist.clone(), String::new()));
+            What::Music
         }
         "island-music" => What::Island(Island::Music),
         "menu-music" | "settings-bar" => {

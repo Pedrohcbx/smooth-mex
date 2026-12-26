@@ -179,9 +179,11 @@ program, and `core/player.rs` puts the two together. If they do not fit there is
 announce changes to us, so it is read every 0.9 seconds, and only while the player, the pill's panel or the sound settings are open. The wheel changes this
 volume only over the slider, because over the closed island it tucks the music away.
 
-The words of a song come from LRCLIB (`core/lyrics.rs`), if the user wants them. A song is asked for once it has stayed for a moment, only while the island
-or the player can be seen, and once: also “nobody knows it” is remembered, until Smooth ends. Browsers are left out, because what plays there may be any page.
-One timer waits for the next line, so between two lines nothing runs.
+The heart needs Spotify's own service (`shell/spotify.rs`, `core/spotify.rs`), with the client id of an app the user has made there. There is no secret in the
+program, so the sign-in uses PKCE and comes back to a port of this computer that is open only meanwhile. Windows tells what a song is called, not which one it is
+for Spotify, and the account may be playing on a phone. So a click first asks what is playing, and saves only if title, artist and length agree. The
+library is never read: that would take one more permission and a question for every song. So the heart is full only for what was saved just now.
+After 180 days Spotify wants a new sign-in; the sealed one is then thrown away and the pill says so.
 
 ## The settings
 
@@ -298,6 +300,7 @@ In `%LOCALAPPDATA%\Smooth` (or the folder in `SMOOTH_HOME`):
 | `todos.json`, `events.json`, `stash.json`, `screen.json` | your data |
 | `stash` | the pictures that were copied |
 | `config.anterior.toml` | the settings from before the last update, for `voltar-versao.cmd` |
+| `spotify.txt` | the sign-in to Spotify, sealed with DPAPI |
 | `taskbar.txt` | there only while the taskbar is hidden |
 | `claude.json` | the last plan limits Claude Code reported |
 | `crash.txt` | the last panic, if there was one; it is not sent anywhere |

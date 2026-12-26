@@ -25,6 +25,8 @@ pub mod g {
     pub const PAUSE: char = '\u{F8AE}';
     pub const NEXT: char = '\u{F8AD}';
     pub const PREV: char = '\u{F8AC}';
+    pub const HEART: char = '\u{EB51}';
+    pub const HEART_FULL: char = '\u{EB52}';
     pub const BELL: char = '\u{EA8F}';
     pub const CALENDAR: char = '\u{E787}';
     pub const ADD: char = '\u{E710}';

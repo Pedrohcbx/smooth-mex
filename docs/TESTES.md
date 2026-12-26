@@ -120,14 +120,17 @@ exceção; guarde o nome da detecção.
 5. Em **Tarefas**, escreva `dentista amanhã às 15h30`: deve entrar no dia e na hora certos.
 6. No Iniciar, escreva `temporizador 10`: deve oferecer um temporizador de 10 minutos.
 
-# Letra da música
+# Curtir no Spotify
 
-1. Com tudo como veio, toque algo no Spotify: não aparece letra. Em *Configurações → Clima e contas → Música*, **Letra da música** deve estar desligado,
-   com o aviso de que título, artista e duração vão para o `lrclib.net`.
-2. Ligue e toque uma música conhecida. Em alguns segundos o verso cantado aparece no lugar do artista, na ilha. Abra o player: três versos, o do meio
-   em destaque.
-3. Confira se o verso troca na hora certa. Pause, avance pela barra e volte: a letra acompanha.
-4. Pule várias músicas depressa e pare em uma: só a última ganha letra.
-5. Toque algo instrumental ou pouco conhecido: fica o artista, sem espaço vazio no player.
-6. Toque um vídeo no navegador: não aparece letra.
-7. Desligue a internet e troque de música: tudo segue normal, sem letra. Desligue a opção: a letra some na hora.
+Precisa de Premium e do seu app no painel do Spotify, com o Redirect URI `http://127.0.0.1:3000/callback`. Se o Defender ou o firewall avisar algo, pare.
+
+1. Em *Configurações → Clima e contas → Música*, cole o **Client ID** (nunca o Client secret) e aperte Enter. Um texto errado é recusado com aviso.
+2. Clique em **Conectar**: o navegador abre no Spotify. A tela deve pedir só para ver o que está tocando e para mudar a biblioteca. Aceite.
+3. A página diz que pode ser fechada, e as configurações mostram **Desconectar**.
+4. Toque uma música que não esteja nas curtidas e abra o player: há um coração vazio. Clique: ele enche, e a música aparece nas Músicas Curtidas.
+5. Clique de novo: ela sai das curtidas. O coração sempre começa vazio, mesmo em música já curtida; clicar nela não estraga nada.
+6. Toque um vídeo no navegador e escolha o navegador no player: o coração some.
+7. Troque de música e clique logo em seguida: ou salva a que aparece, ou avisa que o Spotify está em outra. Nunca salva outra.
+8. Saia e abra o Smooth: continua conectado. Abra `%LOCALAPPDATA%\Smooth\spotify.txt`: deve começar com `dpapi:`.
+9. Desligue a internet e clique no coração: aparece um aviso, e nada trava.
+10. Clique em **Desconectar**: o coração some e o `spotify.txt` também. Conecte de novo e, desta vez, cancele no navegador: volta a **Conectar**.

@@ -8,8 +8,8 @@ Written for those who use Smooth: what they will notice, in plain words.
 
 - The open player has a volume of its own. It is that of the app that plays, such as Spotify, and leaves the volume of Windows and of every
   other app alone. Drag it, turn the wheel over it, or click the speaker to mute.
-- The words of the song, line by line: the one being sung is in the music island, and in the player between its neighbours. Off until you switch it on
-  under *Settings → Weather and accounts*, because each song is then looked up at lrclib.net. What plays in a browser is never sent.
+- A heart in the player saves the song to your Spotify library, and takes it out again. For that you connect Spotify under *Settings → Weather and accounts*
+  with an app of your own there, which needs Premium. Smooth first makes sure that Spotify is playing the song you see.
 
 ### Fixed
 

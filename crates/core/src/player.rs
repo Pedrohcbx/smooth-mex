@@ -21,14 +21,6 @@ pub fn sound_of(app: &str, target: &str, exes: &[&str]) -> Option<usize> {
     // `Spotify.exe`, or else `MSEdge.UserData.Profile1` and `com.squirrel.Discord.Discord`.
     named(stem(app)).or_else(|| app.split('.').filter(|p| !p.is_empty()).find_map(named))
 }
-/// Is this a browser? What plays there may be any page, and its title is nobody's business. `app` and `target` are as in `sound_of`.
-/// An id that says nothing, as Firefox has, counts as one until its shortcut is known.
-pub fn is_browser(app: &str, target: &str) -> bool {
-    const NAMES: [&str; 13] = ["chrome", "chromium", "msedge", "firefox", "opera", "brave", "vivaldi", "iexplore", "librewolf", "waterfox", "floorp", "thorium", "duckduckgo"];
-    let named = |s: &str| s.to_lowercase().split(|c: char| !c.is_alphanumeric()).any(|w| matches!(w, "arc" | "zen") || NAMES.iter().any(|n| w.starts_with(n)));
-    let says_nothing = app.len() == 16 && app.bytes().all(|b| b.is_ascii_hexdigit());
-    named(stem(app)) || named(stem(target)) || says_nothing && target.is_empty()
-}
 /// The name of a program without its folder and `.exe`.
 fn stem(path: &str) -> &str {
     let name = path.rsplit('\\').next().unwrap_or(path);
@@ -63,16 +55,6 @@ mod tests {
         // An id that says nothing is known by its shortcut.
         assert_eq!(sound_of("308046B0AF4A39CB", FIREFOX, &[GAME, FIREFOX]), Some(1));
         assert_eq!(sound_of(DESKTOP, "", &[GAME, DESKTOP]), Some(1));
-    }
-    #[test]
-    fn browsers_are_told_from_players() {
-        for b in ["MSEdge", "Chrome.UserData.Profile1", "MSEdge._crx_abc", EDGE, "OperaSoftware.OperaWebBrowser.1", "TheBrowserCompany.Arc_ttt1ap7aakyb4!Arc", "308046B0AF4A39CB"] {
-            assert!(is_browser(b, ""), "{b}");
-        }
-        assert!(is_browser("308046B0AF4A39CB", FIREFOX) && !is_browser("308046B0AF4A39CB", GAME));
-        for p in ["Spotify.exe", "SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify", DESKTOP, "vlc.exe", "foobar2000.exe", "AppleInc.AppleMusicWin_nzyj5cx40ttqa!App", ""] {
-            assert!(!is_browser(p, ""), "{p}");
-        }
     }
     #[test]
     fn never_somebody_elses_sound() {

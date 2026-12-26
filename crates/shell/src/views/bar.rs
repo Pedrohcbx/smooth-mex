@@ -551,8 +551,7 @@ fn music(f: &mut Flow, st: &State) {
     });
     f.gap(10.0);
     let w = f.sh.measure(&t.title, 13.0, 600, None).0.max(f.sh.measure(&t.artist, 11.5, 400, None).0).ceil() + 2.0;
-    // With words the width stays, or the island would never come to rest.
-    let shown = if st.words().is_empty() { w.clamp(60.0, 210.0) } else { 240.0 };
+    let shown = w.clamp(60.0, 210.0);
     f.add(shown, |ui, r| {
         let full = ui.p.measure(&t.title, 13.0, 600);
         let (title, artist) = if t.artist.is_empty() { (r, None) } else { (rect(r.x, 6.0, r.w, 18.0), Some(rect(r.x, 23.0, r.w, 16.0))) };
@@ -563,10 +562,7 @@ fn music(f: &mut Flow, st: &State) {
             ui.p.text(&t.title, title, style);
         }
         if let Some(a) = artist {
-            match st.sung() {
-                "" => ui.text(&t.artist, a, 11.5, 400, c.dim),
-                line => ui.text(line, a, 11.5, 400, c.text),
-            }
+            ui.text(&t.artist, a, 11.5, 400, c.dim);
         }
     });
     f.gap(14.0);

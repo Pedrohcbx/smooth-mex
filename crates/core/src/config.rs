@@ -256,8 +256,8 @@ pub struct Feeds {
     pub clipboard: bool,
     /// After how many days a copied thing is forgotten, unless it is pinned. 0: never.
     pub clipboard_days: u32,
-    /// Look up the words of what plays. That tells the service which song it is, so it is off at first.
-    pub lyrics: bool,
+    /// The client id of the user's own app at Spotify. The sign-in itself is in a file of its own, sealed.
+    pub spotify: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -489,7 +489,7 @@ impl Default for Games {
 }
 impl Default for Feeds {
     fn default() -> Self {
-        Self { github: String::new(), calendars: vec![], clipboard: true, clipboard_days: 7, lyrics: false }
+        Self { github: String::new(), calendars: vec![], clipboard: true, clipboard_days: 7, spotify: String::new() }
     }
 }
 
@@ -562,6 +562,9 @@ impl Config {
         if !self.look.accent.is_empty() && Color::parse(&self.look.accent).is_none() {
             self.look.accent.clear();
         }
+        if !crate::spotify::is_client(&self.feeds.spotify) {
+            self.feeds.spotify.clear();
+        }
         self.alerts.seconds = self.alerts.seconds.clamp(2, 60);
         self.feeds.clipboard_days = self.feeds.clipboard_days.min(3650);
         self.home.focus_minutes = self.home.focus_minutes.clamp(1, 240);
@@ -597,7 +600,6 @@ mod tests {
         let c = Config::parse("[general]\nupdates = true\nwelcomed = true\n[feeds]\nclipboard = true\n");
         assert_eq!((c.general.welcomed, c.general.full_mode, c.feeds.clipboard, c.feeds.clipboard_days), (true, false, true, 7));
         assert_eq!(Config::parse("[feeds]\nclipboard_days = 4000000000\n").feeds.clipboard_days, 3650);
-        assert!(!c.feeds.lyrics && Config::parse("[feeds]\nlyrics = true\n").feeds.lyrics, "songs are only looked up when somebody wants that");
     }
     #[test]
     fn one_bad_value_costs_one_value() {
@@ -713,6 +715,12 @@ mod tests {
         let copy = p.with_extension("broken.toml");
         assert_eq!(std::fs::read_to_string(&copy).unwrap(), "[look\ntint = 0.5");
         let _ = (std::fs::remove_file(p), std::fs::remove_file(copy));
+    }
+    #[test]
+    fn only_a_client_id_stays() {
+        let id = "0123456789abcdef0123456789abcdef";
+        let at = |s: &str| Config::parse(&format!("[feeds]\nspotify = \"{s}\"\n")).feeds.spotify;
+        assert_eq!((at(id).as_str(), at("a password").as_str()), (id, ""));
     }
     #[test]
     fn values_are_clamped() {

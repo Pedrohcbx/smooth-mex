@@ -433,8 +433,18 @@ fn rows(l: &mut List, p: Page) {
             l.section(tr("Accounts"));
             l.field("GitHub", tr("Shows public contributions of this user"), Field::Github, tr("User name"));
             l.section(tr("Music"));
-            l.toggle(tr("Lyrics"), tr("Sends the title, artist and length of each song to lrclib.net"), cfg.feeds.lyrics, |c| c.feeds.lyrics ^= true);
-            l.note(tr("The line being sung appears in the music island, and in the player with those around it. Not every song is known there. What plays in a browser is never sent."));
+            match st.spotify {
+                Account::Off => {
+                    l.field("Spotify", tr("Client ID of your own app there; needs Premium"), Field::Spotify, "Client ID");
+                    l.button(tr("Redirect URI for that app"), REDIRECT, tr("Copy"), Act::Copy(REDIRECT.into()));
+                    if !cfg.feeds.spotify.is_empty() {
+                        l.button(tr("Save songs to Spotify"), tr("Your browser opens to sign in. The player then has a heart"), tr("Connect"), Act::Spotify(true));
+                    }
+                }
+                Account::Waiting => l.button("Spotify", tr("Waiting for your browser"), tr("Cancel"), Act::Spotify(false)),
+                Account::On => l.button("Spotify", tr("Connected. A heart in the player saves the song"), tr("Disconnect"), Act::Spotify(false)),
+            }
+            l.note(tr("The sign-in is encrypted on this PC and lasts six months. To take it back at Spotify too, remove the app under spotify.com/account/apps."));
         }
         Page::Privacy => {
             l.section(tr("What stays here"));
@@ -450,7 +460,7 @@ fn rows(l: &mut List, p: Page) {
             }
             l.section(tr("What goes online"));
             l.note(tr(
-                "Nothing, unless you switch it on: weather (Open-Meteo), calendars at the addresses you add, public contributions from GitHub, lyrics (LRCLIB). Web searches open in your browser.",
+                "Nothing, unless you switch it on: weather (Open-Meteo), calendars at the addresses you add, public contributions from GitHub, saving songs to Spotify. Web searches open in your browser.",
             ));
             l.button(tr("Your data"), "", tr("Open folder"), Act::Url(smooth_platform::util::data_dir().to_string_lossy().into_owned()));
         }
@@ -462,6 +472,9 @@ fn rows(l: &mut List, p: Page) {
         }
     }
 }
+
+/// What the user registers at Spotify. The port may be another one when it is used.
+const REDIRECT: &str = "http://127.0.0.1:3000/callback";
 
 /// Limits from anywhere, in the format of `usage::own`.
 const EXAMPLE: &str = r#"{"name": "Budget", "windows": [{"label": "Tokens", "used": 40, "of": 200, "resets_at": "2027-02-01", "minutes": 43200}]}"#;

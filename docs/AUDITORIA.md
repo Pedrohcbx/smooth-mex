@@ -51,9 +51,11 @@ você clica.
 **Depois da fase 1:** o `atualizar-smooth.cmd` acessa `github.com` e `release-assets.githubusercontent.com`, só quando você o abre, para
 baixar a última versão deste fork. O `smooth.exe` continua sem procurar nem baixar versões.
 
-**Letra da música:** só depois de ligada em *Configurações → Clima e contas*, `shell/src/jobs.rs` pergunta a `lrclib.net` por título, artista e
-duração, uma ou duas vezes por música. O que toca em navegador fica de fora (`core/src/player.rs`, `is_browser`). Nada é gravado em disco. O
-`platform/src/web.rs` continua fazendo só `GET` por `https`.
+**Curtir no Spotify:** só depois de conectar em *Configurações → Clima e contas* e só com um clique no coração. `shell/src/spotify.rs` abre o
+navegador em `accounts.spotify.com`, espera a volta em `127.0.0.1` numa porta livre por no máximo 5 minutos e fecha a porta em seguida. Depois usa `POST`
+em `accounts.spotify.com/api/token` e `GET`, `PUT` e `DELETE` em `api.spotify.com`, sempre por `https`. O fluxo é OAuth com PKCE, sem client secret,
+e pede só `user-read-currently-playing` e `user-library-modify`. O refresh token fica em `spotify.txt`, protegido por DPAPI; o access token fica só na
+memória. Com cabeçalho de autorização, `platform/src/web.rs` não segue redirecionamentos.
 
 ## Arquivos
 
