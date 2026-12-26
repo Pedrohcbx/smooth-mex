@@ -327,6 +327,9 @@ pub struct State {
     pub wanted: RefCell<HashSet<String>>,
 
     pub track: Option<os::media::Track>,
+    pub updates: os::updates::Found,
+    /// What Windows Update says at its own icon, with how long it is going to take.
+    pub update_says: String,
     pub cover: Option<(Arc<Pixels>, Rc<Bitmap>, Option<Color>)>,
     pub levels: [f32; os::audio::BANDS],
     pub sound: os::audio::Sound,
@@ -339,6 +342,7 @@ pub struct State {
 
     pub stats: os::stats::Stats,
     pub cpu: VecDeque<f32>,
+    pub gpu: VecDeque<f32>,
     pub traffic: VecDeque<(f32, f32)>,
     pub top: Vec<os::stats::Process>,
 
@@ -417,6 +421,8 @@ impl State {
             icons: Default::default(),
             wanted: Default::default(),
             track: None,
+            updates: Default::default(),
+            update_says: String::new(),
             cover: None,
             levels: Default::default(),
             sound: Default::default(),
@@ -428,6 +434,7 @@ impl State {
             in_use: Default::default(),
             stats: Default::default(),
             cpu: Default::default(),
+            gpu: Default::default(),
             traffic: Default::default(),
             top: vec![],
             notes: vec![],
@@ -543,7 +550,13 @@ impl State {
         bar.groups.get(bar.home(i).unwrap_or(bar.main())).is_none_or(|g| self.on(g, monitor))
     }
     pub fn present(&self, i: Island) -> bool {
-        i != Island::Music || self.track.is_some()
+        match i {
+            Island::Music => self.track.is_some(),
+            Island::Updates => self.updates.restart || !self.updates.list.is_empty() || !self.update_says.is_empty(),
+            Island::Gpu => self.stats.gpu.is_some(),
+            Island::Weather => self.weather.is_some(),
+            _ => true,
+        }
     }
     pub fn pill(&self) -> Pill {
         // The pill does not repeat what has an island of its own.
