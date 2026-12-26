@@ -2,6 +2,8 @@
 //! the connection to Claude Code. All of it belongs to the current user and can be undone.
 use crate::first::RESCUE;
 use crate::win::{call, Call};
+use smooth_core::claude;
+use smooth_core::config::Agents;
 use smooth_core::i18n::tr;
 use smooth_core::release::Version;
 use smooth_core::store::write_atomic;
@@ -136,6 +138,9 @@ pub fn install() -> Done {
         if util::reg_text(HKEY_CURRENT_USER, RUN, APP).is_some() {
             util::reg_set_text(HKEY_CURRENT_USER, RUN, APP, &format!("\"{path}\""))?;
         }
+        if claude_tells() != Agents::Off {
+            let _ = hooks(&to, claude_tells());
+        }
         Command::new(&to).spawn().map_err(wrong)?;
     }
     Ok(())
@@ -179,6 +184,9 @@ pub fn uninstall() -> Done {
     std::thread::sleep(Duration::from_millis(1500));
     taskbar::restore();
     let _ = claude_undo();
+    if claude_tells() != Agents::Off {
+        let _ = claude_tell(Agents::Off);
+    }
     set_autostart(false)?;
     let _ = std::fs::remove_file(shortcut());
     let _ = std::fs::remove_file(update_shortcut());
@@ -251,6 +259,51 @@ fn line_of(m: &serde_json::Map<String, serde_json::Value>) -> Option<&str> {
 pub fn claude_ready() -> bool {
     read_settings().is_ok_and(|m| line_of(&m).is_some_and(|c| c.contains(FLAG)))
 }
+/// The settings of Claude Code as they were before the first change.
+fn keep_settings() -> Result<(), String> {
+    let p = claude_settings();
+    let copy = p.with_extension("json.before-smooth");
+    if p.exists() && !copy.exists() {
+        std::fs::copy(&p, &copy).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+/// Which news Claude Code sends here.
+pub fn claude_tells() -> Agents {
+    read_settings().map_or(Agents::Off, |m| claude::connected(&m))
+}
+/// Called only when the user asks for it.
+pub fn claude_tell(what: Agents) -> Result<(), String> {
+    hooks(&exe(), what)
+}
+fn hooks(program: &Path, what: Agents) -> Result<(), String> {
+    let mut m = read_settings()?;
+    if !claude_settings().parent().is_some_and(|d| d.is_dir()) {
+        return Err(tr("Claude Code was not found on this computer").into());
+    }
+    if what != Agents::Off && m.get("disableAllHooks").and_then(|v| v.as_bool()) == Some(true) {
+        return Err(tr("Hooks are switched off in the settings of Claude Code").into());
+    }
+    let was = m.clone();
+    if !claude::connect(&mut m, &claude::program(&util::short_path(program)), what) {
+        return Err(format!("{}: {}", tr("This file cannot be read"), claude_settings().display()));
+    }
+    if m == was {
+        return Ok(());
+    }
+    keep_settings()?;
+    write_settings(m)
+}
+/// What a hook starts: say what happened and in which folder, and end. What Claude Code hands over about the
+/// conversation is thrown away unread.
+pub fn claude_hook(word: &str) {
+    let Some(phase) = claude::phase(word) else { return };
+    let project = std::env::current_dir().ok().and_then(|d| Some(d.file_name()?.to_string_lossy().into_owned())).unwrap_or_default();
+    crate::win::tell(&claude::Told { phase, inside: util::started_from(), project });
+    let _ = std::io::copy(&mut std::io::stdin(), &mut std::io::sink());
+}
+
 /// Called only when the user asks for it.
 pub fn claude_setup() -> Result<(), String> {
     let mut m = read_settings()?;
@@ -265,10 +318,7 @@ pub fn claude_setup() -> Result<(), String> {
             let _ = std::fs::remove_file(earlier_line());
         }
     }
-    let copy = p.with_extension("json.before-smooth");
-    if p.exists() && !copy.exists() {
-        std::fs::copy(&p, &copy).map_err(|e| e.to_string())?;
-    }
+    keep_settings()?;
     // Runs in whatever shell Claude Code uses: forward slashes work in all of them.
     let path = util::short_path(&exe()).replace('\\', "/");
     let path = if path.contains(' ') { format!("\"{path}\"") } else { path };

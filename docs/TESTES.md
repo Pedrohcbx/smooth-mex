@@ -14,6 +14,21 @@ pede o Node.js. O resto é no seu PC, primeiro com `--try`, seguindo `docs/IPHON
 7. Clique em **Remove** e rode *Testar*: deve dizer que não está pareado. Abra **What it did** e confira que não há conteúdo.
 8. Com o Vincular ao Celular pareado, receba uma mensagem e veja a pílula. Rode `iphone-teste.exe avisos` e `iphone-teste.exe` e me mande o que aparecer.
 
+## Aviso do Claude Code
+
+No seu PC, primeiro com `.\smooth.exe --try`. Se o Defender acusar, pare.
+
+1. Em *Configurações → Notificações → Claude Code*, escolha **Também ao concluir**. O Smooth guarda uma cópia em
+   `%USERPROFILE%\.claude\settings.json.before-smooth`, se ainda não houver uma.
+2. Abra uma sessão nova do Claude Code, peça algo curto e vá para outra janela. Ao terminar, a ilha do topo mostra por alguns segundos o nome da
+   pasta e **Concluído**, mesmo sem música.
+3. Clique no aviso: a janela do Claude Code vem para a frente.
+4. Peça algo que precise de permissão e troque de janela. Uns seis segundos depois a ilha avisa, e o aviso fica. Volte à janela dele: some.
+5. Peça "me faça uma pergunta com opções" e troque de janela: vem um aviso de pergunta, uma vez só. Clique no **X**: some sem abrir nada.
+6. Fique olhando para a janela do Claude Code até ele terminar: não deve vir aviso.
+7. Ligue **Não perturbe**: não deve vir aviso. Desligue.
+8. Escolha **Desligado** e abra o `settings.json`: não deve sobrar nada com `--claude-hook`, e o resto deve estar como antes.
+
 ## Fase 7: o Claude vê o estado do PC
 
 No Sandbox dá para ver só os arquivos sendo criados e apagados. O resto é no seu PC, com Node.js 26.
@@ -270,6 +285,21 @@ scripts. Dali em diante, tudo é pelo botão ou pelo atalho.
 5. Em **Tarefas**, escreva `dentista amanhã às 15h30`: deve entrar no dia e na hora certos.
 6. No Iniciar, escreva `temporizador 10`: deve oferecer um temporizador de 10 minutos.
 
+# Curtir no Spotify
+
+Precisa de Premium e do seu app no painel do Spotify, com o Redirect URI `http://127.0.0.1:3000/callback`. Se o Defender ou o firewall avisar algo, pare.
+
+1. Em *Configurações → Clima e contas → Música*, cole o **Client ID** (nunca o Client secret) e aperte Enter. Um texto errado é recusado com aviso.
+2. Clique em **Conectar**: o navegador abre no Spotify. A tela deve pedir só para ver o que está tocando e para mudar a biblioteca. Aceite.
+3. A página diz que pode ser fechada, e as configurações mostram **Desconectar**.
+4. Toque uma música que não esteja nas curtidas e abra o player: há um coração vazio. Clique: ele enche, e a música aparece nas Músicas Curtidas.
+5. Clique de novo: ela sai das curtidas. O coração sempre começa vazio, mesmo em música já curtida; clicar nela não estraga nada.
+6. Toque um vídeo no navegador e escolha o navegador no player: o coração some.
+7. Troque de música e clique logo em seguida: ou salva a que aparece, ou avisa que o Spotify está em outra. Nunca salva outra.
+8. Saia e abra o Smooth: continua conectado. Abra `%LOCALAPPDATA%\Smooth\spotify.txt`: deve começar com `dpapi:`.
+9. Desligue a internet e clique no coração: aparece um aviso, e nada trava.
+10. Clique em **Desconectar**: o coração some e o `spotify.txt` também. Conecte de novo e, desta vez, cancele no navegador: volta a **Conectar**.
+
 # Microfone, fones e saída de som
 
 Precisa do modo completo: no modo de teste o Smooth não assume teclas, e o atalho não funciona.
@@ -285,3 +315,17 @@ Precisa do modo completo: no modo de teste o Smooth não assume teclas, e o atal
    receptor USB próprio e controle de PlayStation normalmente não informam.
 7. Clique com o botão direito na ilha da música e escolha outra saída. O som deve mudar na hora.
 8. O Bluetooth só dá para testar depois de resolver o erro do driver dele.
+
+# Prateleira de arquivos
+
+Use cópias de arquivos sem importância. Se o Defender acusar, pare.
+
+1. Sem música tocando, comece a arrastar um arquivo do Explorer. A ilha aparece no topo. Leve o arquivo até ela: a prateleira abre. Solte.
+2. O arquivo original continua na pasta de onde saiu. A ilha fica no topo com o número de arquivos.
+3. Clique na ilha e arraste o arquivo para outra pasta, para um chat e para o navegador. Ele é copiado, e continua na prateleira.
+4. Solte três arquivos de uma vez e use **Arrastar todos**: os três vão juntos. Um clique nesse botão copia todos, para colar com `Ctrl+V`.
+5. Apague ou mude de pasta um dos originais e abra a prateleira: ele aparece como **Não está mais lá**, e **Arrastar todos** leva só os outros.
+6. Tire um pelo **X** e depois esvazie pela lixeira. Os arquivos originais continuam no lugar.
+7. Deixe um arquivo na prateleira, saia do Smooth e abra de novo: ele continua lá.
+8. Com música tocando, solte um arquivo na ilha da música: ele vai para a prateleira, e a música continua.
+9. Arraste um arquivo e aperte `Esc`: a ilha volta ao que era. Com um vídeo em tela cheia, ela não aparece.

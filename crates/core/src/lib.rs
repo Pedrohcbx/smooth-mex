@@ -1,6 +1,7 @@
 //! Everything the shell decides without asking Windows. All of it is unit-tested.
 pub mod agents;
 pub mod calc;
+pub mod claude;
 pub mod codes;
 pub mod companion;
 pub mod config;
@@ -20,7 +21,9 @@ pub mod remind;
 pub mod removal;
 pub mod search;
 pub mod share;
+pub mod shelf;
 pub mod shortcut;
+pub mod spotify;
 pub mod stash;
 pub mod store;
 pub mod tasks;

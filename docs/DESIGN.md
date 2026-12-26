@@ -159,6 +159,18 @@ mouse from ours, or the bar would stand still for as long. Only copying is offer
 The picture on the pointer is ours: Windows draws one only over programs that ask for it, and none on the way there. It leans back from the way it
 goes, and a screenshot that nobody took flies back into the pill.
 
+## The shelf
+
+`core/shelf.rs` keeps a list of paths and nothing else: no file is copied, moved or deleted, and what is dragged out is offered for copying only.
+So a file can go away while it is on the shelf. Nobody watches for that. A thread looks when the shelf is opened, because a drive that is
+asleep may take seconds to answer, and what is not there is shown as gone and left out when all are dragged. It is not taken off the
+list, because the drive may come back. A full shelf takes nothing more, rather than dropping something that was put there on purpose.
+
+While something is dragged, a hidden window of OLE holds the mouse, in every program. Windows reports that through the same kind of event that
+tells about windows (`wins::watch`), without anything of ours in the other program. The class of that window is not documented, so a
+test makes a real drag and compares. If the end is never reported, a look at the mouse button every half second, only during the drag, finds out.
+The island at the top comes out for as long as that lasts (`Live::Drop`), as there has to be something to drop on, and stays while files wait (`Live::Shelf`).
+
 ## Taskbar
 
 1. `hide` writes the current state of the taskbar to `taskbar.txt`, then sets it to hide itself and hides its windows. While the file
@@ -201,6 +213,12 @@ The volume in the player is that of one app, the same as in the volume mixer of 
 program, and `core/player.rs` puts the two together. If they do not fit there is no slider, rather than one for the wrong app. The mixer does not
 announce changes to us, so it is read every 0.9 seconds, and only while the player, the pill's panel or the sound settings are open. The wheel changes this
 volume only over the slider, because over the closed island it tucks the music away.
+
+The heart needs Spotify's own service (`shell/spotify.rs`, `core/spotify.rs`), with the client id of an app the user has made there. There is no secret in the
+program, so the sign-in uses PKCE and comes back to a port of this computer that is open only meanwhile. Windows tells what a song is called, not which one it is
+for Spotify, and the account may be playing on a phone. So a click first asks what is playing, and saves only if title, artist and length agree. The
+library is never read: that would take one more permission and a question for every song. So the heart is full only for what was saved just now.
+After 180 days Spotify wants a new sign-in; the sealed one is then thrown away and the pill says so.
 
 Shuffle and repeat are there only if the player says that others may change them. A click asks for the opposite of what the player says at that moment, and the
 button changes when the player announces it, so it never claims what did not happen. Which app is shown is up to Windows until one is chosen. A
@@ -316,6 +334,14 @@ database of 1.2 GB), because T3 Code replaces the file when it tidies up, and on
 titles and states, never for messages. `core/agents.rs` decides what they mean, by the rules T3 Code applies itself. A database this does not
 understand is the same as none.
 
+Claude Code tells by itself, through its hooks (`core/claude.rs`). Its own settings file is the only place that says which: there is no second switch in
+`config.toml` that could disagree. A hook starts `smooth.exe --claude-hook <what>`, which sends the running copy one message with that word, the name of the folder and
+the processes it was started from, and ends. One of those processes has the window a click leads to. What Claude Code hands to the hook (the last answer is
+in there) is thrown away unread. The hooks are `async`, so Claude Code never waits for them, and the news of a permission comes some six seconds after the question,
+only if nobody has answered. A task that ends while its window is in front is not told about.
+The end is a notice for a moment. A question stays (`State::asks`) until its window comes to the front or is gone, Claude Code tells something new from there, or
+it is taken away; if the window is in front already, nobody could say when it is answered, so that too is a notice.
+
 Windows gives other programs the words of a notification but not its picture. That is in the original text, which Windows keeps in
 `wpndatabase.db`; it is opened read-only, with the SQLite that comes with Windows, and only when there is a new notification. If that ever stops working, the icon of the app
 is shown instead.
@@ -397,11 +423,12 @@ In `%LOCALAPPDATA%\Smooth` (or the folder in `SMOOTH_HOME`):
 | | |
 |---|---|
 | `config.toml` | settings; a wrong value falls back alone, an unreadable file is kept as `config.broken.toml`, the last one of an older version as `config.before.toml` |
-| `todos.json`, `events.json`, `stash.json`, `screen.json` | your data |
+| `todos.json`, `events.json`, `stash.json`, `shelf.json`, `screen.json` | your data; of the files on the shelf only the paths |
 | `timer.json` | the running timer, so that a restart does not end it |
 | `stash` | the pictures that were copied |
 | `config.X.Y.Z.toml` | the settings version X.Y.Z had when it was left |
 | `config.anterior.toml` | the settings from before the last update, for `voltar-versao.cmd` |
+| `spotify.txt` | the sign-in to Spotify, sealed with DPAPI |
 | `taskbar.txt` | there only while the taskbar is hidden |
 | `iphone.log` | when a paired phone asked for what kind of thing, without contents |
 | `claude` | how the computer is doing, for Claude to read; there only while that is switched on |

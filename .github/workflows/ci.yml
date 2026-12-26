@@ -146,13 +146,13 @@ jobs:
         continue-on-error: true
         run: |
           New-Item -ItemType Directory pictures | Out-Null
-          foreach ($v in 'bar', 'widget-updates', 'music', 'island-music', 'menu-music', 'menu-player', 'settings-bar', 'home', 'clips', 'settings-privacy', 'bar-update', 'settings-updates', 'about') {
+          foreach ($v in 'bar', 'widget-updates', 'music', 'heart', 'island-music', 'menu-music', 'menu-player', 'settings-bar', 'home', 'clips', 'shelf', 'shelf-empty', 'island-shelf', 'island-drop', 'settings-privacy', 'bar-update', 'settings-updates', 'about') {
             foreach ($look in 'dark', 'light', 'pt') {
               Start-Process out\smooth.exe -Wait -ArgumentList '--render', $v, "pictures\$v-$look.png", $look
             }
           }
           # Portuguese texts are longer, so more of them are looked at.
-          foreach ($v in 'month', 'notes', 'start', 'clips-pictures', 'quick', 'wifi', 'sound', 'power', 'weather', 'menu', 'menu-start', 'welcome0', 'welcome1', 'welcome2', 'widget-ai', 'widget-memory', 'pill-timer', 'pill-remind', 'pill-next', 'pill-later', 'pill-rain', 'pill-leaving', 'settings-iphone', 'island-focus', 'island-timer', 'island-remind', 'island-next', 'island-rain', 'island-notice', 'island-mic', 'island-gear', 'pill-mic', 'top-focus', 'top-timer', 'top-remind', 'top-next', 'settings-general', 'settings-look', 'settings-home', 'settings-search', 'settings-alerts', 'settings-keys', 'settings-feeds', 'settings-ai') {
+          foreach ($v in 'month', 'notes', 'start', 'clips-pictures', 'quick', 'wifi', 'sound', 'power', 'weather', 'menu', 'menu-start', 'welcome0', 'welcome1', 'welcome2', 'widget-ai', 'widget-memory', 'pill-timer', 'pill-remind', 'pill-next', 'pill-later', 'pill-rain', 'pill-leaving', 'settings-iphone', 'island-focus', 'island-timer', 'island-remind', 'island-next', 'island-rain', 'island-notice', 'island-mic', 'island-gear', 'pill-mic', 'island-claude', 'top-focus', 'top-timer', 'top-remind', 'top-next', 'settings-general', 'settings-look', 'settings-home', 'settings-search', 'settings-alerts', 'settings-keys', 'settings-feeds', 'settings-ai') {
             Start-Process out\smooth.exe -Wait -ArgumentList '--render', $v, "pictures\$v-pt.png", 'pt'
           }
           if (-not (Get-ChildItem pictures)) { throw 'No pictures' }

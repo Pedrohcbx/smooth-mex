@@ -26,6 +26,8 @@ pub mod g {
     pub const PAUSE: char = '\u{F8AE}';
     pub const NEXT: char = '\u{F8AD}';
     pub const PREV: char = '\u{F8AC}';
+    pub const HEART: char = '\u{EB51}';
+    pub const HEART_FULL: char = '\u{EB52}';
     pub const SHUFFLE: char = '\u{E8B1}';
     pub const REPEAT: char = '\u{E8EE}';
     pub const REPEAT_ONE: char = '\u{E8ED}';
@@ -123,8 +125,8 @@ pub struct Spot {
     pub tip: Option<String>,
     /// Can be dragged along the bar.
     pub drag: Option<String>,
-    /// Something of the stash that can be dragged into other programs.
-    pub take: Option<u64>,
+    /// Can be dragged into other programs.
+    pub take: Option<Take>,
     /// The sprite that gives way when this is pressed.
     pub pic: Option<String>,
 }

@@ -94,6 +94,12 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             What::Home
         }
         "music" => What::Music,
+        "heart" => {
+            st.spotify = Account::On;
+            st.track.as_mut()?.app = "Spotify.exe".into();
+            st.liked = st.track.as_ref().map(|t| (t.title.clone(), t.artist.clone(), String::new()));
+            What::Music
+        }
         "island-music" => {
             st.events.clear();
             What::Island(Island::Music)
@@ -146,6 +152,12 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                 }
                 _ => What::Clips,
             }
+        }
+        "shelf" | "shelf-empty" => {
+            if name == "shelf" {
+                shelve(st);
+            }
+            What::Shelf(Island::Pill)
         }
         "about" => What::Settings(Page::About),
         "settings-iphone" => {
@@ -201,6 +213,8 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                     "agents" => st.agents = Some(vec![agent("Dark theme for the settings", Phase::Working), agent("Release notes", Phase::Working)]),
                     "code" => {}
                     "leaving" => st.leaving = Some(Leaving { what: Session::ShutDown, at: soon - Duration::from_secs(33) }),
+                    "shelf" => shelve(st),
+                    "drop" => st.dragging = true,
                     "volume" => st.volume_until = Some(soon),
                     "mic" => {
                         st.mic.muted = true;
@@ -220,7 +234,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                 }
                 if mode == "next" {
                     st.events[0].start = st.now + 720;
-                } else if matches!(mode, "idle" | "later" | "rain" | "remind" | "timer" | "focus" | "notice" | "mic" | "gear") {
+                } else if matches!(mode, "shelf" | "drop" | "idle" | "later" | "rain" | "remind" | "timer" | "focus" | "notice" | "mic" | "gear" | "claude") {
                     st.events.clear();
                 }
                 match mode {
@@ -241,7 +255,8 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                             urgent: false,
                         })
                     }
-                    "idle" => st.own.clear(),
+                    "claude" => st.asks.push(Ask { phase: Phase::Approval, project: "smooth".into(), window: st.wins.first().map(|w| w.hwnd) }),
+                    "idle" | "shelf" | "drop" => st.own.clear(),
                     _ => {}
                 }
                 match place {
@@ -253,6 +268,13 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             _ => return None,
         },
     }])
+}
+
+/// Files put aside, one of which is gone.
+fn shelve(st: &mut State) {
+    let files = [r"C:\Windows\Web\Screen\img105.jpg", r"C:\Windows\notepad.exe", r"C:\Windows\win.ini", r"C:\Windows\Fonts", r"D:\Photos\Harbour at night.jpg"].map(String::from);
+    st.shelf.add(&files);
+    st.shelf.looked(&files, &files[4..]);
 }
 
 /// Somebody has been copying for a while; the pictures are the ones Windows comes with.
@@ -481,6 +503,27 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], scale: f32) -> Result<(u32, u
     Ok((pw, ph, px))
 }
 
+/// A made-up song.
+pub fn track(cover: Option<Arc<Pixels>>) -> os::media::Track {
+    os::media::Track {
+        app: "MSEdge".into(),
+        title: "Northern Lights".into(),
+        artist: "The Quiet Hours".into(),
+        cover,
+        playing: true,
+        position: 83.0,
+        duration: 214.0,
+        at: Instant::now(),
+        can_next: true,
+        can_prev: true,
+        can_seek: true,
+        shuffle: Some(true),
+        repeat: Some(smooth_core::player::Repeat::One),
+        players: vec!["MSEdge".into(), "Notes".into()],
+        picked: None,
+    }
+}
+
 /// A made-up day, so that every view has something to show.
 fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     let mut cfg = Config::default();
@@ -584,23 +627,7 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     let cover = Arc::new(Pixels { w: 96, h: 96, bgra: cover });
     let tint = smooth_core::color::accent(&cover.rgba());
     st.cover = Some((cover.clone(), Bitmap::new(96, 96, cover.bgra.clone()), tint));
-    st.track = Some(os::media::Track {
-        app: "MSEdge".into(),
-        title: "Northern Lights".into(),
-        artist: "The Quiet Hours".into(),
-        cover: Some(cover),
-        playing: true,
-        position: 83.0,
-        duration: 214.0,
-        at: Instant::now(),
-        can_next: true,
-        can_prev: true,
-        can_seek: true,
-        shuffle: Some(true),
-        repeat: Some(smooth_core::player::Repeat::One),
-        players: vec!["MSEdge".into(), "Notes".into()],
-        picked: None,
-    });
+    st.track = Some(track(Some(cover)));
     let dev = |id: &str, name: &str, h| os::audio::Device { id: id.into(), name: name.into(), headphones: h };
     let ses = |exe: &str, volume, muted| os::audio::Session { exe: exe.into(), volume, muted, playing: true };
     st.sound = os::audio::Sound {

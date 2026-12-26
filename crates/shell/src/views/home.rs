@@ -220,6 +220,12 @@ fn media(ui: &mut Ui, r: Rect) {
         ui.p.icon(g::DOWN, rect(b.x + 28.0, b.y, 12.0, b.h), 9.0, c.dim);
         ui.spot(b, tr("Choose the player"), 14.0, Act::Open(What::Menu(Menu::Player))).detail = st.app_name(&t.app);
     }
+    if let Some(on) = st.likes() {
+        let b = top.cut_right(32.0);
+        let b = rect(b.x + 2.0, b.y, 28.0, 28.0);
+        ui.p.icon(if on { g::HEART_FULL } else { g::HEART }, b, 15.0, if on { tint.mix(c.text, 0.3) } else { c.dim.alpha(if st.liking { 0.4 } else { 1.0 }) });
+        ui.spot(b, tr("Save to your Spotify library"), 14.0, Act::Like).role = Role::Toggle(on);
+    }
     ui.text(&t.title, rect(top.x, top.y, top.w, 21.0), 14.5, 600, c.text);
     ui.text(if t.artist.is_empty() { tr("Unknown artist") } else { &t.artist }, rect(top.x, top.y + 20.0, top.w, 18.0), 12.5, 400, c.dim);
     let keys = a.cut_bottom(32.0);
@@ -369,7 +375,7 @@ pub fn body(ui: &mut Ui) {
                 let sub = if matches!(i.kind, StashKind::Code { .. }) { super::clips::about(i) } else { String::new() };
                 let s = ui.spot(hit, &format!("{}: {title}", tr("Copy")), 12.0, Act::StashCopy(i.id));
                 s.alt = Act::Open(What::Menu(Menu::Stash(i.id)));
-                s.take = Some(i.id);
+                s.take = Some(Take::Stash(i.id));
                 r.cut_left(6.0);
                 super::clips::tile(ui, i, r.cut_left(34.0).center(34.0, 34.0), 9.0);
                 r.cut_left(10.0);

@@ -11,6 +11,7 @@ use crate::views::topic;
 use crate::win::{self, Call, Ev};
 use smooth_compose::{Bitmap, Gfx};
 use smooth_core::agents::{Agent, Phase};
+use smooth_core::claude::Told;
 use smooth_core::color::{Color, Palette};
 use smooth_core::config::{Agents, Config, Edge, Glass, Hide, Island, Lang, MotionSpeed, MotionStyle, Seat, Theme};
 use smooth_core::edit::TextBox;
@@ -50,6 +51,8 @@ pub enum Tick {
     Tip,
     /// The pointer left a preview.
     Unhover,
+    /// Is something still being dragged?
+    Drag,
     /// Nothing has come of what was started.
     Passing,
     /// Put what was chosen where the user was writing.
@@ -108,6 +111,7 @@ pub struct Unsaved {
     pub own: bool,
     pub timer: bool,
     pub stash: bool,
+    pub shelf: bool,
     pub screen: bool,
 }
 
@@ -173,6 +177,8 @@ pub struct App {
     worth: Vec<Reading>,
     /// When T3 Code last wrote something.
     agents_at: Option<(u64, std::time::SystemTime)>,
+    /// Where Claude Code last asked for the user, and when.
+    claude_asked: Option<(String, Instant)>,
     // The pointer and the keyboard.
     pub hover: Option<(isize, Slot, Option<Place>)>,
     /// Where it is, on which input window.
@@ -261,13 +267,17 @@ impl App {
         st.own = store::load(&file("events.json"));
         st.timer = store::load::<Option<store::KeptTimer>>(&file("timer.json")).and_then(|k| Timer::kept(&k, util::now()));
         st.stash = store::load(&file("stash.json"));
+        st.shelf = store::load(&file("shelf.json"));
         let kept = st.stash.items.len();
         st.stash.drop_codes();
         let codes = kept != st.stash.items.len();
         st.open_calendars();
         st.screen = store::load(&file("screen.json"));
+        if crate::spotify::connected() {
+            st.spotify = Account::On;
+        }
         st.battery = power::battery();
-        st.claude_ready = crate::install::claude_ready();
+        (st.claude_ready, st.claude_tells) = (crate::install::claude_ready(), crate::install::claude_tells());
         st.autostart = crate::install::autostart();
         let to = Services {
             audio: audio::start(link.post(Msg::Sound)),
@@ -303,6 +313,7 @@ impl App {
             watch: Watch::default(),
             worth: vec![],
             agents_at: None,
+            claude_asked: None,
             hover: None,
             pointer: None,
             last: (0, 0),
@@ -666,6 +677,7 @@ impl App {
                     self.close(false);
                 }
             }
+            Tick::Drag => self.drag_seen(util::holding()),
             Tick::Reveal => {
                 if let Some(at) = self.screens.iter().find_map(|s| Some((s.m.id, self.calls(s)?))) {
                     self.revealed = Some(at);
@@ -846,8 +858,9 @@ impl App {
             }
             Ev::Call(Call::Quit) => self.quit(),
             Ev::Call(Call::Show) => self.open(What::Settings(Page::General), None, None),
+            Ev::Claude(t) => self.claude(t),
             Ev::Drop(h, files, text) => self.dropped(h, files, text),
-            Ev::Drag(h, at) => self.dragged(h, at),
+            Ev::Drag(h, at, files) => self.dragged(h, at, files),
             Ev::Ask(h, n, a) => self.asked(h, n, a),
             e => self.input(e),
         }
@@ -941,6 +954,7 @@ impl App {
             self.st.active = h;
             self.st.attention.remove(&h);
             self.dirty |= topic::APPS;
+            self.seen(h);
         }
         self.used.0 = self.st.owner.get(&h).cloned().unwrap_or_default();
     }
@@ -1018,6 +1032,7 @@ impl App {
             Msg::Tray(e) => self.tray(e),
             Msg::Windows(wins::Change::List) => self.after(Tick::Windows, 40),
             Msg::Windows(wins::Change::Moved) => self.after(Tick::Look, 60),
+            Msg::Windows(wins::Change::Drag(on)) => self.drag_seen(on),
             Msg::Windows(wins::Change::Taskbar) => {
                 if !self.run.trial {
                     taskbar::cover();
@@ -1050,6 +1065,11 @@ impl App {
             Msg::Watched(v) => self.watched(v),
             Msg::Companion(n) => self.companion(n),
             Msg::Copied(c) => self.copied(c),
+            Msg::Missing(asked, gone) => {
+                if st.shelf.looked(&asked, &gone) {
+                    self.dirty |= topic::LISTS;
+                }
+            }
             Msg::Dragged => self.drag_on(),
             Msg::Taken(yes) => self.taken(yes),
             Msg::Icon(k, p) => {
@@ -1146,6 +1166,7 @@ impl App {
                 st.github = v;
                 self.dirty |= topic::GITHUB;
             }
+            Msg::Spotify(r) => self.spotify(r),
             Msg::Releases(v) => {
                 let again = if v.is_some() { 24 * 60 } else { 60 };
                 match v {
@@ -1458,6 +1479,11 @@ impl App {
             self.dirty |= topic::APPS;
         }
         st.attention.retain(|h| owner.contains_key(h));
+        let asks = st.asks.len();
+        st.asks.retain(|a| a.window.is_none_or(|h| owner.contains_key(&h)));
+        if st.asks.len() != asks {
+            self.dirty |= topic::PILL;
+        }
         (st.wins, st.owner, st.tasks) = (list, owner, tasks);
         self.activated();
         if let Some(p) = &self.passing {
@@ -1552,7 +1578,7 @@ impl App {
                 let unknown = hide == Hide::Covered && s.reach(&self.st, k).is_none();
                 // Something new brings the island at the top out, as it does the pill.
                 let top = g.islands == [Island::Music] && self.st.cfg.bar.on_top();
-                let rings = top && self.st.ringing.is_some_and(|t| t > Instant::now());
+                let rings = top && (self.st.dragging || self.st.ringing.is_some_and(|t| t > Instant::now()));
                 // Whether they hear you matters in a game above all.
                 let urgent = top && self.st.notice.as_ref().is_some_and(|n| n.urgent && n.until > Instant::now());
                 let away = !urgent && full || !rings && (hide == Hide::Always || unknown || self.reached.contains(&(id, k)));
@@ -1825,6 +1851,7 @@ impl App {
                 }
             }
             What::Clips => self.open_clips(),
+            What::Shelf(_) => self.look_at_shelf(),
             What::Home => {
                 self.st.day = self.st.today();
                 self.st.now = util::local_now();
@@ -1857,12 +1884,12 @@ impl App {
             }
             What::Settings(_) => {
                 let c = &self.st.cfg;
-                for (f, t) in [(Field::Name, &c.general.name), (Field::LayoutName, &c.bar.layout), (Field::Font, &c.look.font), (Field::Github, &c.feeds.github)] {
+                for (f, t) in [(Field::Name, &c.general.name), (Field::LayoutName, &c.bar.layout), (Field::Font, &c.look.font), (Field::Github, &c.feeds.github), (Field::Spotify, &c.feeds.spotify)] {
                     self.st.drafts.insert(f, TextBox::new(t));
                 }
                 self.st.autostart = crate::install::autostart();
                 self.st.node = os::companion::node().map(|p| p.to_string_lossy().into_owned());
-                self.st.claude_ready = crate::install::claude_ready();
+                (self.st.claude_ready, self.st.claude_tells) = (crate::install::claude_ready(), crate::install::claude_tells());
             }
             _ => {}
         }
@@ -2143,6 +2170,54 @@ impl App {
             (t.note.app, t.note.aumid, t.to) = ("T3 Code".into(), app, To::Thread(a.id));
         }
     }
+    /// Claude Code is done, or needs the user. Whoever has its window in front sees that it is done, but may be
+    /// looking at another tab when it asks.
+    fn claude(&mut self, t: Told) {
+        let window = t.inside.iter().find_map(|p| self.st.wins.iter().map(|w| w.hwnd).find(|h| wins::pid(util::hwnd(*h)) == *p));
+        let project = if t.project.is_empty() { "Claude Code".to_string() } else { t.project };
+        // Whatever it asked before has been answered, or it would not have gone on.
+        let before = self.st.asks.len();
+        self.st.asks.retain(|a| a.project != project || a.window != window);
+        if self.st.asks.len() != before {
+            self.dirty |= topic::PILL;
+        }
+        if !t.phase.wanted(self.st.claude_tells) || self.quiet() {
+            return;
+        }
+        let front = t.inside.contains(&wins::pid(util::hwnd(self.st.active)));
+        if t.phase.waits() {
+            // A question can be announced a second time as one for permission.
+            let again = self.claude_asked.as_ref().is_some_and(|(p, at)| *p == project && at.elapsed() < Duration::from_secs(15));
+            self.claude_asked = Some((project.clone(), Instant::now()));
+            if again {
+                if before != self.st.asks.len() {
+                    self.st.asks.push(Ask { phase: t.phase, project, window });
+                }
+                return;
+            }
+        } else if front {
+            return;
+        }
+        // In front there is no telling when it has been answered, so it is only said.
+        if t.phase.waits() && !front {
+            let out = Instant::now() + RING;
+            self.st.ringing = Some(self.st.ringing.map_or(out, |t| t.max(out)));
+            crate::uia::announce(self, &format!("{project} {}", crate::views::bar::doing(t.phase)));
+            self.st.asks.push(Ask { phase: t.phase, project, window });
+            self.dirty |= topic::PILL;
+        } else {
+            let icon = self.st.window_icon(window);
+            self.notice(icon, &project, &format!("Claude Code · {}", crate::views::bar::doing(t.phase)), window.map_or(Act::None, Act::Window));
+        }
+    }
+    /// The user looks at this window, so what Claude Code asks in there has been seen.
+    pub fn seen(&mut self, h: isize) {
+        let before = self.st.asks.len();
+        self.st.asks.retain(|a| a.window != Some(h));
+        if self.st.asks.len() != before {
+            self.dirty |= topic::PILL;
+        }
+    }
     /// Say something for as long as the settings have messages stay, in the island at the top or else in the pill. An island that is hidden
     /// comes out for it. It takes the place of the one before.
     pub fn notice(&mut self, icon: IconRef, title: &str, body: &str, act: Act) {
@@ -2331,6 +2406,9 @@ impl App {
         }
         if u.stash {
             ok &= store::save(&file("stash.json"), &st.stash).is_ok();
+        }
+        if u.shelf {
+            ok &= store::save(&file("shelf.json"), &st.shelf).is_ok();
         }
         if u.screen {
             ok &= store::save(&file("screen.json"), &st.screen).is_ok();

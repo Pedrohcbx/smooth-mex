@@ -325,6 +325,8 @@ pub struct Feeds {
     pub clipboard: bool,
     /// After how many days a copied thing is forgotten, unless it is pinned. 0: never.
     pub clipboard_days: u32,
+    /// The client id of the user's own app at Spotify. The sign-in itself is in a file of its own, sealed.
+    pub spotify: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -649,7 +651,7 @@ impl Default for Games {
 }
 impl Default for Feeds {
     fn default() -> Self {
-        Self { github: String::new(), calendars: vec![], clipboard: true, clipboard_days: 7 }
+        Self { github: String::new(), calendars: vec![], clipboard: true, clipboard_days: 7, spotify: String::new() }
     }
 }
 
@@ -714,6 +716,9 @@ impl Config {
         self.look.tint = if self.look.tint.is_finite() { self.look.tint.clamp(0.3, 0.95) } else { 0.62 };
         if !self.look.accent.is_empty() && Color::parse(&self.look.accent).is_none() {
             self.look.accent.clear();
+        }
+        if !crate::spotify::is_client(&self.feeds.spotify) {
+            self.feeds.spotify.clear();
         }
         if !self.general.mic_key.is_empty() {
             self.general.mic_key = Shortcut::parse(&self.general.mic_key).map_or(MIC_KEY.into(), |k| k.to_string());
@@ -978,6 +983,12 @@ mod tests {
         let copy = p.with_extension("broken.toml");
         assert_eq!(std::fs::read_to_string(&copy).unwrap(), "[look\ntint = 0.5");
         let _ = (std::fs::remove_file(p), std::fs::remove_file(copy));
+    }
+    #[test]
+    fn only_a_client_id_stays() {
+        let id = "0123456789abcdef0123456789abcdef";
+        let at = |s: &str| Config::parse(&format!("[feeds]\nspotify = \"{s}\"\n")).feeds.spotify;
+        assert_eq!((at(id).as_str(), at("a password").as_str()), (id, ""));
     }
     #[test]
     fn the_key_for_the_microphone() {

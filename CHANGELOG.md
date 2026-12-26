@@ -6,6 +6,11 @@ Written for those who use Smooth: what they will notice, in plain words.
 
 ### New
 
+- A shelf for files: drop them on the island, and drag them into another program later, one by one or all at once. The files stay where
+  they are, only their places are remembered, and one that has gone since is shown as such.
+- Claude Code can tell you when it is done, asks something, needs your permission or stops with an error. The island at the top says so, also
+  without music, and a question waits there until you look. A click brings its window to the front. Switch it on under
+  *Settings → Notifications → Claude Code*; *Off* takes everything out of its settings again.
 - <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>M</kbd> switches the microphone off and on, for every app at once, and the island at the top tells which of the two it is, over a game or video as well. A sign next to
   the clock stays while it is off. There is a button in the quick settings, too, and *Settings → Shortcuts* has other keys, or none.
 - Connect headphones or a controller, and the island says so, with the battery if the device tells. The quick settings keep showing it.
@@ -46,6 +51,8 @@ Written for those who use Smooth: what they will notice, in plain words.
   24 hours. It can only read. *Settings → Weather and accounts → Claude* has the setup for Claude Code and Claude Desktop.
 - The open player has a volume of its own. It is that of the app that plays, such as Spotify, and leaves the volume of Windows and of every
   other app alone. Drag it, turn the wheel over it, or click the speaker to mute.
+- A heart in the player saves the song to your Spotify library, and takes it out again. For that you connect Spotify under *Settings → Weather and accounts*
+  with an app of your own there, which needs Premium. Smooth first makes sure that Spotify is playing the song you see.
 - The open player has shuffle and repeat, if the app that plays lets others change them. Repeat goes from off to everything to this song.
 - With more than one app playing, a button with the icon of the app is in the corner of the player. It lists them all, to choose which one
   the island shows, or *Whichever plays* to leave it to Windows. The choice lasts until Smooth ends. A right click on the island has the same list.
