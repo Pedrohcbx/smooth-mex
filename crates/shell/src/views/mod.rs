@@ -63,6 +63,8 @@ pub fn title(st: &State, w: &What) -> String {
         What::Switcher => tr("Switch windows").into(),
         What::Menu(Menu::Uninstall(id)) => menu::question(st, id),
         What::Menu(Menu::StashClear) => menu::clear().into(),
+        What::Menu(Menu::LayoutDelete(name)) => menu::delete_layout(name),
+        What::Menu(Menu::Layouts) => tr("Layouts").into(),
         What::Menu(_) => tr("Menu").into(),
         What::Tip(t) => t.clone(),
         What::Island(i) | What::Widget(i) => settings::island_name(*i).into(),

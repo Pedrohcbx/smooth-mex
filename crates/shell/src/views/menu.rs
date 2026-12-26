@@ -27,6 +27,18 @@ pub fn clear() -> &'static str {
     tr("Forget everything you copied, also what you keep?")
 }
 
+/// The first layout has no name until it is given one.
+pub fn layout_name(name: &str) -> &str {
+    if name.is_empty() {
+        tr("Standard")
+    } else {
+        name
+    }
+}
+pub fn delete_layout(name: &str) -> String {
+    tr("Delete the layout {}?").replace("{}", layout_name(name))
+}
+
 /// Names what the uninstaller belongs to, which may be more than the app that was clicked.
 pub fn question(st: &State, id: &str) -> String {
     let name = match st.app(id).map(|a| &a.remove) {
@@ -113,6 +125,24 @@ fn items(st: &State, m: &Menu) -> Vec<Option<Item>> {
             v.extend(items(st, &Menu::Bar));
             v
         }
+        Menu::Layouts => {
+            let bar = &st.cfg.bar;
+            let mut v: Vec<_> = bar
+                .layout_names()
+                .into_iter()
+                .map(|n| {
+                    let to = n.to_string();
+                    tick(Role::Radio(n == bar.layout), layout_name(n), Act::Set(Rc::new(move |c| c.bar.use_layout(&to))))
+                })
+                .collect();
+            v.extend([None, i(g::SETTINGS, tr("Change them"), Act::Open(What::Settings(Page::Bar)))]);
+            v
+        }
+        Menu::LayoutDelete(name) => {
+            let first = Item { glyph: QUESTION, label: delete_layout(name), act: Act::None, bad: false, on: None };
+            let name = name.clone();
+            vec![Some(first), None, bad(g::DELETE, tr("Delete"), Act::Set(Rc::new(move |c| c.bar.drop_layout(&name)))), i(g::CLOSE, tr("Cancel"), Act::None)]
+        }
         Menu::Player => {
             use smooth_platform::media::Cmd;
             let Some(t) = &st.track else { return vec![] };
@@ -122,7 +152,7 @@ fn items(st: &State, m: &Menu) -> Vec<Option<Item>> {
             v
         }
         Menu::Bar => {
-            vec![
+            let mut v = vec![
                 i(g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::General))),
                 i(g::APPS, tr("What is on the bar"), Act::Open(What::Settings(Page::Bar))),
                 None,
@@ -130,7 +160,11 @@ fn items(st: &State, m: &Menu) -> Vec<Option<Item>> {
                 i(g::RESTART, tr("Restart Explorer"), Act::RestartExplorer),
                 None,
                 i(g::CLOSE, tr("Quit"), Act::Quit),
-            ]
+            ];
+            if !st.cfg.bar.layouts.is_empty() {
+                v.insert(2, i(g::SCREEN, tr("Layouts"), Act::Open(What::Menu(Menu::Layouts))));
+            }
+            v
         }
         Menu::Power => vec![
             i(g::LOCK, tr("Lock"), Act::Session(Session::Lock)),

@@ -606,7 +606,14 @@ impl App {
                     self.say(tr("There is no such file"), &from);
                 }
             }
-            Field::Name | Field::Font | Field::Github => self.set_field(None),
+            Field::LayoutNew => {
+                if !text.is_empty() {
+                    clear(self);
+                    self.set_field(None);
+                    self.set(|c| c.bar.new_layout(&text));
+                }
+            }
+            Field::Name | Field::LayoutName | Field::Font | Field::Github => self.set_field(None),
         }
     }
     /// Fields that hold a setting take effect when they are left.
@@ -615,6 +622,11 @@ impl App {
         let t = self.st.draft(f).trim().to_string();
         match f {
             Field::Name => self.set(|c| c.general.name = t),
+            Field::LayoutName => {
+                self.set(|c| c.bar.rename_layout(&t));
+                // It may have got a number.
+                self.st.drafts.insert(f, TextBox::new(&self.st.cfg.bar.layout));
+            }
             Field::Font => self.set(|c| c.look.font = t),
             Field::Github => {
                 // A pasted address of the profile is fine too.
