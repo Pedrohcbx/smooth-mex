@@ -1,5 +1,20 @@
 # Roteiros de teste
 
+## Por onde começar
+
+Não é preciso fazer tudo de uma vez. Esta é a ordem que encontra os problemas maiores primeiro. Cada item leva à seção com o mesmo nome.
+
+1. Guarde uma cópia de `%LOCALAPPDATA%\Smooth\config.toml` e deixe o [RECUPERAR.md](RECUPERAR.md) aberto no celular.
+2. No Windows Sandbox, abra a versão de teste em modo completo, veja se a barra aparece e saia: a barra do Windows tem de voltar.
+3. No seu PC, com o Smooth instalado fechado, rode `.\smooth.exe --try` na pasta da versão de teste. Suas ilhas devem estar onde estavam.
+4. Ainda com `--try`, faça o que mexe em tudo: **organizar a barra na tela**, **tamanho e ilha de música fechada**, **arranjos** e **encaixar janelas**.
+5. Depois a ilha do topo: **foco e lembretes**, **prateleira de arquivos** e **aviso do Claude Code**.
+6. Em modo completo, use por um dia. Teste ali o que só existe nele: o **microfone**, a faixa da barra e um jogo com o Vanguard.
+7. Por último, o que precisa de conta ou de instalação: **Spotify**, **companheiro em Node.js** e **o Claude vê o estado do PC**.
+
+Para cada problema, anote a seção, o número do passo e o que apareceu; um print ajuda. **Se o Defender acusar algo, pare** e não crie exceção.
+As partes mais antigas citam as configurações em inglês. Em português, elas estão no mesmo lugar.
+
 ## Fase 2: encaixar janelas
 
 No seu PC, primeiro com `--try`. Desligue antes o painel do Windows: em *Configurações → Geral* do Smooth, em **O Windows também mostra os formatos dele**,
@@ -15,6 +30,7 @@ clique em **Abrir** e, em **Ajustar janelas**, desmarque a opção que mostra os
 8. Com dois monitores, de preferência com escalas diferentes, encaixe em cada um.
 9. Arraste uma janela aberta como administrador, como o Gerenciador de Tarefas: ela fica onde foi solta, e a pílula explica.
 10. Desligue **Encaixar janelas** nas configurações: o painel não aparece mais.
+
 ## Aviso do Claude Code
 
 No seu PC, primeiro com `.\smooth.exe --try`. Se o Defender acusar, pare.
