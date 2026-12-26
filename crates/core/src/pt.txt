@@ -134,6 +134,7 @@ Plan = Plano
 Power settings = Configurações de energia
 Connected = Conectado
 Connect = Conectar
+Disconnect = Desconectar
 Password = Senha
 Paired = Pareado
 Play through = Reproduzir em
