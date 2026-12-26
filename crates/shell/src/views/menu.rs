@@ -139,7 +139,7 @@ fn items(st: &State, m: &Menu) -> Vec<Option<Item>> {
             v
         }
         Menu::LayoutDelete(name) => {
-            let first = Item { glyph: QUESTION, label: delete_layout(name), act: Act::None, bad: false };
+            let first = Item { glyph: QUESTION, label: delete_layout(name), act: Act::None, bad: false, on: None };
             let name = name.clone();
             vec![Some(first), None, bad(g::DELETE, tr("Delete"), Act::Set(Rc::new(move |c| c.bar.drop_layout(&name)))), i(g::CLOSE, tr("Cancel"), Act::None)]
         }

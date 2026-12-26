@@ -66,6 +66,7 @@ pub enum Tick {
     Weather,
     Calendars,
     Github,
+    Releases,
     Limits,
     Updates,
     /// Is anything of this computer worth a word?
@@ -334,6 +335,8 @@ impl App {
         for t in [Tick::Minute, Tick::Weather, Tick::Calendars, Tick::Github, Tick::Limits, Tick::Agents, Tick::Look] {
             a.at(t, now);
         }
+        // Later than all of these: the start is busy enough, and this one can wait.
+        a.after(Tick::Releases, 40_000);
         // It takes a while, and nobody waits for it.
         a.after(Tick::Updates, 45_000);
         a.after(Tick::Watch, 60_000);
@@ -652,6 +655,11 @@ impl App {
                 if !self.st.cfg.feeds.github.is_empty() {
                     jobs::github(&self.link, &self.st.cfg.feeds.github);
                     self.after(Tick::Github, 60 * 60_000);
+                }
+            }
+            Tick::Releases => {
+                if self.st.cfg.general.updates && !self.run.hands_off {
+                    self.look_for_releases();
                 }
             }
             Tick::Updates if self.st.cfg.bar.has(Island::Updates) => {
@@ -1054,6 +1062,15 @@ impl App {
             Msg::Github(v) => {
                 st.github = v;
                 self.dirty |= topic::GITHUB;
+            }
+            Msg::Releases(v) => {
+                let again = if v.is_some() { 24 * 60 } else { 60 };
+                match v {
+                    Some(v) => (st.releases, st.looked) = (v, Looked::At(st.now)),
+                    None => st.looked = Looked::Failed,
+                }
+                self.dirty |= topic::RELEASES;
+                self.later(Tick::Releases, again * 60_000);
             }
             Msg::Updates(f) => {
                 if st.updates != f {
@@ -1810,6 +1827,13 @@ impl App {
         }
     }
     /// A message of our own.
+    pub fn look_for_releases(&mut self) {
+        if self.st.looked != Looked::Now {
+            self.st.looked = Looked::Now;
+            self.dirty |= topic::RELEASES;
+            jobs::releases(&self.link);
+        }
+    }
     pub fn say(&mut self, title: &str, body: &str) {
         let n = notify::Note { id: 0, app: smooth_core::APP.into(), aumid: String::new(), title: title.into(), body: body.into(), at: util::now(), face: None };
         self.st.toast = Some(Toast { note: n, until: Instant::now() + Duration::from_secs(self.st.cfg.alerts.seconds as u64), to: To::Sender });
@@ -2050,6 +2074,10 @@ impl App {
         if was.feeds.github != now.feeds.github {
             self.st.github.clear();
             self.later(Tick::Github, 0);
+        }
+        if was.general.updates != now.general.updates {
+            self.later(Tick::Releases, 0);
+            self.dirty |= topic::RELEASES;
         }
         if was.bar.pins != now.bar.pins || was.bar.hidden_apps != now.bar.hidden_apps {
             self.windows();

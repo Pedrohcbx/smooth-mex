@@ -364,6 +364,22 @@ impl App {
                 self.st.autostart = crate::install::autostart();
                 self.dirty |= topic::VIEW;
             }
+            Act::Releases => self.look_for_releases(),
+            Act::Update(v) => {
+                self.expect();
+                match crate::install::updater(v, self.st.newer() == Some(v)) {
+                    // Windows may ask about the script first, and waits for the answer.
+                    Some((script, args)) => util::thread("update", move || {
+                        util::run(&script.to_string_lossy(), &args, false);
+                    }),
+                    None => {
+                        self.say(tr("This needs a newer updater"), tr("Download atualizar-smooth.cmd from the newest version and open it, only this once"));
+                        util::thread("open", || {
+                            util::open(smooth_core::release::PAGE);
+                        });
+                    }
+                }
+            }
             Act::ClaudeSetup => {
                 match crate::install::claude_setup() {
                     Ok(()) => self.say("Claude Code", tr("Connected. The limits appear after its next answer.")),
