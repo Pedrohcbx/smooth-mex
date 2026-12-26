@@ -3,6 +3,7 @@ use smooth_core::agents::Agent;
 use smooth_core::color::Color;
 use smooth_core::date::{self, Date};
 use smooth_core::feeds::{self, Town, Weather};
+use smooth_core::gear::Charge;
 use smooth_core::i18n::tr;
 use smooth_core::ics::{self, Event};
 use smooth_core::release::{self, Release};
@@ -29,6 +30,10 @@ pub enum Msg {
     Levels([f32; os::audio::BANDS]),
     Sound(os::audio::Sound),
     Net(os::net::Net),
+    /// The microphone, and whether this answers us.
+    Mic(os::mic::Mic, bool),
+    /// The batteries of the controllers that are there.
+    Pads(Vec<Option<Charge>>),
     Screens(Vec<os::power::Screen>),
     InUse(os::privacy::InUse),
     Notes(os::notify::Event),
@@ -245,6 +250,11 @@ pub fn stats(link: &Link) -> Sender<Ask> {
         }
     });
     tx
+}
+
+pub fn pads(link: &Link) {
+    let link = link.clone();
+    thread("controllers", move || link.send(Msg::Pads(os::pads::list())));
 }
 
 fn readings(now: &os::stats::Stats, gpu: Option<os::gpu::Gpu>, all: Vec<os::stats::Process>) -> Vec<Reading> {

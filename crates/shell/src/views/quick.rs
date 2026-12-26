@@ -1,7 +1,8 @@
 //! Quick settings: what the status island grows into.
-use super::bar::{battery_glyph, net_glyph, percent, volume_glyph};
+use super::bar::{battery_glyph, charge, gear_glyph, net_glyph, percent, volume_glyph};
 use crate::state::*;
 use crate::ui::*;
+use smooth_core::gear::Gear;
 use smooth_core::i18n::tr;
 use smooth_core::{rect, Rect};
 use smooth_platform::power::Mode;
@@ -13,6 +14,15 @@ const TRAY_COLS: usize = 8;
 
 fn tray(st: &State) -> Vec<usize> {
     st.tray.iter().enumerate().filter(|(_, i)| !i.hidden && !i.of_windows() && i.image.is_some()).map(|(i, _)| i).collect()
+}
+/// How tall a line about headphones or a controller is.
+const GEAR: f32 = 34.0;
+/// Those that tell how full they are.
+fn gear(st: &State) -> impl Iterator<Item = &Gear> {
+    st.gear.iter().filter(|g| g.charge.is_some()).take(4)
+}
+fn sound_height(st: &State) -> f32 {
+    28.0 + st.sound.devices.len() as f32 * 44.0 + 44.0 + 44.0 + st.sound.sessions.len().max(1) as f32 * 56.0
 }
 fn brightness(st: &State, ctx: Ctx) -> Option<&smooth_platform::power::Screen> {
     st.screens.iter().find(|s| s.monitor == ctx.monitor)
@@ -34,10 +44,10 @@ pub fn size(st: &State, ctx: Ctx, q: Quick) -> (f32, f32) {
         Quick::Main => {
             let sliders = 1.0 + brightness(st, ctx).is_some() as u8 as f32;
             let n = tray(st).len().div_ceil(TRAY_COLS) as f32;
-            PAD * 2.0 + 2.0 * 62.0 + 8.0 + 12.0 + sliders * 48.0 + 2.0 * 66.0 + 8.0 + 12.0 + if n > 0.0 { 28.0 + n * 42.0 + 8.0 } else { 0.0 } + 36.0
+            PAD * 2.0 + 2.0 * 62.0 + 8.0 + 12.0 + sliders * 48.0 + gear(st).count() as f32 * GEAR + 2.0 * 66.0 + 8.0 + 12.0 + if n > 0.0 { 28.0 + n * 42.0 + 8.0 } else { 0.0 } + 36.0
         }
         Quick::Wifi | Quick::Bluetooth => 440.0,
-        Quick::Sound => (PAD * 2.0 + 48.0 + 28.0 + st.sound.devices.len() as f32 * 44.0 + 44.0 + st.sound.sessions.len().max(1) as f32 * 56.0).min(620.0),
+        Quick::Sound => (PAD * 2.0 + 48.0 + sound_height(st)).min(620.0),
         Quick::Power => PAD * 2.0 + 48.0 + if st.battery.is_some() { 76.0 } else { 0.0 } + if st.mode.is_some() { 28.0 + 40.0 + 12.0 } else { 0.0 } + 28.0 + st.plans.len() as f32 * 42.0 + 44.0,
     };
     (W, h.min(ctx.h - 24.0))
@@ -53,7 +63,7 @@ pub fn draw(ui: &mut Ui, q: Quick) {
             let mut a = a;
             head(ui, &mut a, tr("Sound"), None);
             let st = ui.st;
-            ui.out.body = Some((a, 28.0 + st.sound.devices.len() as f32 * 44.0 + 44.0 + st.sound.sessions.len().max(1) as f32 * 56.0));
+            ui.out.body = Some((a, sound_height(st)));
         }
         Quick::Power => power(ui, a),
     }
@@ -160,8 +170,27 @@ fn main(ui: &mut Ui, mut a: Rect) {
         ui.slider(a.cut_top(38.0), s.level, Some(g::SUN), tr("Brightness"), Slide::Brightness(s.monitor));
         a.cut_top(10.0);
     }
-    ui.slider(a.cut_top(38.0), if st.sound.muted { 0.0 } else { st.sound.volume }, Some(volume_glyph(st)), tr("Volume"), Slide::Volume);
+    let mut line = a.cut_top(38.0);
+    if st.mic.there {
+        let r = line.cut_right(38.0);
+        line.cut_right(10.0);
+        let off = st.mic.muted;
+        ui.p.circle(r.cx(), r.cy(), 19.0, if off { c.bad.alpha(0.24) } else { c.track });
+        ui.p.icon(if off { g::MIC_OFF } else { g::MIC }, r, 16.0, if off { c.bad } else { c.text });
+        let label = if off { tr("Microphone off") } else { tr("Microphone on") };
+        let s = ui.spot(r, label, 19.0, Act::Mic);
+        s.role = Role::Toggle(!off);
+        s.tip = Some(label.into());
+    }
+    ui.slider(line, if st.sound.muted { 0.0 } else { st.sound.volume }, Some(volume_glyph(st)), tr("Volume"), Slide::Volume);
     a.cut_top(10.0);
+    for x in gear(st) {
+        let mut r = a.cut_top(GEAR).inset(10.0, 0.0);
+        ui.p.icon(gear_glyph(x.kind), r.cut_left(18.0), 15.0, c.dim);
+        r.cut_left(11.0);
+        ui.right(&x.charge.map(charge).unwrap_or_default(), r.cut_right(130.0), 12.5, 600, c.dim);
+        ui.text(&x.name, r, 12.5, 400, c.text);
+    }
 
     let focus = st.timer.as_ref().is_some_and(|t| t.focus);
     let tiles: [(char, &str, Option<bool>, Act); 8] = [
@@ -363,6 +392,7 @@ pub fn body(ui: &mut Ui, q: Quick) {
                 let r = a.cut_top(44.0).inset(0.0, 2.0);
                 choice(ui, r, &d.name, d.id == st.sound.device, Act::Output(d.id.clone()));
             }
+            ui.button(a.cut_top(44.0).inset(0.0, 4.0), None, tr("Sound settings of Windows"), Kind::Normal, Act::Url("ms-settings:sound".into()));
             a.cut_top(12.0);
             ui.text(tr("Apps"), a.cut_top(28.0).inset(4.0, 0.0), 12.5, 600, c.dim);
             a.cut_top(4.0);

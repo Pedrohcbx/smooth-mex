@@ -6,6 +6,10 @@ Written for those who use Smooth: what they will notice, in plain words.
 
 ### New
 
+- <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>M</kbd> switches the microphone off and on, for every app at once, and the island at the top tells which of the two it is, over a game or video as well. A sign next to
+  the clock stays while it is off. There is a button in the quick settings, too, and *Settings → Shortcuts* has other keys, or none.
+- Connect headphones or a controller, and the island says so, with the battery if the device tells. The quick settings keep showing it.
+- The sound output is closer: right-click the music, or click the volume while the pill shows it. The sound settings of Windows are one click from there.
 - The island at the top is there for more than the music: a running timer or focus, a reminder, what starts within the hour, and rain on its way. With
   music they stand next to it, without music the island comes for them alone. Click it for the timer, the reminder and the next event. Tucked
   away, switched off or moved elsewhere, it leaves all that to the pill, as before.
