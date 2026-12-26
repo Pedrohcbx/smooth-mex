@@ -324,6 +324,11 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                     f.text(&degrees(st, w.temp), 13.0, 600, c.text);
                 });
             }
+            if let Some(v) = st.newer() {
+                chunk(f, tr("New version"), v.to_string(), Act::Open(What::Settings(Page::Updates)), &mut |f| {
+                    f.icon(g::UPDATE, 15.0, c.accent);
+                });
+            }
             let now = format!("{}, {}", if st.net.name.is_empty() { tr("Not connected") } else { &st.net.name }, percent(st.sound.volume));
             chunk(f, tr("Quick settings"), now, Act::Toggle(What::Quick(Quick::Main)), &mut |f| {
                 if !st.in_use.microphone.is_empty() {

@@ -15,6 +15,10 @@ fn main() {
         }
         return;
     }
+    if env::args().nth(1).as_deref() == Some("--version") {
+        println!("Smooth {}", env!("NUMBER"));
+        return;
+    }
     let _ = fs::remove_file(&quit);
     fs::write(home.join("ran.txt"), env!("VERSION")).unwrap();
     while !quit.exists() {
@@ -24,6 +28,7 @@ fn main() {
 '@ | Set-Content -Encoding ascii "$root\build\main.rs"
 foreach ($v in 'one', 'two') {
   $env:VERSION = $v
+  $env:NUMBER = @{ one = '1.0.0'; two = '2.0.0' }[$v]
   rustc --edition 2021 -o "$root\build\$v.exe" "$root\build\main.rs"
   if ($LASTEXITCODE) { throw 'The stand-in does not compile' }
 }
@@ -60,7 +65,8 @@ function Fresh($name) {
   Check (Runs 'one') 'version one runs'
 }
 function Publish {
-  Get-ChildItem $from -Exclude SHA256SUMS.txt | ForEach-Object { "$((Get-FileHash $_).Hash.ToLower())  $($_.Name)" } | Set-Content -Encoding ascii "$from\SHA256SUMS.txt"
+  param($at = $from)
+  Get-ChildItem "$at\*" -File -Exclude SHA256SUMS.txt | ForEach-Object { "$((Get-FileHash $_).Hash.ToLower())  $($_.Name)" } | Set-Content -Encoding ascii "$at\SHA256SUMS.txt"
 }
 # Runs a script with its answer, and gives back the exit code. One that waits for ever is a failure.
 # The program it starts inherits the files, and keeps them open, so every run has its own.
@@ -77,7 +83,7 @@ function Script($name, $arguments, $answer = '') {
   if (-not $ended) { throw "$name did not end" }
   $p.ExitCode
 }
-function Update($answer = '') { Script 'atualizar-smooth.cmd' "/q /from `"$from`"" $answer }
+function Update($answer = '', $more = '') { Script 'atualizar-smooth.cmd' "/q /from `"$from`" $more" $answer }
 function Untouched {
   Check ((Sum 'smooth.exe') -eq $one) 'the program is the one from before'
   Check ((Text 'config.toml') -eq 'settings of one') 'the settings are the ones from before'
@@ -87,11 +93,22 @@ function Untouched {
 
 try {
   Fresh 'update'
+  foreach ($f in 'atualizar-smooth.cmd', 'voltar-versao.cmd', 'restaurar-barra.cmd') { Add-Content -Encoding ascii "$from\$f" 'rem newer' }
+  Publish
+  # Its sum is from before this change, so it must not be taken.
+  Add-Content -Encoding ascii "$from\restaurar-barra.cmd" 'rem and changed'
   Check ((Update 'S') -eq 0) 'it ends well'
   Check ((Sum 'smooth.exe') -eq $two) 'version two is in place'
   Check ((Sum 'smooth.anterior.exe') -eq $one) 'version one is kept'
   Check ((Text 'config.anterior.toml') -eq 'settings of one') 'its settings are kept'
   Check ((Get-Content -Raw "$here\smooth.exe:Zone.Identifier") -match 'ZoneId=3') 'Windows is told where it came from'
+  foreach ($f in 'atualizar-smooth.cmd', 'voltar-versao.cmd') {
+    Check ((Sum $f) -eq (Get-FileHash "$from\$f").Hash) "$f is the new one"
+    Check ((Get-Content -Raw "$here\${f}:Zone.Identifier") -match 'ZoneId=3') 'Windows is told where it came from'
+  }
+  Check ((Sum 'restaurar-barra.cmd') -eq (Get-FileHash "$repo\restaurar-barra.cmd").Hash) 'a script with a wrong sum is not taken'
+  Check ($said -match 'restaurar-barra.cmd ficou como estava') 'it says so'
+  Check (-not (Get-ChildItem $here -Filter *.new)) 'no script is left over'
   Check (Runs 'two') 'version two runs'
   Check ((Update) -eq 0) 'a second time there is nothing to do'
   Check ((Sum 'smooth.anterior.exe') -eq $one) 'version one is still kept'
@@ -100,6 +117,36 @@ try {
   Untouched
   Check (Runs 'one') 'version one runs again'
   Check ((Script 'voltar-versao.cmd' '/q') -eq 1) 'there is nothing older'
+  Untouched
+
+  Fresh 'choose'
+  foreach ($v in 'one', 'two') {
+    $at = "$from\v" + @{ one = '1.0.0'; two = '2.0.0' }[$v]
+    New-Item -ItemType Directory $at | Out-Null
+    Copy-Item "$root\build\$v.exe" "$at\smooth.exe"
+    Publish $at
+  }
+  Check ((Update 'S' '/version 2.0.0') -eq 0) 'choosing the newer one ends well'
+  Check ((Sum 'smooth.exe') -eq $two) 'version two is in place'
+  Check (Runs 'two') 'version two runs'
+  Check ($said -match 'Nao ha configuracoes guardadas') 'it says that the settings stay'
+  Check ((Text 'config.toml') -eq 'settings of one') 'the settings stay'
+  Check ((Text 'config.1.0.0.toml') -eq 'settings of one') 'they are kept under the version'
+  Set-Content "$env:SMOOTH_HOME\config.toml" 'settings of two'
+  Check ((Update 'S' '/version 1.0.0') -eq 0) 'choosing the older one ends well'
+  Untouched
+  Check (Runs 'one') 'version one runs again'
+  Check ((Text 'config.2.0.0.toml') -eq 'settings of two') 'the settings of version two wait for it'
+  Check ((Update '' '/version 1.0.0') -eq 0) 'choosing the present one ends well'
+  Check ($said -match 'ja esta na versao 1.0.0') 'it says that there is nothing to do'
+  Check ((Update 'N' '/version 2.0.0') -eq 2) 'it can be refused'
+  Untouched
+  Check (Runs 'one') 'version one runs again'
+  Check ((Update '' '/version 3.0.0') -eq 1) 'a version that does not exist stops it'
+  Check ($said -match 'Nao consegui baixar') 'it says why'
+  Untouched
+  Check ((Update '' '/version 1.0.0..\x') -eq 1) 'anything but a number stops it'
+  Check ($said -match 'O numero da versao') 'it says why'
   Untouched
 
   Fresh 'refused'
@@ -114,8 +161,11 @@ try {
   $installed = "$env:LOCALAPPDATA\Programs\Smooth"
   New-Item -ItemType Directory $installed | Out-Null
   Copy-Item "$here\*" $installed
+  # The script of an older version, which knows nothing of this.
+  Set-Content -Encoding ascii "$installed\atualizar-smooth.cmd" '@exit /b 9'
   try { Check ((Update 'S') -eq 0) 'it ends well' } finally { $env:LOCALAPPDATA = $local }
   Check ((Get-FileHash "$installed\smooth.exe").Hash -eq $two) 'the installed program is the new one'
+  Check ((Get-FileHash "$installed\atualizar-smooth.cmd").Hash -eq (Get-FileHash "$from\atualizar-smooth.cmd").Hash) 'its script too'
   Check ((Sum 'smooth.exe') -eq $one) 'the other copy is left alone'
   Check (Runs 'two') 'version two runs'
 
