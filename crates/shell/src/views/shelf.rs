@@ -38,7 +38,7 @@ pub fn draw(ui: &mut Ui) {
     head.cut_left(6.0);
     ui.text(tr("Shelf"), rect(head.x, head.y, head.w, 22.0), 15.0, 600, c.text);
     if n == 0 {
-        return ui.empty(a, g::FILE, tr("Drop files here"), tr("They stay where they are. Only the place is remembered."));
+        return ui.empty(a, g::FILE, tr("Drop files here"), tr("Only their places are remembered"));
     }
     let count = plural(n as u64, "file", "files", ["arquivo", "arquivos"]);
     ui.text(&format!("{count} · {}", tr("Drag it anywhere")), rect(head.x, head.y + 21.0, head.w, 17.0), 11.5, 400, c.dim);
