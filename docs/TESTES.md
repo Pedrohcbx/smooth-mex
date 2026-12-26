@@ -143,6 +143,18 @@ Pode ser no Sandbox ou no seu PC com `--try`.
 5. Mude o nome em **Em uso** e clique fora. Tente dar o nome de outro arranjo: ele ganha um número.
 6. Saia e abra de novo: os arranjos continuam. Exclua um: o Smooth pergunta antes, e o que está em uso não tem o botão.
 
+## Fase 2, parte 2: tamanho e ilha de música fechada
+
+No seu PC, primeiro com `--try`. Se puder, em telas com escalas diferentes.
+
+1. Em *Configurações → Barra*, ponha a música em **Maior** e depois em **Pequeno**: só ela muda. Abra o tocador: ele acompanha o tamanho.
+2. Com a música em **Maior**, clique em cada botão do tocador, arraste o volume e a posição: tudo responde no lugar certo.
+3. Ponha a barra em **Maior**: clique nos apps, arraste um deles, abra o Iniciar, digite na busca e clique no meio do texto digitado.
+4. Em modo completo, maximize uma janela: ela termina na borda da barra maior. Volte para **Geral**: a faixa diminui.
+5. Arraste uma ilha da barra maior para o topo: ela continua grande. Arraste a do topo para um grupo menor: ela toma o tamanho dele.
+6. Em **Ilha de música fechada**, desligue cada parte, uma por vez. Desligue todas: a capa sempre fica.
+7. Ligue **Anterior, pausar e próxima**: os botões funcionam sem abrir o tocador, e o clique ao lado deles ainda abre.
+
 ## Ilha de música por cima das janelas
 
 Guarde antes uma cópia de `%LOCALAPPDATA%\Smooth\config.toml`. Se o Defender acusar, pare. Faça primeiro no Sandbox, depois no seu PC com

@@ -298,6 +298,13 @@ fn screens(l: &mut List, title: &str, k: usize) {
     l.pick(title, &sub, &items);
 }
 
+/// How large a group is. Nothing said, it is like the rest.
+fn sizes(l: &mut List, title: &str, k: usize) {
+    let now = l.ui.st.cfg.bar.groups[k].size;
+    let all = [(tr("General"), None), (tr("Small"), Some(Size::Small)), (tr("Normal"), Some(Size::Normal)), (tr("Large"), Some(Size::Large)), (tr("Larger"), Some(Size::Larger))];
+    l.pick(title, tr("Size, also of what opens from it"), &all.map(|(s, z)| (s, now == z, Rc::new(move |c: &mut Config| c.bar.groups[k].size = z) as Change)));
+}
+
 fn rows(l: &mut List, p: Page) {
     let st = l.ui.st;
     let cfg = &st.cfg;
@@ -350,6 +357,7 @@ fn rows(l: &mut List, p: Page) {
             if cfg.bar.groups[cfg.bar.main()].monitor.is_some() && st.displays.len() > 1 {
                 l.note(tr("The other screens have no bar. The Windows taskbar stays hidden there too."));
             }
+            sizes(l, tr("Bar"), cfg.bar.main());
             l.pick(
                 tr("Hide by itself"),
                 tr("Touch the edge of the screen to bring it back"),
@@ -369,6 +377,7 @@ fn rows(l: &mut List, p: Page) {
                 let to = |s, h: Hide| (s, now == h, Rc::new(move |c: &mut Config| c.bar.groups[k].hide = Some(h)) as Change);
                 let names = g.islands.iter().map(|i| island_name(*i)).collect::<Vec<_>>().join(", ");
                 screens(l, &names, k);
+                sizes(l, &names, k);
                 l.pick(&names, tr("Hide by itself"), &[to(tr("Never"), Hide::Never), to(tr("When in the way"), Hide::Covered), to(tr("Always"), Hide::Always)]);
                 if now == Hide::Never && cfg.bar.reserve_space {
                     let on = g.float;
@@ -391,6 +400,15 @@ fn rows(l: &mut List, p: Page) {
                     _ => "",
                 };
                 l.switch(island_name(i), sub, on, Act::Set(Rc::new(move |c| c.bar.switch(i, !on))));
+            }
+            if cfg.bar.has(Island::Music) {
+                l.section(tr("Closed music island"));
+                let names =
+                    [(Tune::Cover, tr("Album cover")), (Tune::Title, tr("Title")), (Tune::Artist, tr("Artist")), (Tune::Buttons, tr("Previous, pause and next")), (Tune::Wave, tr("Sound wave"))];
+                for (t, name) in names {
+                    let on = cfg.bar.music.contains(&t);
+                    l.switch(name, "", on, Act::Set(Rc::new(move |c| c.bar.show_tune(t, !on))));
+                }
             }
             l.section(tr("Layouts"));
             l.note(tr("A layout keeps where the islands are, on which screen, and when they hide. Change it, and only the one in use changes."));

@@ -121,7 +121,7 @@ impl App {
             }
             Grab::Press { slot, place, x: px, y: py, take: Some(what), button: Button::Left, .. } => {
                 if (x - px).hypot(y - py) > TAKE_DRAG {
-                    let (what, slot, place, scale) = (*what, *slot, *place, self.screens[n].scale);
+                    let (what, slot, place, scale) = (*what, *slot, *place, self.screens[n].scale * self.screens[n].surface(*slot).map_or(1.0, |s| s.zoom));
                     self.grab = Grab::None;
                     self.squeeze(n, slot, false);
                     self.feel(n, slot, place, None);
@@ -165,6 +165,8 @@ impl App {
                     (Slot::Pop, None) if far > WINDOW_DRAG && matches!(self.panel(), Some(What::Windows(_))) => {
                         let (place, px, py) = (*place, *px, *py);
                         let Some((Act::Window(win), r)) = self.screens[n].spot(Slot::Pop, place).map(|(s, r)| (s.act.clone(), r)) else { return };
+                        // On the pointer it is as large as anywhere.
+                        let zoom = self.screens[n].surface(Slot::Pop).map_or(1.0, |s| s.zoom);
                         let home = self.screens[n].nest().unwrap_or_default();
                         self.feel(n, Slot::Pop, place, None);
                         self.close(false);
@@ -172,7 +174,7 @@ impl App {
                         // An earlier press does not count.
                         util::pressed(VK_ESCAPE);
                         self.grab = Grab::Window;
-                        self.shown.cargo = Some(Cargo { win, at: self.last, grip: (px - r.x, py - r.y), home, to: None });
+                        self.shown.cargo = Some(Cargo { win, at: self.last, grip: ((px - r.x) / zoom, (py - r.y) / zoom), home, to: None });
                         self.haul();
                     }
                     _ => {}
@@ -434,7 +436,7 @@ impl App {
     /// What was pressed gives way and lights up at that point; `None` when it is let go.
     fn feel(&mut self, n: usize, slot: Slot, place: Place, at: Option<(f32, f32)>) {
         let _ = self.screens[n].with(&self.st, self.motion, slot, |cx, s| {
-            s.page.press(cx, place, at.map(|(x, y)| (x - s.rect.x, y - s.rect.y)))?;
+            s.page.press(cx, place, at.map(|(x, y)| s.inward(x, y)))?;
             match s.page.spot(place).and_then(|p| p.pic.as_ref()) {
                 Some(key) => s.page.poke(cx, key, if at.is_some() { Poke::Down } else { Poke::Up }),
                 None => Ok(()),
@@ -603,11 +605,11 @@ impl App {
         let scale = self.screens[n].scale;
         let _ = self.screens[n].with(&self.st, self.motion, Slot::Bar(Island::Apps), |_, s| {
             s.page.held = Some(id.clone());
-            s.page.carry(&id, x - s.rect.x, scale)
+            s.page.carry(&id, s.inward(x, 0.0).0, scale * s.zoom)
         });
         // The others make room.
         let Some(s) = self.screens[n].surface(Slot::Bar(Island::Apps)) else { return };
-        let centres: Vec<(String, f32)> = s.page.out.spots.iter().filter_map(|p| Some((p.drag.clone()?, p.r.cx() + s.rect.x))).collect();
+        let centres: Vec<(String, f32)> = s.page.out.spots.iter().filter_map(|p| Some((p.drag.clone()?, s.outward(p.r).cx()))).collect();
         let Some(from) = centres.iter().position(|c| c.0 == id) else { return };
         let to = drop_index(&centres.iter().map(|c| c.1).collect::<Vec<_>>(), from, x);
         if to != from {
@@ -645,21 +647,23 @@ impl App {
         };
         // Away from the edge it comes along with the pointer, wherever it is going.
         let loose = !i.fixed() && y.min(s.ctx.h - y) > LOOSE;
-        let shelf = crate::layout::shelf(s.ctx, edge, i);
+        // In another group it takes the size of that one.
+        let size = |k: usize| self.st.cfg.zoom(&bar.groups[k]);
+        let shelf = |k: usize| crate::layout::shelf(s.ctx, edge, i, size(k));
         let margin = crate::layout::MARGIN;
         // The bar, the clock and the pill stay together.
         let group = if i.fixed() { Some(home) } else { [home].into_iter().chain(0..bar.groups.len()).find(over) };
         let (y, to, mark) = match group {
             Some(k) if k == home && !loose => (None, Some(Dest::Join(k, place(k))), None),
             Some(k) => {
-                let mark = s.span(&self.st, k, Some(i)).map(|(a, b)| rect(a - 5.0, shelf - 5.0, b - a + 10.0, r.h + 10.0));
+                let mark = s.span(&self.st, k, Some(i)).map(|(a, b)| rect(a - 5.0, shelf(k) - 5.0, b - a + 10.0, r.h * size(k) / size(home) + 10.0));
                 (Some(y), Some(Dest::Join(k, place(k))), mark)
             }
             None => {
                 let (align, off) = snap(x, r.w, s.ctx.w, margin, SNAP);
                 let taken: Vec<_> = (0..bar.groups.len()).filter(|k| bar.groups[*k].edge == edge).filter_map(|k| s.span(&self.st, k, Some(i))).collect();
                 let free = settle(start(align, off, r.w, s.ctx.w, margin), r.w, &taken, s.ctx.w, crate::layout::GAP, margin);
-                (Some(y), free.map(|_| Dest::Part(edge, align, off)), free.map(|a| rect(a, shelf, r.w, r.h)))
+                (Some(y), free.map(|_| Dest::Part(edge, align, off)), free.map(|a| rect(a, shelf(home), r.w, r.h)))
             }
         };
         self.shown.held = Some(Carried { island: i, x, y, monitor: s.m.id, place: mark });
@@ -777,11 +781,11 @@ impl App {
         self.dirty |= topic::EDIT;
     }
     fn place_caret(&mut self, n: usize, slot: Slot, f: Field, x: f32, select: bool) {
-        let Some((left, size)) = self.screens[n].surface(slot).and_then(|s| s.page.edit(f).map(|(r, q)| (r.x + s.rect.x, q))) else { return };
+        let Some((left, zoom, size)) = self.screens[n].surface(slot).and_then(|s| s.page.edit(f).map(|(r, q)| (s.outward(r).x, s.zoom, q))) else { return };
         let sh = self.gfx.shared.clone();
         let Some(t) = self.st.drafts.get_mut(&f) else { return };
         let shown = if f == Field::WifiPassword { "•".repeat(t.len()) } else { t.text.clone() };
-        t.place(sh.char_at(&shown, size, 400, x - left), select);
+        t.place(sh.char_at(&shown, size, 400, (x - left) / zoom), select);
         self.dirty |= topic::EDIT;
     }
     /// Typing into a field; `true` when it changed the text.
@@ -1100,7 +1104,7 @@ impl App {
         if self.st.field.is_some() {
             if let Some((n, slot)) = self.front() {
                 let s = &self.screens[n];
-                if let Some(r) = s.surface(slot).and_then(|f| Some(f.page.caret()?.offset(f.rect.x, f.rect.y))) {
+                if let Some(r) = s.surface(slot).and_then(|f| Some(f.outward(f.page.caret()?))) {
                     let r = crate::surface::px(r, s.scale);
                     win::caret(s.input, r.x as i32, r.y as i32, r.h as i32);
                 }

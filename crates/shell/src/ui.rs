@@ -205,6 +205,10 @@ impl Ctx {
     pub fn new(apps: usize, monitor: isize, w: f32, h: f32) -> Self {
         Self { apps, monitor, w, h, room: (0.0, w), tight: 0 }
     }
+    /// The same screen, for something that is drawn that much larger.
+    pub fn at(self, zoom: f32) -> Ctx {
+        Ctx { w: self.w / zoom, h: self.h / zoom, room: (self.room.0 / zoom, self.room.1 / zoom), ..self }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq)]
