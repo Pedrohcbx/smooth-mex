@@ -211,7 +211,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                 }
                 if mode == "next" {
                     st.events[0].start = st.now + 720;
-                } else if matches!(mode, "idle" | "later" | "rain" | "remind" | "timer" | "focus" | "notice" | "mic" | "gear") {
+                } else if matches!(mode, "idle" | "later" | "rain" | "remind" | "timer" | "focus" | "notice" | "mic" | "gear" | "claude") {
                     st.events.clear();
                 }
                 match mode {
@@ -232,6 +232,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                             urgent: false,
                         })
                     }
+                    "claude" => st.asks.push(Ask { phase: Phase::Approval, project: "smooth".into(), window: st.wins.first().map(|w| w.hwnd) }),
                     "idle" => st.own.clear(),
                     _ => {}
                 }

@@ -190,6 +190,10 @@ fn told(st: &State, l: &Live) -> Option<(String, Act)> {
             let n = st.notice.as_ref()?;
             (format!("{}. {}", n.title, n.body), n.act.clone())
         }
+        Live::Ask => {
+            let a = st.asks.last()?;
+            (format!("{}. Claude Code, {}", a.project, doing(a.phase)), a.window.map_or(Act::AskDrop(st.asks.len() - 1), Act::Window))
+        }
         Live::Reminder(i) => (format!("{}: {}", tr("Reminder"), st.own.get(*i)?.title), home),
         Live::Timer => (format!("{}, {}", if st.timer.as_ref()?.focus { tr("Focus") } else { tr("Timer") }, countdown(st.timer.as_ref()?.left().as_secs() as i64)), home),
         Live::Next(e) => (format!("{}, {}", e.title, st.clock(minutes(e.start))), home),
@@ -745,7 +749,7 @@ fn beside(f: &mut Flow, st: &State, l: &Live) {
             f.text(&st.clock(h as i64 * 60), 12.5, 600, c.text);
         }
         // These have the island to themselves.
-        Live::Notice | Live::Reminder(_) => {}
+        Live::Notice | Live::Reminder(_) | Live::Ask => {}
     }
     f.gap(16.0);
 }
@@ -802,6 +806,27 @@ fn live(f: &mut Flow, st: &State, l: &Live) {
             });
             f.add(30.0, |ui, r| {
                 ui.icon_button(r.center(30.0, 30.0), g::CLOSE, tr("End"), Act::TimerStop);
+            });
+            f.gap(8.0);
+        }
+        Live::Ask => {
+            let Some(a) = st.asks.last() else { return };
+            f.gap(12.0);
+            f.add(26.0, |ui, r| match st.window_icon(a.window) {
+                IconRef::Glyph(k) => ui.p.icon(k, r, 17.0, c.accent),
+                i => ui.picture(&i, r.center(26.0, 26.0)),
+            });
+            f.gap(10.0);
+            let more = if st.asks.len() > 1 { format!(" · +{}", st.asks.len() - 1) } else { String::new() };
+            let body = format!("{}{more}", doing(a.phase));
+            let w = f.sh.measure(&a.project, 13.0, 600, None).0.max(f.sh.measure(&body, 11.5, 400, None).0).ceil() + 2.0;
+            f.add(w.clamp(40.0, 280.0), |ui, r| {
+                ui.text(&a.project, rect(r.x, 6.0, r.w, 18.0), 13.0, 600, c.text);
+                ui.text(&body, rect(r.x, 23.0, r.w, 16.0), 11.5, 400, c.dim);
+            });
+            f.gap(8.0);
+            f.add(30.0, |ui, r| {
+                ui.icon_button(r.center(30.0, 30.0), g::CLOSE, tr("Dismiss"), Act::AskDrop(st.asks.len() - 1));
             });
             f.gap(8.0);
         }

@@ -320,6 +320,43 @@ pub fn process_path(pid: u32) -> Option<String> {
         Some(String::from_utf16_lossy(&b[..n as usize]))
     }
 }
+/// The processes this one was started from, the closest first. The desktop is not one of them: it starts everything.
+pub fn started_from() -> Vec<u32> {
+    use windows::Win32::System::Diagnostics::ToolHelp::*;
+    let mut all = std::collections::HashMap::new();
+    unsafe {
+        let Ok(s) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else { return vec![] };
+        let mut e = PROCESSENTRY32W { dwSize: size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
+        let mut more = Process32FirstW(s, &mut e).is_ok();
+        while more {
+            all.insert(e.th32ProcessID, (e.th32ParentProcessID, text(&e.szExeFile).to_lowercase()));
+            more = Process32NextW(s, &mut e).is_ok();
+        }
+        let _ = CloseHandle(s);
+    }
+    let mut out: Vec<u32> = vec![];
+    let mut at = std::process::id();
+    while let Some((parent, _)) = all.get(&at) {
+        // A number is given out again once its process is gone, and then may belong to a later one.
+        let later = born(*parent).zip(born(at)).is_some_and(|(p, me)| p > me);
+        if later || out.contains(parent) || all.get(parent).is_none_or(|p| p.1 == "explorer.exe") {
+            break;
+        }
+        at = *parent;
+        out.push(at);
+    }
+    out
+}
+fn born(pid: u32) -> Option<u64> {
+    unsafe {
+        let p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+        let (mut a, mut b, mut k, mut u) = Default::default();
+        let r = GetProcessTimes(p, &mut a, &mut b, &mut k, &mut u);
+        let _ = CloseHandle(p);
+        r.ok()?;
+        Some((a.dwHighDateTime as u64) << 32 | a.dwLowDateTime as u64)
+    }
+}
 pub fn file_stem(path: &str) -> String {
     std::path::Path::new(path).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default()
 }

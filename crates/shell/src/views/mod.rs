@@ -137,6 +137,7 @@ fn live(st: &State, l: &Live) -> String {
     match l {
         Live::Notice => format!("n{}", st.notice.as_ref().map_or(String::new(), |n| format!("{}{}", n.title, n.body))),
         Live::Reminder(i) => format!("r{:?}", st.own.get(*i)),
+        Live::Ask => format!("a{:?}", st.asks),
         l => format!("{l:?}"),
     }
 }

@@ -1,5 +1,20 @@
 # Roteiros de teste
 
+## Aviso do Claude Code
+
+No seu PC, primeiro com `.\smooth.exe --try`. Se o Defender acusar, pare.
+
+1. Em *Configurações → Notificações → Claude Code*, escolha **Também ao concluir**. O Smooth guarda uma cópia em
+   `%USERPROFILE%\.claude\settings.json.before-smooth`, se ainda não houver uma.
+2. Abra uma sessão nova do Claude Code, peça algo curto e vá para outra janela. Ao terminar, a ilha do topo mostra por alguns segundos o nome da
+   pasta e **Concluído**, mesmo sem música.
+3. Clique no aviso: a janela do Claude Code vem para a frente.
+4. Peça algo que precise de permissão e troque de janela. Uns seis segundos depois a ilha avisa, e o aviso fica. Volte à janela dele: some.
+5. Peça "me faça uma pergunta com opções" e troque de janela: vem um aviso de pergunta, uma vez só. Clique no **X**: some sem abrir nada.
+6. Fique olhando para a janela do Claude Code até ele terminar: não deve vir aviso.
+7. Ligue **Não perturbe**: não deve vir aviso. Desligue.
+8. Escolha **Desligado** e abra o `settings.json`: não deve sobrar nada com `--claude-hook`, e o resto deve estar como antes.
+
 ## Fase 7: o Claude vê o estado do PC
 
 No Sandbox dá para ver só os arquivos sendo criados e apagados. O resto é no seu PC, com Node.js 26.

@@ -251,6 +251,10 @@ pub enum Act {
     /// Hand over to the script that puts this version in place.
     Update(Version),
     ClaudeSetup,
+    /// Which news Claude Code should send.
+    ClaudeTells(Agents),
+    /// Take away what Claude Code asks, by its place in `State::asks`.
+    AskDrop(usize),
     ColorPicker,
     Quit,
     RestartExplorer,
@@ -338,6 +342,8 @@ pub enum Live {
     Notice,
     /// An event of one's own whose time has come.
     Reminder(usize),
+    /// Claude Code waits for the user: the last of `State::asks`.
+    Ask,
     Timer,
     Next(Coming),
     /// The hour, what is falling then, and how likely that is.
@@ -346,7 +352,7 @@ pub enum Live {
 impl Live {
     /// It takes the whole island, and the music waits.
     pub fn alone(&self) -> bool {
-        matches!(self, Live::Notice | Live::Reminder(_))
+        matches!(self, Live::Notice | Live::Reminder(_) | Live::Ask)
     }
 }
 /// Something Smooth itself says for a moment. Post it with `App::notice`.
@@ -375,6 +381,16 @@ pub fn mic_notice(st: &State) -> Notice {
         _ => (g::MIC, c.good, tr("Microphone on"), ""),
     };
     Notice { icon: IconRef::Glyph(icon), title: title.into(), body: body.into(), act: Act::Mic, until: Instant::now() + Duration::from_secs(2), tint: Some(tint), urgent: true }
+}
+
+/// Claude Code waits for an answer or a permission. It stays until its window is looked at, it goes on, or it is taken away.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Ask {
+    pub phase: Phase,
+    /// The name of the folder, or of the program if there is none.
+    pub project: String,
+    /// Where it runs, if that has a window.
+    pub window: Option<isize>,
 }
 
 /// What the pill is showing while closed; the first that applies.
@@ -483,6 +499,8 @@ pub struct State {
     pub recent: Vec<(String, String)>,
     pub timer: Option<Timer>,
     pub notice: Option<Notice>,
+    /// The latest one last.
+    pub asks: Vec<Ask>,
     /// The island at the top has grown into its panel.
     pub top_open: bool,
     /// Until when an island that is hidden comes out for something new.
@@ -505,6 +523,8 @@ pub struct State {
     pub switch: Vec<isize>,
     pub monitor: isize,
     pub claude_ready: bool,
+    /// Which news Claude Code sends here, as its own settings say.
+    pub claude_tells: Agents,
     pub autostart: bool,
 }
 
@@ -590,6 +610,7 @@ impl State {
             recent: vec![],
             timer: None,
             notice: None,
+            asks: vec![],
             top_open: false,
             ringing: None,
             tab: Tab::Stash,
@@ -607,6 +628,7 @@ impl State {
             monitor: 0,
             displays: vec![],
             claude_ready: false,
+            claude_tells: Agents::Off,
             autostart: false,
         }
     }
@@ -705,6 +727,8 @@ impl State {
             Some(Live::Notice)
         } else if let Some(i) = remind::waiting(&self.own, self.now) {
             Some(Live::Reminder(i))
+        } else if !self.asks.is_empty() {
+            Some(Live::Ask)
         } else if self.timer.is_some() {
             Some(Live::Timer)
         } else if let Some(c) = remind::soon(&self.events, &self.own, self.now) {
@@ -713,6 +737,10 @@ impl State {
             let w = self.weather.as_ref().filter(|_| self.cfg.alerts.rain)?;
             w.ahead((minutes(self.now) / 60) as u8).map(|(h, sky, p)| Live::Rain(h, sky, p))
         }
+    }
+    /// The icon of the program a window belongs to.
+    pub fn window_icon(&self, h: Option<isize>) -> IconRef {
+        h.and_then(|h| self.owner.get(&h)).map_or(IconRef::Glyph(crate::ui::g::CODE), |id| IconRef::App(id.clone()))
     }
     pub fn live_on_top(&self) -> Option<Live> {
         self.live().filter(|_| self.cfg.bar.on_top())
@@ -835,6 +863,21 @@ mod tests {
         st.code = Some(Code { digits: "123456".into(), from: String::new(), copied: false, until: Instant::now() + Duration::from_secs(60) });
         st.cfg.bar.tuck(Island::Music, true);
         assert_eq!(st.pill(), Pill::Live(Live::Notice));
+    }
+    #[test]
+    fn a_question_waits_behind_a_reminder() {
+        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true });
+        let d = Date::new(2026, 12, 24);
+        (st.now, st.own) = (d.at(720), vec![OwnEvent::new("Call".into(), d.at(720))]);
+        st.timer = Some(Timer { total: 60, ends: Instant::now() + Duration::from_secs(60), paused: None, focus: false });
+        st.asks.push(Ask { phase: Phase::Question, project: "site".into(), window: Some(7) });
+        assert_eq!(st.live_on_top(), Some(Live::Reminder(0)));
+        st.own.clear();
+        assert_eq!((st.live_on_top(), st.pill()), (Some(Live::Ask), Pill::Idle));
+        st.cfg.bar.tuck(Island::Music, true);
+        assert_eq!(st.pill(), Pill::Live(Live::Ask));
+        st.asks.clear();
+        assert_eq!(st.pill(), Pill::Live(Live::Timer));
     }
     #[test]
     fn a_holiday_lasts_all_day() {

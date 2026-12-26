@@ -11,6 +11,7 @@ use crate::views::topic;
 use crate::win::{self, Call, Ev};
 use smooth_compose::{Bitmap, Gfx};
 use smooth_core::agents::{Agent, Phase};
+use smooth_core::claude::Told;
 use smooth_core::color::{Color, Palette};
 use smooth_core::config::{Agents, Config, Edge, Glass, Hide, Island, Lang, MotionSpeed, MotionStyle, Seat, Theme};
 use smooth_core::edit::TextBox;
@@ -173,6 +174,8 @@ pub struct App {
     worth: Vec<Reading>,
     /// When T3 Code last wrote something.
     agents_at: Option<(u64, std::time::SystemTime)>,
+    /// Where Claude Code last asked for the user, and when.
+    claude_asked: Option<(String, Instant)>,
     // The pointer and the keyboard.
     pub hover: Option<(isize, Slot, Option<Place>)>,
     /// Where it is, on which input window.
@@ -267,7 +270,7 @@ impl App {
         st.open_calendars();
         st.screen = store::load(&file("screen.json"));
         st.battery = power::battery();
-        st.claude_ready = crate::install::claude_ready();
+        (st.claude_ready, st.claude_tells) = (crate::install::claude_ready(), crate::install::claude_tells());
         st.autostart = crate::install::autostart();
         let to = Services {
             audio: audio::start(link.post(Msg::Sound)),
@@ -303,6 +306,7 @@ impl App {
             watch: Watch::default(),
             worth: vec![],
             agents_at: None,
+            claude_asked: None,
             hover: None,
             pointer: None,
             last: (0, 0),
@@ -846,6 +850,7 @@ impl App {
             }
             Ev::Call(Call::Quit) => self.quit(),
             Ev::Call(Call::Show) => self.open(What::Settings(Page::General), None, None),
+            Ev::Claude(t) => self.claude(t),
             Ev::Drop(h, files, text) => self.dropped(h, files, text),
             Ev::Drag(h, at) => self.dragged(h, at),
             Ev::Ask(h, n, a) => self.asked(h, n, a),
@@ -941,6 +946,7 @@ impl App {
             self.st.active = h;
             self.st.attention.remove(&h);
             self.dirty |= topic::APPS;
+            self.seen(h);
         }
         self.used.0 = self.st.owner.get(&h).cloned().unwrap_or_default();
     }
@@ -1451,6 +1457,11 @@ impl App {
             self.dirty |= topic::APPS;
         }
         st.attention.retain(|h| owner.contains_key(h));
+        let asks = st.asks.len();
+        st.asks.retain(|a| a.window.is_none_or(|h| owner.contains_key(&h)));
+        if st.asks.len() != asks {
+            self.dirty |= topic::PILL;
+        }
         (st.wins, st.owner, st.tasks) = (list, owner, tasks);
         self.activated();
         if let Some(p) = &self.passing {
@@ -1855,7 +1866,7 @@ impl App {
                 }
                 self.st.autostart = crate::install::autostart();
                 self.st.node = os::companion::node().map(|p| p.to_string_lossy().into_owned());
-                self.st.claude_ready = crate::install::claude_ready();
+                (self.st.claude_ready, self.st.claude_tells) = (crate::install::claude_ready(), crate::install::claude_tells());
             }
             _ => {}
         }
@@ -2131,6 +2142,54 @@ impl App {
         self.say(&a.title, &body);
         if let Some(t) = &mut self.st.toast {
             (t.note.app, t.note.aumid, t.to) = ("T3 Code".into(), app, To::Thread(a.id));
+        }
+    }
+    /// Claude Code is done, or needs the user. Whoever has its window in front sees that it is done, but may be
+    /// looking at another tab when it asks.
+    fn claude(&mut self, t: Told) {
+        let window = t.inside.iter().find_map(|p| self.st.wins.iter().map(|w| w.hwnd).find(|h| wins::pid(util::hwnd(*h)) == *p));
+        let project = if t.project.is_empty() { "Claude Code".to_string() } else { t.project };
+        // Whatever it asked before has been answered, or it would not have gone on.
+        let before = self.st.asks.len();
+        self.st.asks.retain(|a| a.project != project || a.window != window);
+        if self.st.asks.len() != before {
+            self.dirty |= topic::PILL;
+        }
+        if !t.phase.wanted(self.st.claude_tells) || self.quiet() {
+            return;
+        }
+        let front = t.inside.contains(&wins::pid(util::hwnd(self.st.active)));
+        if t.phase.waits() {
+            // A question can be announced a second time as one for permission.
+            let again = self.claude_asked.as_ref().is_some_and(|(p, at)| *p == project && at.elapsed() < Duration::from_secs(15));
+            self.claude_asked = Some((project.clone(), Instant::now()));
+            if again {
+                if before != self.st.asks.len() {
+                    self.st.asks.push(Ask { phase: t.phase, project, window });
+                }
+                return;
+            }
+        } else if front {
+            return;
+        }
+        // In front there is no telling when it has been answered, so it is only said.
+        if t.phase.waits() && !front {
+            let out = Instant::now() + RING;
+            self.st.ringing = Some(self.st.ringing.map_or(out, |t| t.max(out)));
+            crate::uia::announce(self, &format!("{project} {}", crate::views::bar::doing(t.phase)));
+            self.st.asks.push(Ask { phase: t.phase, project, window });
+            self.dirty |= topic::PILL;
+        } else {
+            let icon = self.st.window_icon(window);
+            self.notice(icon, &project, &format!("Claude Code · {}", crate::views::bar::doing(t.phase)), window.map_or(Act::None, Act::Window));
+        }
+    }
+    /// The user looks at this window, so what Claude Code asks in there has been seen.
+    pub fn seen(&mut self, h: isize) {
+        let before = self.st.asks.len();
+        self.st.asks.retain(|a| a.window != Some(h));
+        if self.st.asks.len() != before {
+            self.dirty |= topic::PILL;
         }
     }
     /// Say something for as long as the settings have messages stay, in the island at the top or else in the pill. An island that is hidden

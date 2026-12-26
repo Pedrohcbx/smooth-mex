@@ -138,11 +138,13 @@ impl List<'_, '_, '_> {
         }
     }
     fn pick(&mut self, title: &str, sub: &str, items: &[Pick]) {
-        let w = items.iter().map(|i| self.ui.p.measure(i.0, 12.5, 600)).fold(0.0, f32::max) + 26.0;
-        let w = (w * items.len() as f32).min((self.a.w - 2.0 * ROW_PAD) * 0.62);
+        self.choose(title, sub, items.iter().map(|(l, on, f)| (l.to_string(), *on, Act::Set(f.clone()))).collect());
+    }
+    fn choose(&mut self, title: &str, sub: &str, v: Vec<(String, bool, Act)>) {
+        let w = v.iter().map(|i| self.ui.p.measure(&i.0, 12.5, 600)).fold(0.0, f32::max) + 26.0;
+        let w = (w * v.len() as f32).min((self.a.w - 2.0 * ROW_PAD) * 0.62);
         let Some(q) = self.row(title, sub, w) else { return };
         let r = rect(q.right() - w, q.cy() - 17.0, w, 34.0);
-        let v: Vec<_> = items.iter().map(|(l, on, f)| (l.to_string(), *on, Act::Set(f.clone()))).collect();
         let from = self.ui.out.spots.len();
         self.ui.segments(r, &v);
         // Whoever cannot see the row hears which one it is.
@@ -449,6 +451,10 @@ fn rows(l: &mut List, p: Page) {
                 if st.found.t3.is_some() { tr("The pill tells, a click opens the thread") } else { tr("T3 Code is not on this computer") },
                 picks!(cfg.alerts.agents, alerts.agents; tr("Off") => Agents::Off, tr("When needed") => Agents::Needed, tr("Also when done") => Agents::All),
             );
+            l.section("Claude Code");
+            let to = |s: &str, a: Agents| (s.to_string(), st.claude_tells == a, Act::ClaudeTells(a));
+            l.choose(tr("Tell me"), tr("A click opens its window"), vec![to(tr("Off"), Agents::Off), to(tr("When needed"), Agents::Needed), to(tr("Also when done"), Agents::All)]);
+            l.note(tr("This adds hooks to the settings of Claude Code, and Off removes them. Smooth never reads the conversation."));
             l.section(tr("From other programs"));
             for id in &cfg.alerts.muted {
                 let k = id.clone();

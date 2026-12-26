@@ -91,6 +91,7 @@ fn main() {
                 let t = Instant::now();
                 println!("{:#?} in {:?}", s.top(4, false), t.elapsed());
             }
+            "parents" => println!("{:?}", util::started_from()),
             "clip" => println!(
                 "{}",
                 match clipboard::read(0) {

@@ -308,6 +308,14 @@ database of 1.2 GB), because T3 Code replaces the file when it tidies up, and on
 titles and states, never for messages. `core/agents.rs` decides what they mean, by the rules T3 Code applies itself. A database this does not
 understand is the same as none.
 
+Claude Code tells by itself, through its hooks (`core/claude.rs`). Its own settings file is the only place that says which: there is no second switch in
+`config.toml` that could disagree. A hook starts `smooth.exe --claude-hook <what>`, which sends the running copy one message with that word, the name of the folder and
+the processes it was started from, and ends. One of those processes has the window a click leads to. What Claude Code hands to the hook (the last answer is
+in there) is thrown away unread. The hooks are `async`, so Claude Code never waits for them, and the news of a permission comes some six seconds after the question,
+only if nobody has answered. A task that ends while its window is in front is not told about.
+The end is a notice for a moment. A question stays (`State::asks`) until its window comes to the front or is gone, Claude Code tells something new from there, or
+it is taken away; if the window is in front already, nobody could say when it is answered, so that too is a notice.
+
 Windows gives other programs the words of a notification but not its picture. That is in the original text, which Windows keeps in
 `wpndatabase.db`; it is opened read-only, with the SQLite that comes with Windows, and only when there is a new notification. If that ever stops working, the icon of the app
 is shown instead.

@@ -59,7 +59,8 @@ this pace. The numbers come from what other programs keep on your computer: [T3 
 (every account you use in it), Claude Code, Codex, or [any file or address of your own](#limits-from-anywhere).
 
 **Agents.** If you let several of them work in T3 Code, the pill can tell you when one is done, has a question or needs your
-permission, and a click opens that thread. Off until you switch it on under *Notifications*.
+permission, and a click opens that thread. It can do the same for Claude Code, where a click brings its window to the front. Both are off until you
+switch them on under *Notifications*.
 
 **Quick settings** hold Wi-Fi, Bluetooth, sound output, the microphone, the battery of headphones and controllers, a volume for every app, brightness (external monitors too), power
 mode, colour picker, night light, and the icons other programs keep in the notification area.
@@ -160,7 +161,9 @@ Web searches and links open in your browser.
 Login codes are found by looking at notifications on your computer. They are offered in the pill for a moment and never written down. The clipboard list, pictures included, is
 a folder on your computer and nothing else. It can be switched off, leaves out what password managers mark as private, forgets what is older than seven days
 (or 1, 30 or never) unless you keep it, and can be cleared at once. It is not encrypted. The addresses of your calendars are: only your Windows account can read them. AI plan limits come from files T3 Code and Codex keep on your computer and from the
-status line of Claude Code, which you can connect in the settings; Smooth never signs in anywhere for them. The pictures of
+status line of Claude Code, which you can connect in the settings; Smooth never signs in anywhere for them. If you let Claude Code tell you when it
+is done, Smooth adds hooks to its settings file, after making a copy of it, and *Off* takes them out again. A hook passes on what happened (done, a question,
+a permission, an error), the name of the folder and which window it is in, and nothing else. Nothing of it is written down. The pictures of
 people in notifications come from the list of notifications Windows keeps.
 
 ## Limits from anywhere

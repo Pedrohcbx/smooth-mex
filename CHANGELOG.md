@@ -6,6 +6,9 @@ Written for those who use Smooth: what they will notice, in plain words.
 
 ### New
 
+- Claude Code can tell you when it is done, asks something, needs your permission or stops with an error. The island at the top says so, also
+  without music, and a question waits there until you look. A click brings its window to the front. Switch it on under
+  *Settings → Notifications → Claude Code*; *Off* takes everything out of its settings again.
 - <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>M</kbd> switches the microphone off and on, for every app at once, and the island at the top tells which of the two it is, over a game or video as well. A sign next to
   the clock stays while it is off. There is a button in the quick settings, too, and *Settings → Shortcuts* has other keys, or none.
 - Connect headphones or a controller, and the island says so, with the battery if the device tells. The quick settings keep showing it.

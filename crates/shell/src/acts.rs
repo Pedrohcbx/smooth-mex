@@ -6,6 +6,7 @@ use crate::overlay::{grows_from, Slot};
 use crate::state::*;
 use crate::surface::{Poke, STEP};
 use crate::views::topic;
+use smooth_core::config::Agents;
 use smooth_core::date::Date;
 use smooth_core::edit::TextBox;
 use smooth_core::i18n::tr;
@@ -125,6 +126,11 @@ impl App {
                 }
             }
             Act::Window(h) => {
+                if self.st.notice.as_ref().is_some_and(|n| matches!(n.act, Act::Window(w) if w == h)) {
+                    self.st.notice = None;
+                    self.dirty |= topic::PILL;
+                }
+                self.seen(h);
                 self.close(false);
                 wins::activate(h);
             }
@@ -412,6 +418,24 @@ impl App {
                 }
                 self.st.claude_ready = crate::install::claude_ready();
                 self.dirty |= topic::VIEW | topic::LIMITS;
+            }
+            Act::AskDrop(i) => {
+                if i < self.st.asks.len() {
+                    self.st.asks.remove(i);
+                }
+                self.dirty |= topic::PILL;
+            }
+            Act::ClaudeTells(what) => {
+                match crate::install::claude_tell(what) {
+                    Ok(()) if what != Agents::Off => self.say("Claude Code", tr("Connected. It counts from the next session you start.")),
+                    Ok(()) => {}
+                    Err(e) => self.say(tr("That did not work"), &e),
+                }
+                self.st.claude_tells = crate::install::claude_tells();
+                if self.st.claude_tells == Agents::Off {
+                    self.st.asks.clear();
+                }
+                self.dirty |= topic::VIEW | topic::PILL;
             }
             Act::ColorPicker => {
                 self.close(false);
