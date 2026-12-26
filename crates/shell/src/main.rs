@@ -14,6 +14,7 @@ mod install;
 mod jobs;
 mod layout;
 mod overlay;
+mod phone;
 mod pick;
 mod render;
 mod search;

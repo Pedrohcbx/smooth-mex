@@ -30,6 +30,19 @@ clique em **Abrir** e, em **Ajustar janelas**, desmarque a opção que mostra os
 8. Com dois monitores, de preferência com escalas diferentes, encaixe em cada um.
 9. Arraste uma janela aberta como administrador, como o Gerenciador de Tarefas: ela fica onde foi solta, e a pílula explica.
 10. Desligue **Encaixar janelas** nas configurações: o painel não aparece mais.
+## Fase 6: iPhone
+
+O Sandbox **não** testa Bluetooth, Vincular ao Celular, Tailscale com o seu iPhone, suspender nem Wake-on-LAN. Nele, veja só se a seção *iPhone* abre e
+pede o Node.js. O resto é no seu PC, primeiro com `--try`, seguindo `docs/IPHONE.md`.
+
+1. Ligue **Let an iPhone in** com o Tailscale desligado: deve dizer que não está conectado. Ligue o Tailscale: em até um minuto aparece **Show code**.
+2. Pareie e rode o atalho *Testar*. Depois rode-o com o Wi-Fi do iPhone desligado, para ver fora da rede de casa.
+3. Envie duas vezes a mesma foto: a segunda vira `(2)`. Envie um vídeo grande. Busque um arquivo da pasta `To iPhone`.
+4. Mande um texto e busque outro. Copie uma imagem no PC e busque: deve dizer que não é um texto.
+5. Troque a música e mande a bateria: ela aparece em *Quick settings → Bluetooth*.
+6. Com **It may switch this PC off** desligado, peça para suspender: deve ser recusado. Ligue, salve tudo, peça para **suspender** e cancele no PC. Repita e cancele pelo iPhone.
+7. Clique em **Remove** e rode *Testar*: deve dizer que não está pareado. Abra **What it did** e confira que não há conteúdo.
+8. Com o Vincular ao Celular pareado, receba uma mensagem e veja a pílula. Rode `iphone-teste.exe avisos` e `iphone-teste.exe` e me mande o que aparecer.
 
 ## Aviso do Claude Code
 

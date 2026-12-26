@@ -1,12 +1,9 @@
 // Started by Smooth, which writes the name of a pipe and a key into our standard input.
 import net from "node:net";
 import { Companion } from "./companion.ts";
+import { IPhone } from "./integrations/iphone.ts";
 import { Test } from "./integrations/test.ts";
 import { format, isObject, Lines, parse } from "./protocol.ts";
-
-const all = {
-  test: () => new Test(),
-};
 
 process.stdin.setEncoding("utf8");
 let first = "";
@@ -16,6 +13,11 @@ for await (const part of process.stdin) {
 }
 const start: unknown = JSON.parse(first);
 if (!isObject(start) || typeof start["pipe"] !== "string" || typeof start["key"] !== "string") process.exit(2);
+const folder = typeof start["folder"] === "string" ? start["folder"] : "";
+const all = {
+  test: () => new Test(),
+  iphone: () => new IPhone(folder),
+};
 
 const pipe = net.connect(start["pipe"]);
 const companion = new Companion(all, m => pipe.write(format(m)));

@@ -45,6 +45,8 @@ Written for those who use Smooth: what they will notice, in plain words.
 - A companion in Node.js, for what will need a login or the network. For now it only says what time it is, to see that it works. It is off, it
   runs only while something needs it, and it needs Node.js 26 from its installer. *Settings → Weather and accounts → Companion*.
 - Layouts: keep several arrangements of the islands, each with a name, and change between them in *Settings → Bar* or by a right-click on the bar.
+- An iPhone can be let in, by its Shortcuts and your own Tailscale network: files and texts both ways, music, its battery, and with a permission of its
+  own lock, sleep, restart and shut down, with 30 seconds to cancel. The guide is `docs/IPHONE.md`.
 - Every group of islands can be smaller or larger than the rest, and what opens from it goes along. *Settings → Bar* has the choice.
 - Fit windows: drag one to the top of the screen, and shapes come out: halves, thirds, quarters. Let it go on a part, and it goes there. Windows has a
   panel like this of its own; *Settings → General* leads to where that is switched off, and has the switch for ours.

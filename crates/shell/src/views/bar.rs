@@ -136,6 +136,7 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
     let w = |s: &'static str| Some((tr(s).to_string(), Act::Toggle(What::Widget(i))));
     match i {
         Island::Pill => Some(match st.pill() {
+            Pill::Leaving(s) => (format!("{}. {}", leaving(s), tr("Cancel")), Act::Phone(PhoneAct::Stay)),
             Pill::Toast => {
                 let t = st.toast.as_ref()?;
                 (
@@ -143,6 +144,7 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
                     match &t.to {
                         To::Sender => Act::NoteOpen(t.note.id),
                         To::Thread(id) => Act::Agent(id.clone()),
+                        To::Folder(p) => Act::Url(p.clone()),
                     },
                 )
             }
@@ -956,9 +958,32 @@ fn live(f: &mut Flow, st: &State, l: &Live) {
         }
     }
 }
+fn leaving(s: Session) -> &'static str {
+    match s {
+        Session::Restart => tr("This PC restarts"),
+        Session::ShutDown => tr("This PC shuts down"),
+        _ => tr("This PC goes to sleep"),
+    }
+}
 fn pill(f: &mut Flow, st: &State) {
     let c = f.c;
     match st.pill() {
+        Pill::Leaving(s) => {
+            let left = st.leaving.map_or(0, |l| l.at.saturating_duration_since(std::time::Instant::now()).as_secs_f32().ceil() as u32);
+            f.gap(18.0);
+            f.icon(g::POWER, 15.0, c.warn);
+            f.gap(10.0);
+            f.text(leaving(s), 13.5, 600, c.text);
+            f.gap(8.0);
+            f.sized(&format!("{left} s"), "88 s", 13.0, 400, c.dim);
+            f.gap(12.0);
+            let label = tr("Cancel");
+            let w = f.sh.measure(label, 13.0, 600, None).0.ceil() + 28.0;
+            f.add(w, |ui, r| {
+                ui.button(r.center(w, 30.0), None, label, Kind::Primary, Act::Phone(PhoneAct::Stay));
+            });
+            f.gap(9.0);
+        }
         Pill::Idle => {
             f.gap(18.0);
             f.add(8.0, |ui, r| ui.p.circle(r.cx(), r.cy(), 3.5, c.accent));

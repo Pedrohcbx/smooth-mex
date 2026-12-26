@@ -1,6 +1,7 @@
 # Companheiro em Node.js: desenho e protocolo
 
-Desenho da fase 4. O canal, a integração de teste e o servidor para o Claude (`docs/CLAUDE-MCP.md`) existem.
+Desenho da fase 4. O canal, a integração de teste, o iPhone (`docs/IPHONE.md`)
+e o servidor para o Claude (`docs/CLAUDE-MCP.md`) existem.
 
 O companheiro é um processo separado, em TypeScript, para o que precisa de internet, login ou rede: Spotify, iPhone, MCP. O Smooth continua
 pequeno e funciona inteiro sem ele.
@@ -29,14 +30,14 @@ programa poderia colocar um `node.exe` falso. Um Node instalado pelo nvm em outr
 - Se cair, o Smooth mostra "desconectado" e tenta de novo após 1, 5 e 30 segundos. Na quarta queda em dez minutos, para e espera um clique.
 - Parado, usa por volta de 45 MB de memória e nenhum processador. É o preço de um processo Node.
 
-Ele roda com o modelo de permissões do Node: lê só a própria pasta, não escreve em disco, não abre programas e não carrega módulos nativos. A rede fica
+Ele roda com o modelo de permissões do Node: lê só a própria pasta, não escreve em disco (com o iPhone ligado, só na pasta dos arquivos dele), não abre programas e não carrega módulos nativos. A rede fica
 liberada, porque o pipe também conta como rede para o Node. É um cinto de segurança contra erro nosso; não protege de código malicioso.
 
 ## O pipe
 
 1. O Smooth cria `\\.\pipe\smooth-<128 bits aleatórios>`, novo a cada início, com uma única instância e recusando conexões de outros computadores.
 2. A permissão do pipe é só do seu usuário do Windows.
-3. O nome e uma chave de uso único vão ao companheiro pela entrada padrão. Na linha de comando, outros programas poderiam ler.
+3. O nome, uma chave de uso único e a pasta em que ele pode escrever vão ao companheiro pela entrada padrão. Na linha de comando, outros programas poderiam ler.
 4. Quando alguém conecta, o Smooth confere se o número do processo é o do Node que ele abriu, e se a chave está certa. Senão, desconecta.
 
 Isso impede outros usuários e enganos. Um programa malicioso já rodando no seu usuário continua sendo capaz de muita coisa, com ou sem o pipe.

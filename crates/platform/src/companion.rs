@@ -133,8 +133,8 @@ pub struct Companion {
 }
 unsafe impl Send for Companion {}
 impl Companion {
-    /// Start it and wait until it is connected. Not for the thread of the interface.
-    pub fn start(node: &Path, dir: &Path) -> std::result::Result<Companion, Fail> {
+    /// Start it and wait until it is connected. Not for the thread of the interface. `folder`: the one it may also write to.
+    pub fn start(node: &Path, dir: &Path, folder: Option<&Path>) -> std::result::Result<Companion, Fail> {
         let main = dir.join("src").join("main.ts");
         if !main.is_file() {
             return Err(Fail::NoFiles);
@@ -146,8 +146,13 @@ impl Companion {
         limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
         unsafe { SetInformationJobObject(*job, JobObjectExtendedLimitInformation, (&raw const limits).cast(), size_of_val(&limits) as u32)? };
         let mut c = Command::new(node);
-        // It reads its own folder, and that is all: nothing is written, nothing started. The pipe counts as network.
-        c.arg("--permission").arg("--allow-net").arg(format!("--allow-fs-read={}", dir.join("*").display())).arg("--no-warnings").arg(&main);
+        // It reads its own folder, and that is all: nothing is written, but for that one folder, and nothing started. The pipe counts as network.
+        c.arg("--permission").arg("--allow-net").arg(format!("--allow-fs-read={}", dir.join("*").display()));
+        if let Some(f) = folder {
+            let all = f.join("*");
+            c.arg(format!("--allow-fs-read={}", all.display())).arg(format!("--allow-fs-write={}", all.display()));
+        }
+        c.arg("--no-warnings").arg(&main);
         // Variables such as NODE_OPTIONS would change what it does.
         c.env_clear().envs(["SystemRoot", "TEMP"].iter().filter_map(|k| Some((k, std::env::var_os(k)?))));
         c.current_dir(dir).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).creation_flags(CREATE_NO_WINDOW.0);
@@ -160,7 +165,7 @@ impl Companion {
             return Err(e.into());
         }
         // Not in the command line, where every program can read it.
-        let first = format!("{{\"pipe\":\"{}\",\"key\":\"{}\"}}\n", name.replace('\\', r"\\"), me.key);
+        let first = smooth_core::companion::greeting(&name, &me.key, folder.and_then(Path::to_str));
         let told = me.child.stdin.take().is_some_and(|mut i| i.write_all(first.as_bytes()).is_ok());
         let there = told && me.pipe.run(10_000, Some(process), |o| unsafe { ConnectNamedPipe(*me.pipe.0, Some(o)) }).is_some();
         if !there {
@@ -221,9 +226,9 @@ mod tests {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join(r"..\..\companion").canonicalize().unwrap();
         // The long form of a path that Windows gives here is not what Node.js expects.
         let dir = PathBuf::from(dir.to_string_lossy().trim_start_matches(r"\\?\"));
-        assert_eq!(Companion::start(Path::new("node"), &dir.join("nowhere")).err(), Some(Fail::NoFiles));
+        assert_eq!(Companion::start(Path::new("node"), &dir.join("nowhere"), None).err(), Some(Fail::NoFiles));
         let Some(node) = std::env::var_os("SMOOTH_NODE") else { return };
-        let mut c = Companion::start(Path::new(&node), &dir).unwrap();
+        let mut c = Companion::start(Path::new(&node), &dir, Some(&std::env::temp_dir())).unwrap();
         let mut lines = Lines::default();
         let mut next = |c: &Companion| {
             let mut b = [0; 4096];
@@ -241,7 +246,7 @@ mod tests {
         assert_eq!(next(&c), FromNode::State { name: "test".into(), state: Phase::Off, code: None });
         assert_eq!(c.over(5000), Some(0));
         // And one that is not asked nicely.
-        let c = Companion::start(Path::new(&node), &dir).unwrap();
+        let c = Companion::start(Path::new(&node), &dir, None).unwrap();
         let p = unsafe { Owned::new(OpenProcess(PROCESS_SYNCHRONIZE, false, c.id()).unwrap()) };
         drop(c);
         assert_eq!(unsafe { WaitForSingleObject(*p, 5000) }, WAIT_OBJECT_0);

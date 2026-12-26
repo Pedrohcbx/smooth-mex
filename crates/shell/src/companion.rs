@@ -37,9 +37,9 @@ pub enum News {
     Failed(String, String),
 }
 pub enum Cmd {
-    /// The integrations that are switched on.
-    Want(Vec<String>),
-    Act(String, String),
+    /// The integrations that are switched on, and the folder they may write to.
+    Want(Vec<String>, Option<PathBuf>),
+    Act(String, String, Map<String, Value>),
     Retry,
     Line(u32, Vec<u8>),
     Gone(u32),
@@ -49,7 +49,7 @@ const PATIENCE: Duration = Duration::from_secs(10);
 
 pub fn start(link: &Link) -> Sender<Cmd> {
     let (tx, rx) = channel();
-    let me = Keeper { link: link.clone(), tx: tx.clone(), on: vec![], live: None, falls: Falls::default(), again: None, turn: 0, since: Instant::now() };
+    let me = Keeper { link: link.clone(), tx: tx.clone(), on: vec![], folder: None, live: None, falls: Falls::default(), again: None, turn: 0, since: Instant::now() };
     thread("companion", move || me.run(rx));
     tx
 }
@@ -65,6 +65,7 @@ struct Keeper {
     link: Link,
     tx: Sender<Cmd>,
     on: Vec<String>,
+    folder: Option<PathBuf>,
     live: Option<Live>,
     falls: Falls,
     again: Option<Instant>,
@@ -93,17 +94,24 @@ impl Keeper {
     }
     fn take(&mut self, c: Cmd) {
         match c {
-            Cmd::Want(on) => self.want(on),
+            Cmd::Want(on, folder) => {
+                // Its rights are given to it when it starts, and cannot be changed afterwards.
+                if self.folder != folder {
+                    self.folder = folder;
+                    self.end(true);
+                }
+                self.want(on);
+            }
             Cmd::Retry => {
                 self.falls.forget();
                 self.open();
             }
-            Cmd::Act(name, action) => match &mut self.live {
+            Cmd::Act(name, action, args) => match &mut self.live {
                 Some(l) if l.welcome => {
                     l.next += 1;
                     let id = l.next;
                     l.waits.insert(id, (Instant::now() + PATIENCE, Some(name.clone())));
-                    self.send(&ToNode::Action { id, name, action, args: Map::new() });
+                    self.send(&ToNode::Action { id, name, action, args });
                 }
                 _ => self.say(News::Failed(name, "no-answer".into())),
             },
@@ -142,7 +150,7 @@ impl Keeper {
         }
         self.say(News::Mate(Mate::Starting));
         let dir = std::env::current_exe().unwrap_or_default().with_file_name("companion");
-        match node().ok_or(Fail::NoNode).and_then(|n| Companion::start(&n, &dir)) {
+        match node().ok_or(Fail::NoNode).and_then(|n| Companion::start(&n, &dir, self.folder.as_deref())) {
             Ok(c) => {
                 self.turn += 1;
                 let (pipe, tx, turn, since) = (c.pipe.clone(), self.tx.clone(), self.turn, self.since);
