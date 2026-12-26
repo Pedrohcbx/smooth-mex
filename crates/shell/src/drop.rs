@@ -17,6 +17,7 @@ struct Target {
     win: isize,
     /// Whether there is anything we can keep in what is being dragged.
     good: Cell<bool>,
+    files: Cell<bool>,
     /// Draws the dragged picture under the pointer, as Explorer does.
     helper: Option<IDropTargetHelper>,
 }
@@ -62,13 +63,14 @@ impl IDropTarget_Impl for Target_Impl {
         unsafe {
             let ok = !crate::take::OURS.load(Relaxed) && d.as_ref().is_some_and(|d| [CF_HDROP, CF_UNICODETEXT].iter().any(|f| d.QueryGetData(&format(*f)).is_ok()));
             self.good.set(ok);
+            self.files.set(d.as_ref().is_some_and(|d| d.QueryGetData(&format(CF_HDROP)).is_ok()));
             *out = self.effect();
             if let (Some(h), Some(d)) = (&self.helper, d.as_ref()) {
                 let _ = h.DragEnter(hwnd(self.win), d, &POINT { x: pt.x, y: pt.y }, self.effect());
             }
         }
         if self.good.get() {
-            push(Ev::Drag(self.win, Some(self.over(pt))));
+            push(Ev::Drag(self.win, Some(self.over(pt)), self.files.get()));
         }
         Ok(())
     }
@@ -80,7 +82,7 @@ impl IDropTarget_Impl for Target_Impl {
             }
         }
         if self.good.get() {
-            push(Ev::Drag(self.win, Some(self.over(pt))));
+            push(Ev::Drag(self.win, Some(self.over(pt)), self.files.get()));
         }
         Ok(())
     }
@@ -91,7 +93,7 @@ impl IDropTarget_Impl for Target_Impl {
             }
         }
         if self.good.get() {
-            push(Ev::Drag(self.win, None));
+            push(Ev::Drag(self.win, None, self.files.get()));
         }
         Ok(())
     }
@@ -115,7 +117,7 @@ impl IDropTarget_Impl for Target_Impl {
 pub fn accept(win: isize) {
     unsafe {
         let helper = CoCreateInstance(&CLSID_DragDropHelper, None, CLSCTX_INPROC_SERVER).ok();
-        let t: IDropTarget = Target { win, good: Cell::new(false), helper }.into();
+        let t: IDropTarget = Target { win, good: Cell::new(false), files: Cell::new(false), helper }.into();
         let _ = RegisterDragDrop(hwnd(win), &t);
     }
 }

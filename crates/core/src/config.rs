@@ -1,6 +1,7 @@
 //! Settings. One TOML file; anything missing or wrong falls back to its default.
 use crate::color::Color;
 use crate::feeds::Town;
+use crate::shortcut::Shortcut;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -180,7 +181,24 @@ pub struct Config {
     pub watch: crate::watch::Rules,
     pub games: Games,
     pub feeds: Feeds,
+    pub companion: Companion,
     pub ai: Ai,
+}
+
+/// What the Node.js companion does. All of it is off until somebody switches it on.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Companion {
+    /// Says what time it is, to see whether the companion works.
+    pub test: bool,
+    /// Write down how the computer is doing, for Claude to read. Claude starts the companion itself for this.
+    pub claude: bool,
+}
+impl Companion {
+    /// The names of what is switched on.
+    pub fn on(&self) -> Vec<String> {
+        [(self.test, "test")].iter().filter(|x| x.0).map(|x| x.1.to_string()).collect()
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -195,6 +213,8 @@ pub struct General {
     pub media_keys: bool,
     /// Win+V opens our list of copied things.
     pub clips_key: bool,
+    /// Switches the microphone off and on, as `shortcut` writes it; empty for none.
+    pub mic_key: String,
     pub clock: Clock,
     pub week_starts_monday: bool,
     pub welcomed: bool,
@@ -281,6 +301,8 @@ pub struct Alerts {
     pub agents: Agents,
     /// Screenshots wait in the pill for a moment, to be dragged somewhere.
     pub shots: bool,
+    /// Headphones and controllers say hello on the island, with their battery.
+    pub gear: bool,
     /// With nothing else to tell, the pill shows what comes later today.
     pub later: bool,
     /// Or that rain is on its way.
@@ -304,6 +326,8 @@ pub struct Feeds {
     pub clipboard: bool,
     /// After how many days a copied thing is forgotten, unless it is pinned. 0: never.
     pub clipboard_days: u32,
+    /// The client id of the user's own app at Spotify. The sign-in itself is in a file of its own, sealed.
+    pub spotify: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -322,6 +346,7 @@ pub struct Ai {
     pub accounts: BTreeMap<String, Seat>,
 }
 
+const MIC_KEY: &str = "Ctrl+Alt+M";
 impl Default for General {
     fn default() -> Self {
         Self {
@@ -333,6 +358,7 @@ impl Default for General {
             alt_tab: true,
             media_keys: true,
             clips_key: true,
+            mic_key: MIC_KEY.into(),
             clock: Clock::Auto,
             week_starts_monday: true,
             welcomed: false,
@@ -636,7 +662,7 @@ impl Default for SearchCfg {
 }
 impl Default for Alerts {
     fn default() -> Self {
-        Self { do_not_disturb: false, in_pill: true, codes: true, seconds: 6, agents: Agents::Off, shots: true, later: true, rain: true, muted: vec![] }
+        Self { do_not_disturb: false, in_pill: true, codes: true, seconds: 6, agents: Agents::Off, shots: true, gear: true, later: true, rain: true, muted: vec![] }
     }
 }
 impl Default for Games {
@@ -646,7 +672,7 @@ impl Default for Games {
 }
 impl Default for Feeds {
     fn default() -> Self {
-        Self { github: String::new(), calendars: vec![], clipboard: true, clipboard_days: 7 }
+        Self { github: String::new(), calendars: vec![], clipboard: true, clipboard_days: 7, spotify: String::new() }
     }
 }
 
@@ -682,6 +708,7 @@ impl Config {
             watch: section(&t, "watch"),
             games: section(&t, "games"),
             feeds: section(&t, "feeds"),
+            companion: section(&t, "companion"),
             ai: section(&t, "ai"),
         };
         if let Some(bar) = t.get("bar").and_then(|b| b.as_table()) {
@@ -721,6 +748,12 @@ impl Config {
         self.look.tint = if self.look.tint.is_finite() { self.look.tint.clamp(0.3, 0.95) } else { 0.62 };
         if !self.look.accent.is_empty() && Color::parse(&self.look.accent).is_none() {
             self.look.accent.clear();
+        }
+        if !crate::spotify::is_client(&self.feeds.spotify) {
+            self.feeds.spotify.clear();
+        }
+        if !self.general.mic_key.is_empty() {
+            self.general.mic_key = Shortcut::parse(&self.general.mic_key).map_or(MIC_KEY.into(), |k| k.to_string());
         }
         self.watch.repair();
         self.alerts.seconds = self.alerts.seconds.clamp(2, 60);
@@ -1013,6 +1046,20 @@ mod tests {
         let copy = p.with_extension("broken.toml");
         assert_eq!(std::fs::read_to_string(&copy).unwrap(), "[look\ntint = 0.5");
         let _ = (std::fs::remove_file(p), std::fs::remove_file(copy));
+    }
+    #[test]
+    fn only_a_client_id_stays() {
+        let id = "0123456789abcdef0123456789abcdef";
+        let at = |s: &str| Config::parse(&format!("[feeds]\nspotify = \"{s}\"\n")).feeds.spotify;
+        assert_eq!((at(id).as_str(), at("a password").as_str()), (id, ""));
+    }
+    #[test]
+    fn the_key_for_the_microphone() {
+        let key = |s: &str| Config::parse(s).general.mic_key;
+        assert_eq!((key(""), key("[general]\nmic_key = \"\"\n")), ("Ctrl+Alt+M".into(), String::new()));
+        assert_eq!(key("[general]\nmic_key = \"shift+ctrl+f9\"\n"), "Ctrl+Shift+F9");
+        // Ctrl+C would be gone from every program.
+        assert_eq!(key("[general]\nmic_key = \"Ctrl+C\"\n"), "Ctrl+Alt+M");
     }
     #[test]
     fn values_are_clamped() {

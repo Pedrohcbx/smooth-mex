@@ -5,6 +5,7 @@ pub mod home;
 pub mod menu;
 pub mod quick;
 pub mod settings;
+pub mod shelf;
 pub mod start;
 pub mod switcher;
 pub mod welcome;
@@ -54,6 +55,7 @@ pub fn title(st: &State, w: &What) -> String {
         What::Code => tr("Login code").into(),
         What::Clips => tr("Clipboard").into(),
         What::Shot => tr("Screenshot").into(),
+        What::Shelf(_) => tr("Shelf").into(),
         What::Quick(_) => tr("Quick settings").into(),
         What::Weather => tr("Weather").into(),
         What::Windows(id) => st.app_name(id),
@@ -76,7 +78,7 @@ pub fn topics(w: &What) -> u32 {
     use topic::*;
     match w {
         What::Island(I::Pill) => PILL | MEDIA | TIMER | NOTES | ICONS | AGENDA | CLOCK | SOUND | LISTS | WEATHER,
-        What::Island(I::Music) => MEDIA | ICONS | PILL | TIMER | AGENDA | CLOCK | WEATHER,
+        What::Island(I::Music) => LISTS | MEDIA | ICONS | PILL | TIMER | AGENDA | CLOCK | WEATHER,
         What::Music => MEDIA | ICONS | SOUND | PILL | TIMER | AGENDA | CLOCK | EDIT,
         What::Island(I::Status) => CLOCK | NET | SOUND | POWER | WEATHER | PRIVACY | RELEASES,
         What::Island(I::Apps) | What::Widget(I::Apps) => APPS | ICONS,
@@ -94,6 +96,7 @@ pub fn topics(w: &What) -> u32 {
         What::Code => PILL | VIEW,
         What::Clips => LISTS | ICONS | EDIT | VIEW | CLOCK,
         What::Shot => PILL | LISTS | ICONS | VIEW,
+        What::Shelf(_) => LISTS | ICONS | VIEW,
         What::Switcher => VIEW | ICONS | EDIT,
         What::Quick(_) => SOUND | NET | POWER | TRAY | ICONS | VIEW | EDIT | TIMER,
         What::Weather => WEATHER,
@@ -137,6 +140,7 @@ fn live(st: &State, l: &Live) -> String {
     match l {
         Live::Notice => format!("n{}", st.notice.as_ref().map_or(String::new(), |n| format!("{}{}", n.title, n.body))),
         Live::Reminder(i) => format!("r{:?}", st.own.get(*i)),
+        Live::Ask => format!("a{:?}", st.asks),
         l => format!("{l:?}"),
     }
 }
@@ -180,6 +184,7 @@ pub fn size(st: &State, sh: &Shared, ctx: Ctx, w: &What) -> (f32, f32) {
         What::Code => bar::CODE_SIZE,
         What::Clips => clips::size(ctx),
         What::Shot => clips::shot_size(st),
+        What::Shelf(_) => shelf::size(st, ctx),
         What::Switcher => switcher::size(st, ctx),
         What::Quick(q) => quick::size(st, ctx, *q),
         What::Widget(_) | What::Weather | What::Windows(_) => widgets::size(st, ctx, w),
@@ -221,6 +226,7 @@ pub fn draw(ui: &mut Ui, w: &What) {
         What::Code => bar::code(ui),
         What::Clips => clips::draw(ui),
         What::Shot => clips::shot(ui),
+        What::Shelf(_) => shelf::draw(ui),
         What::Switcher => switcher::draw(ui),
         What::Quick(q) => quick::draw(ui, *q),
         What::Widget(_) | What::Weather | What::Windows(_) | What::Carried(_) => widgets::draw(ui, w),
@@ -244,6 +250,7 @@ pub fn body(ui: &mut Ui, w: &What) {
         What::Home => home::body(ui),
         What::Start => start::body(ui),
         What::Clips => clips::body(ui),
+        What::Shelf(_) => shelf::body(ui),
         What::Quick(q) => quick::body(ui, *q),
         What::Settings(p) => settings::body(ui, *p),
         What::Widget(_) | What::Weather | What::Windows(_) => widgets::body(ui, w),

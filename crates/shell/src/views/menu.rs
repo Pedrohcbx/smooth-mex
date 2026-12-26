@@ -3,6 +3,7 @@ use crate::search;
 use crate::state::*;
 use crate::ui::*;
 use smooth_compose::painter::Shared;
+use smooth_core::config::Island;
 use smooth_core::i18n::tr;
 use smooth_core::rect;
 use smooth_core::removal::{self, Remove};
@@ -122,6 +123,16 @@ fn items(st: &State, m: &Menu) -> Vec<Option<Item>> {
             if !v.is_empty() {
                 v.push(None);
             }
+            if which == Island::Music && st.sound.devices.len() > 1 {
+                // Where the music comes out, one click from the music.
+                for d in &st.sound.devices {
+                    let on = d.id == st.sound.device;
+                    let kind = if d.headphones { g::HEADPHONES } else { g::SPEAKER };
+                    v.push(i(if on { g::CHECK } else { kind }, &d.name, Act::Output(d.id.clone())));
+                }
+                v.push(i(g::SETTINGS, tr("Sound settings of Windows"), Act::Url("ms-settings:sound".into())));
+                v.push(None);
+            }
             v.extend(items(st, &Menu::Bar));
             v
         }
@@ -178,6 +189,20 @@ fn items(st: &State, m: &Menu) -> Vec<Option<Item>> {
         Menu::StashClear => {
             let first = Item { glyph: QUESTION, label: clear().into(), act: Act::None, bad: false, on: None };
             vec![Some(first), None, bad(g::DELETE, tr("Clear everything"), Act::StashClear), i(g::CLOSE, tr("Cancel"), Act::None)]
+        }
+        Menu::Shelved(id) => {
+            let Some(f) = st.shelf.get(*id) else { return vec![] };
+            let mut v = vec![];
+            if !f.gone {
+                v.push(i(g::COPY, tr("Copy"), Act::ShelfCopy(Some(*id))));
+                v.push(i(g::WINDOW, tr("Open"), Act::Url(f.path.clone())));
+                v.push(i(g::FOLDER, tr("Show in folder"), Act::Reveal(f.path.clone())));
+            }
+            v.push(i(g::LINK, tr("Copy the path"), Act::Copy(f.path.clone())));
+            v.push(None);
+            // The file itself stays, so this is not the red one.
+            v.push(i(g::CLOSE, tr("Take off the shelf"), Act::ShelfRemove(*id)));
+            v
         }
         Menu::Stash(id) => {
             let Some(x) = st.stash.items.iter().find(|i| i.id == *id) else { return vec![] };
