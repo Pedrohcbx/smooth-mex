@@ -66,6 +66,8 @@ pub enum Menu {
     Bar,
     /// The same, with what can be done with that island.
     Island(Island),
+    /// The apps that have something to play.
+    Player,
     Power,
     Stash(u64),
     /// Asks before the whole list goes.

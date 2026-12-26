@@ -1,4 +1,28 @@
-//! Which sound belongs to the app that plays.
+//! The app that plays: which one is shown, how it repeats, and which sound is its own.
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Repeat {
+    Off,
+    All,
+    One,
+}
+impl Repeat {
+    /// What a click changes it to, in the order players use themselves.
+    pub fn next(self) -> Repeat {
+        match self {
+            Repeat::Off => Repeat::All,
+            Repeat::All => Repeat::One,
+            Repeat::One => Repeat::Off,
+        }
+    }
+}
+
+/// Which of `apps` to show: the chosen one while it is there, else the one Windows calls the current one. `idle` is a chosen app that has
+/// nothing to show at the moment. Another one takes its place, or the island would be gone with the way to choose.
+pub fn shown(apps: &[String], picked: Option<&str>, idle: Option<&str>, current: Option<&str>) -> Option<usize> {
+    let find = |a: Option<&str>| a.filter(|a| Some(*a) != idle).and_then(|a| apps.iter().position(|x| x == a));
+    find(picked).or_else(|| find(current)).or_else(|| apps.iter().position(|a| Some(a.as_str()) != idle)).or(if apps.is_empty() { None } else { Some(0) })
+}
 
 /// Windows names a player by its app id, and a sound by the program it comes from. `app` is that id, `target` the program behind the
 /// app's shortcut if it is known, and `exes` are the paths of the programs with a sound. Without a match there is none: turning down
@@ -39,6 +63,28 @@ mod tests {
     const FIREFOX: &str = r"C:\Program Files\Mozilla Firefox\firefox.exe";
     const GAME: &str = r"D:\Games\Game.exe";
 
+    #[test]
+    fn repeating_goes_around() {
+        let mut r = Repeat::Off;
+        let seen = [(); 3].map(|_| {
+            r = r.next();
+            r
+        });
+        assert_eq!(seen, [Repeat::All, Repeat::One, Repeat::Off]);
+    }
+    #[test]
+    fn the_chosen_app_is_shown_while_it_can_be() {
+        let apps = ["Spotify.exe", "MSEdge", "vlc.exe"].map(String::from);
+        let at = |picked, idle, current| shown(&apps, picked, idle, current);
+        assert_eq!(at(None, None, Some("MSEdge")), Some(1), "without a choice it is up to Windows");
+        assert_eq!(at(Some("Spotify.exe"), None, Some("MSEdge")), Some(0));
+        assert_eq!(at(Some("gone.exe"), None, Some("MSEdge")), Some(1));
+        // Chosen, but with nothing to show.
+        assert_eq!(at(Some("Spotify.exe"), Some("Spotify.exe"), Some("MSEdge")), Some(1));
+        assert_eq!(at(Some("Spotify.exe"), Some("Spotify.exe"), Some("Spotify.exe")), Some(1));
+        assert_eq!(shown(&apps[..1], Some("Spotify.exe"), Some("Spotify.exe"), None), Some(0));
+        assert_eq!(shown(&[], Some("Spotify.exe"), None, Some("MSEdge")), None);
+    }
     #[test]
     fn spotify_from_its_site_and_from_the_store() {
         assert_eq!(sound_of("Spotify.exe", "", &["", GAME, DESKTOP]), Some(2));

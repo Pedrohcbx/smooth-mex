@@ -153,6 +153,16 @@ Só depois de tudo acima. Salve seu trabalho e deixe o `RECUPERAR.md` aberto no 
 5. Com a ilha aberta, mude o Spotify no misturador do Windows: a barra acompanha em cerca de um segundo.
 6. Toque um vídeo no navegador e troque de player na ilha: a barra passa a ser a do navegador.
 
+# Aleatório, repetir, escolher o app e cor da capa
+
+1. Toque uma lista no Spotify e abra a ilha de música. Aleatório fica à esquerda dos botões e repetir à direita. Se não aparecerem, o app não informou ao Windows que aceita.
+2. Clique em aleatório: o botão ganha cor e um ponto, e o Spotify muda junto. Mude no Spotify: a ilha acompanha.
+3. Clique em repetir três vezes: tudo, esta música, desligado.
+4. Toque também um vídeo no navegador. No canto do player aparece o ícone do app; clique e escolha o outro. A ilha fica nele, mesmo que o outro toque.
+5. Escolha **O que estiver tocando**: a ilha volta a seguir o Windows.
+6. Com o Spotify escolhido, feche o Spotify: a ilha passa para o navegador, sem sumir.
+7. Clique com o botão direito na ilha de música e desmarque **Cor da capa do álbum**: ondas, barra e fundo do player passam para a cor de destaque. Marque de novo.
+
 # Atualizador
 
 **Depois de instalar:** rode `.\smooth.exe --install`, espere 20 segundos e procure **smooth** no Iniciar. **Smooth** e **Atualizar Smooth** devem
