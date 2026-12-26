@@ -165,7 +165,7 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
             let on = st.live_on_top().and_then(|l| Some((told(st, &l)?, l)));
             if st.track.is_none() && on.as_ref().is_none_or(|o| !o.1.alone()) {
                 // Whatever it says, there is one way to everything it has.
-                return st.cfg.bar.on_top().then(|| (on.map_or(tr("Open the island").into(), |o| o.0 .0), Act::Toggle(What::Music)));
+                return Some((on.map_or(tr("Open the island").into(), |o| o.0 .0), Act::Toggle(What::Music)));
             }
             let (Some(song), true) = (song(st), on.as_ref().is_none_or(|o| !o.1.alone())) else {
                 // The panel opens where the island is.

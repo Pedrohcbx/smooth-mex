@@ -87,6 +87,9 @@ Se o Defender acusar algo, pare e guarde o nome da detecção.
 
 ## Recursos sempre à vista na ilha do topo
 
+Antes de tudo, saia do Smooth que já está aberto: botão direito na barra e **Sair**. Com um aberto, o novo não abre, só mostra as configurações do
+antigo. No canto de *Configurações*, ao lado da versão, aparece o código da compilação, para saber qual está rodando.
+
 1. Feche tudo que toca música. A ilha continua no topo, com pequenos sinais: timer, lembrete, prateleira, microfone, saída de som e o clima, se houver cidade.
 2. Clique nela. De cima para baixo: **Nada tocando**, timer e foco, o campo de lembrete, o próximo compromisso (ou **Nada mais hoje**) e oito blocos:
    prateleira, microfone, saída de som, fone ou controle, clima, placa de vídeo, Claude Code e Spotify. Nada fica cortado.

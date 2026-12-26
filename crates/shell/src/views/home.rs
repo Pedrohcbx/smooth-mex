@@ -127,9 +127,8 @@ pub fn draw(ui: &mut Ui) {
 pub fn player_size(st: &State, ctx: Ctx) -> (f32, f32) {
     let music = st.track.as_ref().map(|_| media_height(st));
     let more = extras(st);
-    let w = if more.is_empty() { 400.0 } else { 440.0 };
     let h = music.into_iter().chain(more.iter().map(Extra::height)).map(|h| h + 8.0).sum::<f32>() + 12.0;
-    (w, h.min(ctx.h - 24.0))
+    (440.0, h.min(ctx.h - 24.0))
 }
 pub fn player(ui: &mut Ui) {
     let mut a = ui.p.area().inset(10.0, 10.0);
@@ -150,7 +149,7 @@ pub fn player(ui: &mut Ui) {
         a.cut_top(8.0);
     }
 }
-/// What the island at the top shows below the music once it is open. All of it is always there, apart from a reminder that waits.
+/// What the island shows below the music once it is open, wherever it stands. All of it is always there, apart from a reminder that waits.
 enum Extra {
     /// In place of the player.
     Quiet,
@@ -172,9 +171,6 @@ impl Extra {
     }
 }
 fn extras(st: &State) -> Vec<Extra> {
-    if !st.cfg.bar.on_top() {
-        return vec![];
-    }
     let mut v = vec![];
     v.extend(st.track.is_none().then_some(Extra::Quiet));
     v.extend(remind::waiting(&st.own, st.now).map(Extra::Reminder));
