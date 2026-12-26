@@ -163,6 +163,7 @@ pub fn start(post: Post<Sound>) -> Sender<Cmd> {
         // Taken from the queue, but not yet its turn.
         let mut kept = None;
         loop {
+            let mut failed = false;
             let current = e.GetDefaultAudioEndpoint(eRender, eMultimedia).ok();
             let id = current.as_ref().and_then(|d| d.GetId().ok()).map(take).unwrap_or_default();
             if open.as_ref().map_or("", |o| o.2.as_str()) != id {
@@ -208,10 +209,12 @@ pub fn start(post: Post<Sound>) -> Sender<Cmd> {
             }
             match &next {
                 Cmd::Device(id) => {
+                    // Not documented by Microsoft, so a new Windows may do without it.
+                    failed = true;
                     if let Ok(p) = CoCreateInstance::<_, IPolicyConfig>(&POLICY, None, CLSCTX_ALL) {
                         let id = HSTRING::from(id);
                         for role in [eConsole, eMultimedia, eCommunications] {
-                            let _ = p.SetDefaultEndpoint(PCWSTR(id.as_ptr()), role).ok();
+                            failed &= p.SetDefaultEndpoint(PCWSTR(id.as_ptr()), role).is_err();
                         }
                     }
                 }
@@ -225,7 +228,8 @@ pub fn start(post: Post<Sound>) -> Sender<Cmd> {
                 // While nobody looks, the last list is kept, so that the next look starts with it.
                 now.sessions = if watch { sessions(d) } else { last.sessions.clone() };
             }
-            if now != last {
+            // The interface shows the new output already; if that did not work, it has to hear so.
+            if now != last || failed {
                 last = now.clone();
                 post(now);
             }
