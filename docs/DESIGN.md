@@ -287,6 +287,27 @@ Windows gives other programs the words of a notification but not its picture. Th
 `wpndatabase.db`; it is opened read-only, with the SQLite that comes with Windows, and only when there is a new notification. If that ever stops working, the icon of the app
 is shown instead.
 
+## What goes on
+
+`State::live` names the one thing that goes on (`Live`), the first of its list that applies. Its place is the island at the top (`Island::Music` in the
+code, since the music was there first), or the pill if that island is off, tucked away, or not alone at the top (`Bar::on_top`). It is never in both.
+
+A new kind needs a variant of `Live`, its rank in `State::live`, and what it looks like in `views/bar.rs`: on its own (`live`), next to the
+music (`beside`) and in words (`told`). If it has to have the island to itself, `Live::alone` says so. For something to say once there is no
+need for that: `App::notice` takes a picture, two lines and what a click does, and lets a hidden island out.
+
+The island is there while `State::present` says so. Its panel shows the player, and below it what is in `extras` (`views/home.rs`).
+
+## Reminders
+
+An event of one's own asks when its time comes; `core/remind.rs` decides which one and when. The clock is looked at once a minute anyway, so nothing
+else has to run for that, and “in ten minutes” means the full minute after. It stays on show, before the timer, until it is
+answered. `App::remind` only notices that it is a new one: it rings (not during focus) and lets a hidden island out for a minute. What waited for
+twelve hours is dropped, or a holiday would end with a pile of them. Events from calendars at an address are only announced, as there is no way to tick them off.
+
+The forecast of rain comes from the hours that are fetched for the weather panel. An hour that is not where the clock says it should be means an old
+forecast or a town in another time zone, and nothing is said.
+
 ## Uninstalling
 
 Windows has a list of apps and a list of uninstallers, and nothing that ties one to the other. `core/removal.rs` does, by the name without its
@@ -344,6 +365,7 @@ In `%LOCALAPPDATA%\Smooth` (or the folder in `SMOOTH_HOME`):
 |---|---|
 | `config.toml` | settings; a wrong value falls back alone, an unreadable file is kept as `config.broken.toml`, the last one of an older version as `config.before.toml` |
 | `todos.json`, `events.json`, `stash.json`, `screen.json` | your data |
+| `timer.json` | the running timer, so that a restart does not end it |
 | `stash` | the pictures that were copied |
 | `config.X.Y.Z.toml` | the settings version X.Y.Z had when it was left |
 | `config.anterior.toml` | the settings from before the last update, for `voltar-versao.cmd` |
