@@ -1,5 +1,6 @@
 //! What the island at the top always has at hand, whether or not there is anything to tell.
 use super::bar::{charge, degrees, gear_glyph, heat, percent, sky_glyph};
+use super::widgets::sky_name;
 use crate::state::*;
 use crate::ui::*;
 use smooth_core::color::Color;
@@ -7,8 +8,7 @@ use smooth_core::config::{Agents, Island};
 use smooth_core::i18n::{plural, tr};
 use smooth_core::{rect, Rect};
 
-const COLUMNS: usize = 4;
-const TILE: f32 = 62.0;
+pub const TILE: f32 = 62.0;
 const GAP: f32 = 6.0;
 
 enum Face {
@@ -80,31 +80,49 @@ fn tiles(st: &State) -> [Tile; 8] {
     [shelf, mic, sound, gear, weather, gpu, claude, spotify]
 }
 
-pub fn height() -> f32 {
-    let rows = 8usize.div_ceil(COLUMNS) as f32;
-    rows * TILE + (rows - 1.0) * GAP
-}
-pub fn draw(ui: &mut Ui, mut a: Rect) {
-    let c = ui.c;
-    let all = tiles(ui.st);
-    for row in all.chunks(COLUMNS) {
-        for (t, r) in row.iter().zip(a.cut_top(TILE).columns(COLUMNS, GAP)) {
-            ui.card(r);
-            let q = r.inset(10.0, 0.0);
-            let face = rect(q.x, r.y + 8.0, 18.0, 18.0);
-            match t.face {
-                Face::Glyph(k) => ui.p.icon(k, face, 15.0, t.tint.unwrap_or(c.dim)),
-                Face::Sky(s) => ui.p.text(s, face, Ui::style(14.0, 400, c.text, smooth_compose::Align::Center)),
-            }
-            ui.text(&t.name, rect(q.x, r.y + 27.0, q.w, 15.0), 11.0, 400, c.dim);
-            ui.text(&t.says, rect(q.x, r.y + 41.0, q.w, 16.0), 12.0, 600, c.text);
-            let s = ui.spot(r, &t.name, 16.0, t.act.clone());
-            s.detail = t.says.clone();
-            // There is little room for the name of a device.
-            s.tip = Some(format!("{}: {}", t.name, t.says));
-        }
-        a.cut_top(GAP);
+/// Those of a section, in one row. The weather has a line of its own in the day.
+fn row(st: &State, s: Section) -> Vec<Tile> {
+    let [shelf, mic, sound, gear, _, gpu, claude, spotify] = tiles(st);
+    match s {
+        Section::Sound => vec![sound, mic, gear, spotify],
+        Section::Day => vec![],
+        Section::Tools => vec![shelf, gpu, claude],
     }
+}
+fn face(ui: &Ui, t: &Tile, r: Rect) {
+    match t.face {
+        Face::Glyph(k) => ui.p.icon(k, r, 15.0, t.tint.unwrap_or(ui.c.dim)),
+        Face::Sky(s) => ui.p.text(s, r, Ui::style(14.0, 400, ui.c.text, smooth_compose::Align::Center)),
+    }
+}
+pub fn draw(ui: &mut Ui, a: Rect, s: Section) {
+    let c = ui.c;
+    let row = row(ui.st, s);
+    for (t, r) in row.iter().zip(a.columns(row.len(), GAP)) {
+        ui.card(r);
+        let q = r.inset(10.0, 0.0);
+        face(ui, t, rect(q.x, r.y + 8.0, 18.0, 18.0));
+        ui.text(&t.name, rect(q.x, r.y + 27.0, q.w, 15.0), 11.0, 400, c.dim);
+        ui.text(&t.says, rect(q.x, r.y + 41.0, q.w, 16.0), 12.0, 600, c.text);
+        let s = ui.spot(r, &t.name, 16.0, t.act.clone());
+        s.detail = t.says.clone();
+        // There is little room for the name of a device.
+        s.tip = Some(format!("{}: {}", t.name, t.says));
+    }
+}
+/// The weather as a line among those of the day.
+pub fn weather(ui: &mut Ui, r: Rect) {
+    let (st, c) = (ui.st, ui.c);
+    let [_, _, _, _, t, ..] = tiles(st);
+    ui.card(r);
+    let s = ui.spot(r, &t.name, 16.0, t.act.clone());
+    s.detail = t.says.clone();
+    let mut a = r.inset(10.0, 7.0);
+    face(ui, &t, a.cut_left(20.0));
+    a.cut_left(8.0);
+    ui.right(&t.says, a.cut_right(120.0), 12.5, 600, c.dim);
+    a.cut_right(8.0);
+    ui.text(st.weather.as_ref().map_or(&t.name, |w| sky_name(w.sky)), a, 13.0, 600, c.text);
 }
 
 /// The same for the closed island while nothing goes on: pictures only, and how the weather is.
@@ -130,6 +148,8 @@ mod tests {
         assert!(tiles(&st).iter().all(|t| !t.name.is_empty() && !t.says.is_empty() && !matches!(t.act, Act::None)));
         // What is not set up leads to the settings.
         assert!(tiles(&st)[4..].iter().all(|t| matches!(t.act, Act::Open(What::Settings(_)))));
+        // Each has its section; only the weather is a line instead.
+        assert_eq!(Section::ALL.map(|s| row(&st, s).len()).iter().sum::<usize>() + 1, tiles(&st).len());
         st.shelf.add(&["C:\\a".into()]);
         st.mic = smooth_platform::mic::Mic { there: true, muted: true };
         let v = tiles(&st);

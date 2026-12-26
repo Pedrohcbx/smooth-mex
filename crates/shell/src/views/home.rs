@@ -123,60 +123,82 @@ pub fn draw(ui: &mut Ui) {
     }
 }
 
-/// The music on its own.
+const TABS: f32 = 34.0;
+/// The open island: one section at a time, and the way to the others above it.
 pub fn player_size(st: &State, ctx: Ctx) -> (f32, f32) {
-    let music = st.track.as_ref().map(|_| media_height(st));
-    let more = extras(st);
-    let h = music.into_iter().chain(more.iter().map(Extra::height)).map(|h| h + 8.0).sum::<f32>() + 12.0;
-    (440.0, h.min(ctx.h - 24.0))
+    let h = parts(st, st.section).iter().map(|p| p.height(st) + 8.0).sum::<f32>();
+    (440.0, (h + TABS + 8.0 + 12.0).min(ctx.h - 24.0))
 }
 pub fn player(ui: &mut Ui) {
+    let st = ui.st;
     let mut a = ui.p.area().inset(10.0, 10.0);
-    if ui.st.track.is_some() {
-        media(ui, a.cut_top(media_height(ui.st)));
-        a.cut_top(8.0);
-    }
-    for e in extras(ui.st) {
-        let r = a.cut_top(e.height());
-        match e {
-            Extra::Quiet => quiet(ui, r),
-            Extra::Timer => timer(ui, r),
-            Extra::Reminder(i) => reminder(ui, r, i),
-            Extra::Add => add(ui, r),
-            Extra::Next(e) => next(ui, r, e.as_ref()),
-            Extra::Tiles => super::tiles::draw(ui, r),
+    sections(ui, a.cut_top(TABS));
+    a.cut_top(8.0);
+    for p in parts(st, st.section) {
+        let r = a.cut_top(p.height(st));
+        match p {
+            Part::Player => media(ui, r),
+            Part::Quiet => quiet(ui, r),
+            Part::Timer => timer(ui, r),
+            Part::Reminder(i) => reminder(ui, r, i),
+            Part::Add => add(ui, r),
+            Part::Next(e) => next(ui, r, e.as_ref()),
+            Part::Weather => super::tiles::weather(ui, r),
+            Part::Tiles => super::tiles::draw(ui, r, st.section),
         }
         a.cut_top(8.0);
     }
 }
-/// What the island shows below the music once it is open, wherever it stands. All of it is always there, apart from a reminder that waits.
-enum Extra {
-    /// In place of the player.
+fn sections(ui: &mut Ui, r: Rect) {
+    let (st, c) = (ui.st, ui.c);
+    let name = |s| match s {
+        Section::Sound => tr("Music and sound"),
+        Section::Day => tr("My day"),
+        Section::Tools => tr("Tools"),
+    };
+    let items = Section::ALL.map(|s| (name(s).to_string(), s == st.section, Act::Section(s)));
+    ui.segments(r, &items);
+    // What goes on in a section that is not open is not hidden by that.
+    for (s, cell) in Section::ALL.into_iter().zip(r.inset(3.0, 3.0).columns(items.len(), 3.0)) {
+        if s != st.section && st.busy(s) {
+            ui.p.circle(cell.right() - 10.0, cell.cy(), 3.0, c.accent);
+        }
+    }
+}
+/// What a section has, from the top. All of it is always there, apart from a reminder that waits.
+enum Part {
+    Player,
+    /// In its place while nothing plays.
     Quiet,
     Reminder(usize),
     Timer,
     /// Where a reminder is written down.
     Add,
     Next(Option<Coming>),
+    Weather,
     Tiles,
 }
-impl Extra {
-    fn height(&self) -> f32 {
+impl Part {
+    fn height(&self, st: &State) -> f32 {
         match self {
-            Extra::Timer => 52.0,
-            Extra::Add => 38.0,
-            Extra::Tiles => super::tiles::height(),
+            Part::Player => media_height(st),
+            Part::Timer => 52.0,
+            Part::Add => 38.0,
+            Part::Tiles => super::tiles::TILE,
             _ => 44.0,
         }
     }
 }
-fn extras(st: &State) -> Vec<Extra> {
-    let mut v = vec![];
-    v.extend(st.track.is_none().then_some(Extra::Quiet));
-    v.extend(remind::waiting(&st.own, st.now).map(Extra::Reminder));
-    let next = remind::soon(&st.events, &st.own, st.now).or_else(|| remind::later(&st.events, &st.own, st.now));
-    v.extend([Extra::Timer, Extra::Add, Extra::Next(next), Extra::Tiles]);
-    v
+fn parts(st: &State, s: Section) -> Vec<Part> {
+    match s {
+        Section::Sound => vec![if st.track.is_some() { Part::Player } else { Part::Quiet }, Part::Tiles],
+        Section::Day => {
+            let next = remind::soon(&st.events, &st.own, st.now).or_else(|| remind::later(&st.events, &st.own, st.now));
+            let waiting = remind::waiting(&st.own, st.now).map(Part::Reminder);
+            waiting.into_iter().chain([Part::Timer, Part::Add, Part::Next(next), Part::Weather]).collect()
+        }
+        Section::Tools => vec![Part::Tiles],
+    }
 }
 fn quiet(ui: &mut Ui, r: Rect) {
     let c = ui.c;

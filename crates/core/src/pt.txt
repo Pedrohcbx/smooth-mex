@@ -698,3 +698,6 @@ Reminder: call Ana 15:00 = Lembrete: ligar para Ana 15:00
 Nothing more today = Nada mais hoje
 Connect Spotify to save songs = Conecte o Spotify para salvar músicas
 Open the island = Abrir a ilha
+Music and sound = Música e som
+My day = Meu dia
+Tools = Ferramentas

@@ -537,7 +537,7 @@ impl App {
 
     /// Is something open that has the graphics card on it?
     fn gpu_on_show(&self) -> bool {
-        matches!(self.panel(), Some(What::Widget(Island::Gpu) | What::Music))
+        matches!(self.panel(), Some(What::Widget(Island::Gpu))) || self.panel() == Some(&What::Music) && self.st.section == Section::Tools
     }
     /// Start and stop whatever costs something, depending on what is on show.
     fn demand(&mut self) {
@@ -545,7 +545,7 @@ impl App {
             Some(What::Widget(i)) => Some(*i),
             _ => None,
         };
-        // The open island at the top has the graphics card, wherever that has an island of its own.
+        // The tools of the open island have the graphics card, wherever that has an island of its own.
         let top = self.gpu_on_show() && widget.is_none();
         let measured = |i: &Island| matches!(i, Island::Memory | Island::Cpu | Island::Disk | Island::Network | Island::Gpu);
         let seen = |i: &Island| self.screens.iter().any(|s| s.sides.shows(*i));
@@ -1899,6 +1899,7 @@ impl App {
             What::Shelf(_) => self.look_at_shelf(),
             What::Music => {
                 self.st.now = util::local_now();
+                self.st.section = self.st.section_first();
                 self.look_at_gear();
                 self.later(Tick::Stats, 0);
             }

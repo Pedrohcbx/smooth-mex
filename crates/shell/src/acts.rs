@@ -190,6 +190,15 @@ impl App {
                 self.st.tab = t;
                 self.dirty |= topic::VIEW;
             }
+            Act::Section(s) => {
+                self.set_field(None);
+                self.st.section = s;
+                if s == Section::Tools {
+                    // The graphics card is asked only now.
+                    self.later(Tick::Stats, 0);
+                }
+                self.dirty |= topic::VIEW;
+            }
             Act::Paste(id) => self.paste(id),
             Act::StashCopy(id) => self.copy_item(id),
             Act::ShelfCopy(id) => self.copy_shelved(id),

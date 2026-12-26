@@ -378,8 +378,9 @@ need for that: `App::notice` takes a picture, two lines and what a click does, a
 
 At the top, outside the bar, the island is always there, or its mark (`Bar::at_top`): what comes and goes is not found by those who do not know of it. With nothing
 to tell it shows a few signs (`idle`), and a click opens the same panel whatever it says, except where it asks something. The panel shows the player, and below
-it what is in `extras` (`views/home.rs`). The tiles there (`views/tiles.rs`) are never left out: one without anything to show says so, and leads to
-the setting that changes it. The graphics card is measured for them only while the panel is open.
+it what goes with it. It has sections (`Section`), so that only what belongs together is seen at once; `parts` (`views/home.rs`) says what is in each,
+`State::section_first` with which one it opens, and `State::busy` which of the others gets a dot. The tiles there (`views/tiles.rs`) are never left out: one without anything to show says so, and leads to
+the setting that changes it. The graphics card is measured for them only while their section is open.
 
 ## Reminders
 

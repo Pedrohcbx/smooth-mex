@@ -240,7 +240,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                 }
                 if mode == "next" {
                     st.events[0].start = st.now + 720;
-                } else if matches!(mode, "shelf" | "drop" | "idle" | "later" | "rain" | "remind" | "timer" | "focus" | "notice" | "mic" | "gear" | "claude") {
+                } else if matches!(mode, "shelf" | "drop" | "idle" | "tools" | "later" | "rain" | "remind" | "timer" | "focus" | "notice" | "mic" | "gear" | "claude") {
                     st.events.clear();
                 }
                 match mode {
@@ -262,8 +262,11 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                         })
                     }
                     "claude" => st.asks.push(Ask { phase: Phase::Approval, project: "smooth".into(), window: st.wins.first().map(|w| w.hwnd) }),
-                    "idle" | "shelf" | "drop" => st.own.clear(),
+                    "idle" | "tools" | "shelf" | "drop" => st.own.clear(),
                     _ => {}
+                }
+                if place == "top" {
+                    st.section = if mode == "tools" { Section::Tools } else { st.section_first() };
                 }
                 match place {
                     "pill" => What::Island(Island::Pill),

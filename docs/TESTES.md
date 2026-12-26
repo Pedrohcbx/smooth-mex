@@ -91,15 +91,14 @@ Antes de tudo, saia do Smooth que já está aberto: botão direito na barra e **
 antigo. No canto de *Configurações*, ao lado da versão, aparece o código da compilação, para saber qual está rodando.
 
 1. Feche tudo que toca música. A ilha continua no topo, com pequenos sinais: timer, lembrete, prateleira, microfone, saída de som e o clima, se houver cidade.
-2. Clique nela. De cima para baixo: **Nada tocando**, timer e foco, o campo de lembrete, o próximo compromisso (ou **Nada mais hoje**) e oito blocos:
-   prateleira, microfone, saída de som, fone ou controle, clima, placa de vídeo, Claude Code e Spotify. Nada fica cortado.
-3. Toque uma música e abra de novo: o tocador fica no lugar de **Nada tocando**, e o resto continua embaixo.
-4. No campo, escreva `testar em 2 min` e aperte Enter: a contagem aparece na linha de baixo. Escreva algo sem horário: vai para as tarefas, e um botão
-   com a quantidade aparece ao lado do campo.
-5. Clique em cada bloco. **Microfone** liga e desliga; **Saída de som** abre a lista; **Prateleira** abre a prateleira na própria ilha. Clima,
-   Claude Code e Spotify, se ainda não foram configurados, abrem as configurações certas.
-6. O bloco da placa de vídeo mostra temperatura e uso em até dois segundos, mesmo sem a ilha dela na barra. Sem placa NVIDIA, diz **Sem dados**.
-7. Tocando pelo Spotify sem ter conectado a conta, o coração já aparece no tocador e leva às configurações.
+2. Clique nela. No alto há três seções: **Música e som**, **Meu dia** e **Ferramentas**. Clique em cada uma: a ilha muda de tamanho e nada fica cortado.
+3. **Música e som:** o tocador (ou **Nada tocando**) e, embaixo, saída de som, microfone, fone ou controle e Spotify. Microfone liga e desliga; saída
+   de som abre a lista; Spotify, sem a conta, leva às configurações.
+4. **Meu dia:** timer e foco, o campo de lembrete, o próximo compromisso (ou **Nada mais hoje**) e o clima. Escreva `testar em 2 min` no campo e aperte
+   Enter: a contagem aparece embaixo. Algo sem horário vai para as tarefas, e um botão com a quantidade aparece ao lado.
+5. **Ferramentas:** prateleira, placa de vídeo e Claude Code. A temperatura e o uso da placa aparecem em até dois segundos. Sem NVIDIA, diz **Sem dados**.
+6. Com música, a ilha abre em **Música e som**. Sem música e com um timer rodando, abre em **Meu dia**. Sem nada acontecendo, abre na última que você usou.
+7. Com música e um timer rodando, um ponto aparece em **Meu dia** enquanto outra seção está aberta.
 8. Gire a roda para cima na ilha, sem música: fica a marquinha. Clique nela: a ilha volta.
 
 ## Foco, lembretes, próximo compromisso e chuva na ilha do topo
