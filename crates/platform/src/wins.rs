@@ -581,7 +581,6 @@ mod tests {
         use windows::Win32::System::Com::*;
         use windows::Win32::System::Ole::*;
         use windows::Win32::System::SystemServices::MODIFIERKEYS_FLAGS;
-        use windows::Win32::UI::Input::KeyboardAndMouse::*;
         #[implement(IDropSource)]
         struct Never;
         impl IDropSource_Impl for Never_Impl {
@@ -592,8 +591,10 @@ mod tests {
                 DRAGDROP_S_USEDEFAULTCURSORS
             }
         }
+        thread_local!(static HOLDS: Cell<isize> = const { Cell::new(0) });
         thread_local!(static SEEN: RefCell<Vec<(u32, String)>> = const { RefCell::new(vec![]) });
         unsafe extern "system" fn hook(_: HWINEVENTHOOK, ev: u32, h: HWND, _: i32, _: i32, _: u32, _: u32) {
+            HOLDS.set(h.0 as isize);
             SEEN.with_borrow_mut(|s| s.push((ev, class(h))));
         }
         let (tx, ended) = std::sync::mpsc::channel();
@@ -604,16 +605,14 @@ mod tests {
             let mut effect = DROPEFFECT_NONE;
             let _ = tx.send(DoDragDrop(&data, &IDropSource::from(Never), DROPEFFECT_COPY, &mut effect));
         });
-        // The loop of a drag asks how to go on only when the mouse or a key says something, so the mouse trembles a little.
-        let nudge = |dx| unsafe {
-            let mi = MOUSEINPUT { dx, dwFlags: MOUSEEVENTF_MOVE, ..Default::default() };
-            SendInput(&[INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi } }], size_of::<INPUT>() as i32);
-        };
-        let (since, mut result, mut dx) = (Instant::now(), None, 1);
+        let (since, mut result) = (Instant::now(), None);
         let mut m = MSG::default();
         while since.elapsed() < Duration::from_secs(15) && (result.is_none() || SEEN.with_borrow(|s| s.len() < 2)) {
-            nudge(dx);
-            dx = -dx;
+            // The loop of a drag asks how to go on only when the mouse or a key says something. Nobody moves the mouse here, so
+            // tell its window that somebody did.
+            if HOLDS.get() != 0 {
+                let _ = unsafe { PostMessageW(Some(hwnd(HOLDS.get())), WM_MOUSEMOVE, WPARAM(0), LPARAM(0)) };
+            }
             while unsafe { PeekMessageW(&mut m, None, 0, 0, PM_REMOVE) }.as_bool() {
                 unsafe { DispatchMessageW(&m) };
             }
