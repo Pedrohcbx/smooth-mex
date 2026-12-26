@@ -1,6 +1,5 @@
 //! What the island at the top always has at hand, whether or not there is anything to tell.
 use super::bar::{charge, degrees, gear_glyph, heat, percent, sky_glyph};
-use super::widgets::sky_name;
 use crate::state::*;
 use crate::ui::*;
 use smooth_core::color::Color;
@@ -54,7 +53,7 @@ fn tiles(st: &State) -> [Tile; 8] {
     };
 
     let weather = match &st.weather {
-        Some(w) => Tile { face: Face::Sky(sky_glyph(w.sky, w.day)), name: sky_name(w.sky).into(), says: degrees(st, w.temp), tint: None, act: Act::Open(What::Weather) },
+        Some(w) => Tile { face: Face::Sky(sky_glyph(w.sky, w.day)), name: tr("Weather").into(), says: degrees(st, w.temp), tint: None, act: Act::Open(What::Weather) },
         None => tile(g::SUN, tr("Weather"), if st.cfg.weather.town.is_some() { none() } else { tr("Choose town").into() }, None, Act::Open(What::Settings(Page::Feeds))),
     };
 

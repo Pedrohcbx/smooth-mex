@@ -222,6 +222,8 @@ mod tests {
     fn beside_a_panel_nothing_is_lost() {
         let sh = shared();
         let mut st = screen(0.0, 0.0).1;
+        // Only the bar itself keeps out of the way.
+        st.cfg.bar.switch(Island::Music, false);
         st.cfg.bar.groups[0].islands = vec![Island::Disk, Island::Memory, Island::Cpu, Island::Apps, Island::Pill, Island::Status, Island::Ai];
         let whole = {
             let mut ctx = screen(2048.0, 1152.0).0;
@@ -346,7 +348,7 @@ mod tests {
         assert!(!on(&st, 1).contains(&Island::Cpu) && on(&st, 2).contains(&Island::Cpu) && on(&st, 2).contains(&Island::Apps));
         let main = st.cfg.bar.main();
         st.cfg.bar.groups[main].monitor = Some(smooth_core::config::MAIN.into());
-        assert_eq!(on(&st, 2), [Island::Cpu]);
+        assert_eq!(on(&st, 2), [Island::Music, Island::Cpu]);
         // Unplugged, what was there comes to the main one.
         st.displays.pop();
         assert!(on(&st, 1).contains(&Island::Cpu) && on(&st, 1).contains(&Island::Apps));
