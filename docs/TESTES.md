@@ -1,17 +1,8 @@
 # Roteiros de teste
 
-## Placa de vídeo e aviso do Claude Code
+## Aviso do Claude Code
 
-No seu PC, primeiro com `.\smooth.exe --try`. O Sandbox não tem a sua placa. Se o Defender acusar, pare.
-
-**Placa de vídeo**
-
-1. Em *Configurações → Barra → Ilhas*, ligue **Placa de vídeo**. Em alguns segundos a ilha mostra o uso e a temperatura.
-2. Clique nela: aparecem **GeForce RTX 5060**, o gráfico, a memória e a temperatura. Compare com o Gerenciador de Tarefas; diferenças pequenas são normais.
-3. Abra um jogo em tela cheia, com o Smooth em modo completo: a barra some. Ao sair, os números voltam sozinhos.
-4. Abra o VALORANT com o Smooth aberto. Se o Vanguard reclamar de algo, desligue a ilha e me diga o que ele mostrou.
-
-**Claude Code**
+No seu PC, primeiro com `.\smooth.exe --try`. Se o Defender acusar, pare.
 
 1. Em *Configurações → Notificações → Claude Code*, escolha **Também ao concluir**. O Smooth guarda uma cópia em
    `%USERPROFILE%\.claude\settings.json.before-smooth`, se ainda não houver uma.
@@ -22,6 +13,64 @@ No seu PC, primeiro com `.\smooth.exe --try`. O Sandbox não tem a sua placa. Se
 6. Fique olhando para a janela do Claude Code até ele terminar: não deve vir aviso.
 7. Ligue **Não perturbe**: não deve vir aviso. Desligue.
 8. Escolha **Desligado** e abra o `settings.json`: não deve sobrar nada com `--claude-hook`, e o resto deve estar como antes.
+
+## Fase 3: clima, placa de vídeo e avisos
+
+O Windows Sandbox não vê a placa NVIDIA: lá, a ilha dela não deve aparecer, e isso não é erro. O clima e o aviso de disco funcionam nele.
+
+1. Em *Settings → Weather and accounts*, escolha a cidade. Em *Settings → Bar*, ligue **Weather**: surge uma ilha com a temperatura, e o clima
+   sai de perto do relógio. Clique nela: abre a previsão. Arraste-a para outro lugar.
+2. No seu PC, ligue **Graphics card**: a ilha mostra temperatura e uso. Compare com o Gerenciador de Tarefas, em *Desempenho → GPU*.
+3. Clique na ilha: aparecem o nome da placa, o gráfico de uso, a temperatura e a memória de vídeo.
+4. Em *Settings → Notifications → This computer*, ponha **Memory in use above** em 80% e **For at least** em 2 min. Só avisa se a memória passar
+   disso por 2 minutos, e depois só de novo após o intervalo escolhido.
+5. Abra o VALORANT com a ilha da placa ligada: o jogo deve abrir normalmente, sem reclamação do Vanguard. Nenhum aviso deve aparecer durante a
+   partida; o que houver aparece depois.
+6. Ponha todos em **Off**: nada mais é medido para os avisos.
+
+## Ilha de atualização do Windows
+
+O Sandbox não recebe atualizações, então lá só dá para ver que a ilha **não** aparece. No PC, em modo completo:
+
+1. Em *Settings → Bar*, ligue **Windows updates**. Sem atualização pendente, nada muda na barra.
+2. Com uma pendente (*Configurações → Windows Update*), espere cerca de um minuto: aparece a ilha com as setas e o ponto laranja.
+3. Clique nela: mostra o tempo que o Windows calculou, se ele informou, e o que é cada atualização.
+4. Clique em **Open Windows Update**: abre a tela do Windows. O Smooth não baixa nem instala nada.
+5. Depois de instalar e reiniciar, a ilha some.
+
+## Barra que acompanha a página
+
+O Sandbox não tem o Opera; lá dá para ver só com o painel de ferramentas (F12) do Edge, encaixado à direita.
+
+1. Em *Settings → Bar*, deixe **Keep space for the bar** desligado e **Keep to the page** ligado, com **Along the edge** em **Middle**.
+2. Com o Opera maximizado, abra o WhatsApp na lateral: a barra desliza para o meio da página e não cobre o campo de texto.
+3. Troque para o X, mude a largura do painel e feche-o: a barra acompanha e volta ao meio.
+4. Alargue bastante o painel: as ilhas encolhem, mas nenhuma some. Aponte para uma delas para ver o texto que saiu.
+5. Abra uma janela pequena por cima do Opera: a barra não se mexe. Com duas janelas lado a lado, clique numa e na outra: também não.
+6. Ponha um vídeo em tela cheia e volte: tudo como antes.
+
+Se a barra não se mexer, rode `.\smooth.exe --pages | Out-String` com o painel aberto e me mande o resultado. Ele só tem posições, sem títulos.
+
+## Barra num canto
+
+1. Em *Settings → Bar*, com **Keep space for the bar** desligado, escolha **Along the edge → Right side**. A barra vai para a direita, com todas as ilhas.
+2. Abra o WhatsApp Web à esquerda e escreva: a barra não cobre o texto.
+3. Abra a pílula, o relógio e os limites de IA: cada painel cabe na tela.
+4. Escolha **Middle**: ela volta ao meio. A música não sai do lugar.
+
+## Fase 2, parte 2: em qual monitor fica cada grupo
+
+Precisa de dois monitores, então é no seu PC. O Sandbox serve só para o passo 1. Se o Defender acusar, pare.
+
+1. Com um monitor só, abra com o `config.toml` que você já usava: nada muda, e *Configurações → Barra* não mostra a escolha de tela.
+2. Com dois, em *Configurações → Barra*, ponha a música só na tela 2. Ela sai da 1, e a barra continua nas duas.
+3. Ponha a barra na tela **Principal**. Aparece o aviso de que a outra fica sem barra. Uma janela maximizada na outra usa a tela inteira.
+4. Com o mouse na tela sem barra, aperte `Win`: o Iniciar abre na tela que tem a barra. Teste também `Win+V`, `Win+A` e `Alt+Tab`.
+5. Desligue a tela 2: a música vai para a principal. Ligue de novo: ela volta sozinha.
+6. Troque a tela 2 de porta, se der: a música continua nela.
+7. Ponha um vídeo em tela cheia só em uma: a outra não muda.
+8. Arraste uma ilha com a música só na tela 2, saia e abra de novo: tudo no mesmo lugar.
+9. Ponha tudo de volta em **Todas**.
 
 ## Ilha de música por cima das janelas
 

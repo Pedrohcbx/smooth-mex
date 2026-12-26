@@ -16,8 +16,8 @@ written in Rust, drawn by the compositor that Windows itself uses. No browser en
 
 ## What it does
 
-**The bar** has one island per thing: apps, date and weather, memory, processor, graphics card (NVIDIA), disks, network, AI plan limits, GitHub
-activity, screen time, wallpaper. Drag islands and apps to reorder them, or an island away from the bar to give it a place
+**The bar** has one island per thing: apps, date and weather, memory, processor, disks, network, AI plan limits, GitHub
+activity, screen time, wallpaper, waiting updates of Windows. Drag islands and apps to reorder them, or an island away from the bar to give it a place
 of its own. Icons grow under the pointer, windows show live
 previews that can be dragged to where the window should go, a program that wants you turns amber. It appears on every
 screen, at the bottom or at the top, and always in the middle, whatever is on it. It can hide by itself, always or only

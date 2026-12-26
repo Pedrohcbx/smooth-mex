@@ -2,6 +2,7 @@
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 use windows::core::*;
+use windows::Win32::Devices::Display::*;
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::System::Com::*;
@@ -164,6 +165,43 @@ pub struct Monitor {
     pub h: i32,
     pub scale: f32,
     pub primary: bool,
+    /// What it is called in the settings, see `layout::screen_key`, and by its maker. Empty if Windows does not say.
+    pub key: String,
+    pub label: String,
+}
+/// By the name of the picture they show, such as `\\.\DISPLAY1`: the path and the name of each screen.
+fn screen_names() -> Vec<(String, String, String)> {
+    let mut out = vec![];
+    unsafe {
+        let (mut n, mut k) = (0, 0);
+        if GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &mut n, &mut k).is_err() {
+            return out;
+        }
+        let (mut paths, mut modes) = (vec![DISPLAYCONFIG_PATH_INFO::default(); n as usize], vec![DISPLAYCONFIG_MODE_INFO::default(); k as usize]);
+        if QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, &mut n, paths.as_mut_ptr(), &mut k, modes.as_mut_ptr(), None).is_err() {
+            return out;
+        }
+        for p in paths.iter().take(n as usize) {
+            let header = DISPLAYCONFIG_DEVICE_INFO_HEADER {
+                r#type: DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME,
+                size: size_of::<DISPLAYCONFIG_SOURCE_DEVICE_NAME>() as u32,
+                adapterId: p.sourceInfo.adapterId,
+                id: p.sourceInfo.id,
+            };
+            let mut from = DISPLAYCONFIG_SOURCE_DEVICE_NAME { header, ..Default::default() };
+            let header = DISPLAYCONFIG_DEVICE_INFO_HEADER {
+                r#type: DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME,
+                size: size_of::<DISPLAYCONFIG_TARGET_DEVICE_NAME>() as u32,
+                adapterId: p.targetInfo.adapterId,
+                id: p.targetInfo.id,
+            };
+            let mut to = DISPLAYCONFIG_TARGET_DEVICE_NAME { header, ..Default::default() };
+            if DisplayConfigGetDeviceInfo((&raw mut from).cast()) == 0 && DisplayConfigGetDeviceInfo((&raw mut to).cast()) == 0 {
+                out.push((text(&from.viewGdiDeviceName), text(&to.monitorDevicePath), text(&to.monitorFriendlyDeviceName)));
+            }
+        }
+    }
+    out
 }
 pub fn monitors() -> Vec<Monitor> {
     unsafe extern "system" fn add(m: HMONITOR, _: HDC, _: *mut RECT, l: LPARAM) -> BOOL {
@@ -184,6 +222,8 @@ pub fn monitors() -> Vec<Monitor> {
                     h: r.bottom - r.top,
                     scale: dx as f32 / 96.0,
                     primary: i.monitorInfo.dwFlags & 1 != 0,
+                    key: String::new(),
+                    label: String::new(),
                 });
             }
             true.into()
@@ -192,6 +232,11 @@ pub fn monitors() -> Vec<Monitor> {
     let mut v: Vec<Monitor> = vec![];
     unsafe {
         let _ = EnumDisplayMonitors(None, None, Some(add), LPARAM(&mut v as *mut _ as isize));
+    }
+    for (name, path, label) in screen_names() {
+        if let Some(m) = v.iter_mut().find(|m| m.name == name && m.key.is_empty()) {
+            (m.key, m.label) = (smooth_core::layout::screen_key(&path).unwrap_or_default(), label);
+        }
     }
     v.sort_by_key(|m| (!m.primary, m.x, m.y));
     v

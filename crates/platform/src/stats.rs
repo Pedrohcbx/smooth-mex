@@ -26,7 +26,7 @@ pub struct Stats {
     /// Bytes per second.
     pub down: f64,
     pub up: f64,
-    /// Only when somebody asked for it, and there is one that answers.
+    /// Only when asked for, and only from NVIDIA.
     pub gpu: Option<crate::gpu::Gpu>,
 }
 #[derive(Clone, Debug, PartialEq)]
@@ -34,6 +34,8 @@ pub struct Process {
     pub exe: String,
     pub cpu: f32,
     pub memory: u64,
+    /// The share of the busiest single process among them.
+    pub most: f32,
 }
 
 #[derive(Default)]
@@ -104,9 +106,10 @@ impl Sampler {
                         match out.iter_mut().find(|o| o.exe == exe) {
                             Some(o) => {
                                 o.cpu += cpu;
+                                o.most = o.most.max(cpu);
                                 o.memory += c.PrivateUsage as u64;
                             }
-                            None => out.push(Process { exe, cpu, memory: c.PrivateUsage as u64 }),
+                            None => out.push(Process { exe, cpu, memory: c.PrivateUsage as u64, most: cpu }),
                         }
                     }
                 }

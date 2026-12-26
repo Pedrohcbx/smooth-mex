@@ -20,6 +20,7 @@ pub mod sqlite;
 pub mod stats;
 pub mod taskbar;
 pub mod tray;
+pub mod updates;
 pub mod util;
 pub mod wallpaper;
 pub mod web;
