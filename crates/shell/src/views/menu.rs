@@ -14,6 +14,8 @@ struct Item {
     label: String,
     act: Act,
     bad: bool,
+    /// For what can be on or off; a tick stands for on.
+    on: Option<Role>,
 }
 const ROW: f32 = 34.0;
 const GAP: f32 = 9.0;
@@ -25,6 +27,18 @@ pub fn clear() -> &'static str {
     tr("Forget everything you copied, also what you keep?")
 }
 
+/// The first layout has no name until it is given one.
+pub fn layout_name(name: &str) -> &str {
+    if name.is_empty() {
+        tr("Standard")
+    } else {
+        name
+    }
+}
+pub fn delete_layout(name: &str) -> String {
+    tr("Delete the layout {}?").replace("{}", layout_name(name))
+}
+
 /// Names what the uninstaller belongs to, which may be more than the app that was clicked.
 pub fn question(st: &State, id: &str) -> String {
     let name = match st.app(id).map(|a| &a.remove) {
@@ -34,8 +48,9 @@ pub fn question(st: &State, id: &str) -> String {
     tr("Uninstall {}?").replace("{}", &name)
 }
 fn items(st: &State, m: &Menu) -> Vec<Option<Item>> {
-    let i = |glyph, label: &str, act| Some(Item { glyph, label: label.into(), act, bad: false });
-    let bad = |glyph, label: &str, act| Some(Item { glyph, label: label.into(), act, bad: true });
+    let i = |glyph, label: &str, act| Some(Item { glyph, label: label.into(), act, bad: false, on: None });
+    let bad = |glyph, label: &str, act| Some(Item { glyph, label: label.into(), act, bad: true, on: None });
+    let tick = |on, label: &str, act| Some(Item { glyph: g::CHECK, label: label.into(), act, bad: false, on: Some(on) });
     match m {
         Menu::App(id) => {
             let t = st.tasks.iter().find(|t| t.id == *id);
@@ -84,7 +99,7 @@ fn items(st: &State, m: &Menu) -> Vec<Option<Item>> {
         }
         Menu::Uninstall(id) => {
             // The question comes first, right under the pointer, so a second click hits nothing.
-            let first = Item { glyph: QUESTION, label: question(st, id), act: Act::None, bad: false };
+            let first = Item { glyph: QUESTION, label: question(st, id), act: Act::None, bad: false, on: None };
             vec![Some(first), None, bad(g::DELETE, tr("Uninstall"), Act::Uninstall(id.clone())), i(g::CLOSE, tr("Cancel"), Act::None)]
         }
         Menu::File(path) => {
@@ -93,16 +108,51 @@ fn items(st: &State, m: &Menu) -> Vec<Option<Item>> {
         Menu::Island(which) => {
             let (which, bar) = (*which, &st.cfg.bar);
             let mut v = vec![];
+            if which == smooth_core::config::Island::Music {
+                if st.track.as_ref().is_some_and(|t| t.players.len() > 1) {
+                    v.extend(items(st, &Menu::Player));
+                    v.push(None);
+                }
+                v.push(tick(Role::Toggle(st.cfg.look.album_colour), tr("Colour from the album cover"), Act::Set(Rc::new(|c| c.look.album_colour ^= true))));
+            }
             if bar.home(which).is_some_and(|k| bar.groups[k].can_tuck()) {
                 let on = bar.tucked(which);
                 v.push(i(if on { g::DOWN } else { g::HIDE }, if on { tr("Show the island") } else { tr("Leave only a mark") }, Act::Set(Rc::new(move |c| c.bar.tuck(which, !on)))));
+            }
+            if !v.is_empty() {
                 v.push(None);
             }
             v.extend(items(st, &Menu::Bar));
             v
         }
+        Menu::Layouts => {
+            let bar = &st.cfg.bar;
+            let mut v: Vec<_> = bar
+                .layout_names()
+                .into_iter()
+                .map(|n| {
+                    let to = n.to_string();
+                    tick(Role::Radio(n == bar.layout), layout_name(n), Act::Set(Rc::new(move |c| c.bar.use_layout(&to))))
+                })
+                .collect();
+            v.extend([None, i(g::SETTINGS, tr("Change them"), Act::Open(What::Settings(Page::Bar)))]);
+            v
+        }
+        Menu::LayoutDelete(name) => {
+            let first = Item { glyph: QUESTION, label: delete_layout(name), act: Act::None, bad: false, on: None };
+            let name = name.clone();
+            vec![Some(first), None, bad(g::DELETE, tr("Delete"), Act::Set(Rc::new(move |c| c.bar.drop_layout(&name)))), i(g::CLOSE, tr("Cancel"), Act::None)]
+        }
+        Menu::Player => {
+            use smooth_platform::media::Cmd;
+            let Some(t) = &st.track else { return vec![] };
+            let picked = t.picked.as_ref().filter(|p| t.players.contains(p));
+            let mut v = vec![tick(Role::Radio(picked.is_none()), tr("Whichever plays"), Act::Media(Cmd::Pick(None)))];
+            v.extend(t.players.iter().map(|p| tick(Role::Radio(picked == Some(p)), &st.app_name(p), Act::Media(Cmd::Pick(Some(p.clone()))))));
+            v
+        }
         Menu::Bar => {
-            vec![
+            let mut v = vec![
                 i(g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::General))),
                 i(g::APPS, tr("What is on the bar"), Act::Open(What::Settings(Page::Bar))),
                 None,
@@ -110,7 +160,11 @@ fn items(st: &State, m: &Menu) -> Vec<Option<Item>> {
                 i(g::RESTART, tr("Restart Explorer"), Act::RestartExplorer),
                 None,
                 i(g::CLOSE, tr("Quit"), Act::Quit),
-            ]
+            ];
+            if !st.cfg.bar.layouts.is_empty() {
+                v.insert(2, i(g::SCREEN, tr("Layouts"), Act::Open(What::Menu(Menu::Layouts))));
+            }
+            v
         }
         Menu::Power => vec![
             i(g::LOCK, tr("Lock"), Act::Session(Session::Lock)),
@@ -122,7 +176,7 @@ fn items(st: &State, m: &Menu) -> Vec<Option<Item>> {
         ],
         Menu::Tray(pid) => vec![bad(g::STOP, tr("End task"), Act::EndProcess(*pid))],
         Menu::StashClear => {
-            let first = Item { glyph: QUESTION, label: clear().into(), act: Act::None, bad: false };
+            let first = Item { glyph: QUESTION, label: clear().into(), act: Act::None, bad: false, on: None };
             vec![Some(first), None, bad(g::DELETE, tr("Clear everything"), Act::StashClear), i(g::CLOSE, tr("Cancel"), Act::None)]
         }
         Menu::Stash(id) => {
@@ -176,10 +230,16 @@ pub fn draw(ui: &mut Ui, m: &Menu) {
             ui.text(&i.label, r.inset(11.0, 0.0), 13.0, 600, c.text);
             continue;
         }
-        ui.spot(r, &i.label, 11.0, i.act);
+        let s = ui.spot(r, &i.label, 11.0, i.act);
+        if let Some(on) = i.on {
+            s.role = on;
+        }
         let mut q = r.inset(11.0, 0.0);
         let col = if i.bad { c.bad } else { c.text };
-        ui.p.icon(i.glyph, q.cut_left(16.0), 14.0, if i.bad { c.bad } else { c.dim });
+        let place = q.cut_left(16.0);
+        if !matches!(i.on, Some(Role::Radio(false) | Role::Toggle(false))) {
+            ui.p.icon(i.glyph, place, 14.0, if i.bad { c.bad } else { c.dim });
+        }
         q.cut_left(12.0);
         ui.text(&i.label, q, 13.0, 400, col);
     }

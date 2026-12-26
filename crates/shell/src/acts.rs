@@ -365,6 +365,22 @@ impl App {
                 self.st.autostart = crate::install::autostart();
                 self.dirty |= topic::VIEW;
             }
+            Act::Releases => self.look_for_releases(),
+            Act::Update(v) => {
+                self.expect();
+                match crate::install::updater(v, self.st.newer() == Some(v)) {
+                    // Windows may ask about the script first, and waits for the answer.
+                    Some((script, args)) => util::thread("update", move || {
+                        util::run(&script.to_string_lossy(), &args, false);
+                    }),
+                    None => {
+                        self.say(tr("This needs a newer updater"), tr("Download atualizar-smooth.cmd from the newest version and open it, only this once"));
+                        util::thread("open", || {
+                            util::open(smooth_core::release::PAGE);
+                        });
+                    }
+                }
+            }
             Act::ClaudeSetup => {
                 match crate::install::claude_setup() {
                     Ok(()) => self.say("Claude Code", tr("Connected. The limits appear after its next answer.")),
@@ -581,7 +597,14 @@ impl App {
                     self.say(tr("There is no such file"), &from);
                 }
             }
-            Field::Name | Field::Font | Field::Github | Field::Spotify => self.set_field(None),
+            Field::LayoutNew => {
+                if !text.is_empty() {
+                    clear(self);
+                    self.set_field(None);
+                    self.set(|c| c.bar.new_layout(&text));
+                }
+            }
+            Field::Name | Field::LayoutName | Field::Font | Field::Github | Field::Spotify => self.set_field(None),
         }
     }
     pub fn sign_out(&mut self) {
@@ -618,6 +641,11 @@ impl App {
         let t = self.st.draft(f).trim().to_string();
         match f {
             Field::Name => self.set(|c| c.general.name = t),
+            Field::LayoutName => {
+                self.set(|c| c.bar.rename_layout(&t));
+                // It may have got a number.
+                self.st.drafts.insert(f, TextBox::new(&self.st.cfg.bar.layout));
+            }
             Field::Font => self.set(|c| c.look.font = t),
             Field::Github => {
                 // A pasted address of the profile is fine too.

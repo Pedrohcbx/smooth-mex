@@ -11,6 +11,7 @@ pub mod ics;
 pub mod layout;
 pub mod player;
 pub mod quickadd;
+pub mod release;
 pub mod removal;
 pub mod search;
 pub mod spotify;
