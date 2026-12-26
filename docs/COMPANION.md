@@ -1,6 +1,6 @@
 # Companheiro em Node.js: desenho e protocolo
 
-Desenho da fase 4, para ser lido antes do código. Nada disto existe ainda.
+Desenho da fase 4. O canal e a integração de teste existem; Spotify, iPhone e MCP vêm nas próximas fases.
 
 O companheiro é um processo separado, em TypeScript, para o que precisa de internet, login ou rede: Spotify, iPhone, MCP. O Smooth continua
 pequeno e funciona inteiro sem ele.
@@ -19,8 +19,8 @@ pequeno e funciona inteiro sem ele.
 **Recomendação: Node instalado, versão 26 LTS ou mais nova.** Ela executa TypeScript sem compilar, então não há pasta `dist` nem etapa de build. No
 Node, o SEA ainda está em desenvolvimento.
 
-O Smooth procura o `node.exe` só na pasta que o instalador oficial registra no Windows, dentro de *Arquivos de Programas*. Não usa o `PATH`, onde
-outro programa poderia colocar um `node.exe` falso. Sem Node, as integrações mostram "precisa do Node.js" e um link.
+O Smooth procura o `node.exe` só dentro de *Arquivos de Programas*, na pasta que o instalador oficial registra. Não usa o `PATH`, onde outro
+programa poderia colocar um `node.exe` falso. Um Node instalado pelo nvm em outra pasta não é achado. Sem Node, as integrações mostram "precisa do Node.js" e um link.
 
 ## Abrir e fechar
 
@@ -58,7 +58,7 @@ mensagem ser descartada. Linha grande demais, JSON inválido ou mais de 100 mens
 | `enable`, `disable` | liga ou desliga uma integração |
 | `action` | pede algo de uma lista fechada, por integração |
 | `secret` | responde a um pedido de segredo |
-| `ping` | confere se está vivo, só depois de um pedido sem resposta |
+| `ping` | confere se está vivo, só depois de um pedido sem resposta; sem `pong` em 10 segundos, conta como queda |
 | `bye` | pede para encerrar; após 2 segundos o Smooth encerra |
 
 | Do companheiro | Para quê |
@@ -93,7 +93,18 @@ companion/
 
 Os exemplos de mensagens válidas e inválidas ficam num arquivo só, lido pelos testes dos dois lados: se um mudar o formato, o Actions acusa.
 
-## Primeira entrega
+## A integração de teste
 
-O canal completo e uma integração de demonstração, "Teste", que só responde a hora. Ela não usa internet. Serve para você ver ligar, desligar, cair
-e voltar antes de haver qualquer login.
+Só responde a hora, sem usar internet. Serve para ver o companheiro ligar, desligar, cair e voltar antes de haver qualquer login. Fica em
+*Settings → Weather and accounts → Companion*.
+
+## Uma integração nova
+
+1. Crie `companion/src/integrations/<nome>.ts`, com `start` e `act`, e registre em `src/main.ts`.
+2. No Smooth: um interruptor em `Companion` (`crates/core/src/config.rs`), e o que mostrar em `App::companion`.
+3. Rode `npm ci`, `npm run check` e `npm test` na pasta `companion`.
+
+## Atualizar
+
+O `atualizar-smooth.cmd` traz também o `companion.zip` da versão e confere o SHA-256. A pasta de antes fica como `companion.anterior`, e o
+`voltar-versao.cmd` a devolve. O que você tiver mudado nos arquivos `.ts` instalados fica só nessa pasta, e some na atualização seguinte.

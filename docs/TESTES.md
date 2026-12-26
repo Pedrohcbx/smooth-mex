@@ -1,5 +1,19 @@
 # Roteiros de teste
 
+## Fase 4: companheiro em Node.js
+
+O Sandbox serve para quase tudo aqui; só não vem com Node, então comece por ele sem instalar nada.
+
+1. Em *Settings → Weather and accounts → Companion*, ligue **Try the companion**. Sem Node, aparece o aviso com o link, e o resto do Smooth segue normal.
+2. Instale o Node.js 26 LTS pelo instalador de nodejs.org. Desligue e ligue a opção: deve aparecer **Connected**.
+3. Clique em **Ask**: aparece a hora.
+4. No Gerenciador de Tarefas, finalize o processo **Node.js**: aparece "Disconnected" e ele volta em cerca de 1 segundo. Repita: 5 segundos, depois
+   30. Na quarta vez ele para e espera **Try again**.
+5. Desligue a opção: o processo Node.js some. Ligue de novo e saia do Smooth: ele também some.
+6. Renomeie a pasta `companion` e ligue a opção: o aviso fala da pasta. Devolva o nome.
+
+Se o Defender acusar algo, pare e guarde o nome da detecção.
+
 ## Foco, lembretes, próximo compromisso e chuva na ilha do topo
 
 Comece com a ilha do topo inteira, sem a marquinha, e sem música tocando.

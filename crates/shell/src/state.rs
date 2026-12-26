@@ -1,4 +1,5 @@
 //! Everything the interface can show, and everything it can ask for.
+use crate::companion::Mate;
 use smooth_compose::Bitmap;
 use smooth_core::agents::{Agent, Phase};
 use smooth_core::color::{Color, Palette};
@@ -240,6 +241,9 @@ pub enum Act {
     Reveal(String),
     Copy(String),
     Town(Town),
+    /// Ask an integration of the companion for one of its actions.
+    Mate(&'static str, &'static str),
+    MateAgain,
     Set(Change),
     Autostart(bool),
     /// Ask for the list of versions now.
@@ -417,6 +421,11 @@ pub struct State {
 
     pub track: Option<os::media::Track>,
     pub updates: os::updates::Found,
+    pub mate: Mate,
+    /// How the integrations of the companion are doing.
+    pub parts: HashMap<String, (smooth_core::companion::Phase, Option<String>)>,
+    /// The last answer of the one that is there for trying.
+    pub mate_time: String,
     /// What Windows Update says at its own icon, with how long it is going to take.
     pub update_says: String,
     pub cover: Option<(Arc<Pixels>, Rc<Bitmap>, Option<Color>)>,
@@ -530,6 +539,9 @@ impl State {
             wanted: Default::default(),
             track: None,
             updates: Default::default(),
+            mate: Mate::Off,
+            parts: Default::default(),
+            mate_time: String::new(),
             update_says: String::new(),
             cover: None,
             levels: Default::default(),
