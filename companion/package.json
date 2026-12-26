@@ -1,0 +1,17 @@
+{
+  "name": "smooth-companion",
+  "version": "0.0.0",
+  "private": true,
+  "description": "What of Smooth needs the internet, a login or the network",
+  "license": "GPL-3.0-only",
+  "type": "module",
+  "engines": { "node": ">=26" },
+  "scripts": {
+    "check": "tsc",
+    "test": "node --test test/*.test.ts"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "typescript": "7.1.2"
+  }
+}

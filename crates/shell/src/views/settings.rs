@@ -3,8 +3,10 @@ use super::bar::degrees;
 use super::bar::{limit, utc};
 use super::menu::layout_name;
 use super::welcome::mark;
+use crate::companion::Mate;
 use crate::state::*;
 use crate::ui::*;
+use smooth_core::companion::Phase;
 use smooth_core::config::*;
 use smooth_core::date::minutes;
 use smooth_core::i18n::{capital, long_date, plural, tr};
@@ -215,6 +217,20 @@ pub fn island_name(i: Island) -> &'static str {
         Island::Updates => tr("Windows updates"),
         Island::Gpu => tr("Graphics card"),
         Island::Weather => tr("Weather"),
+    }
+}
+
+/// How the companion is doing, and whether to offer starting it again.
+fn companion(m: Mate) -> (&'static str, bool) {
+    match m {
+        Mate::Off | Mate::Starting => (tr("Starting…"), false),
+        Mate::On => (tr("Connected"), false),
+        Mate::Lost => (tr("Disconnected. It is started again in a moment"), true),
+        Mate::GaveUp => (tr("Disconnected. It has stopped too often"), true),
+        Mate::Mismatch => (tr("Its files are from another version of Smooth"), true),
+        Mate::NoNode => (tr("Needs Node.js 26 or newer, from its installer"), false),
+        Mate::OldNode => (tr("This Node.js is too old. It needs 26 or newer"), false),
+        Mate::NoFiles => (tr("The folder “companion” is missing next to smooth.exe"), true),
     }
 }
 
@@ -578,6 +594,30 @@ fn rows(l: &mut List, p: Page) {
             l.field(tr("Add a calendar"), tr("Private .ics address from Google, Outlook or Apple"), Field::Calendar, "https://…");
             l.section(tr("Accounts"));
             l.field("GitHub", tr("Shows public contributions of this user"), Field::Github, tr("User name"));
+            l.section(tr("Companion"));
+            l.note(tr("A second program, in Node.js, for what needs a login or the network. It runs only while something here is on."));
+            l.toggle(tr("Try the companion"), tr("Says what time it is. Uses no internet"), cfg.companion.test, |c| c.companion.test ^= true);
+            if cfg.companion.test {
+                let (how, again) = companion(st.mate);
+                match st.mate {
+                    Mate::NoNode | Mate::OldNode => l.button(tr("Companion"), how, "nodejs.org", Act::Url("https://nodejs.org/en/download".into())),
+                    Mate::On => {
+                        let ready = st.parts.get("test").is_some_and(|p| p.0 == Phase::Ready);
+                        let sub = if st.mate_time.is_empty() { how } else { &st.mate_time };
+                        if ready {
+                            l.button(tr("Companion"), sub, tr("Ask"), Act::Mate("test", "time"));
+                        } else {
+                            l.row(tr("Companion"), sub, 0.0);
+                        }
+                    }
+                    _ => {}
+                }
+                if again {
+                    l.button(tr("Companion"), how, tr("Try again"), Act::MateAgain);
+                } else if matches!(st.mate, Mate::Off | Mate::Starting) {
+                    l.row(tr("Companion"), how, 0.0);
+                }
+            }
         }
         Page::Privacy => {
             l.section(tr("What stays here"));

@@ -6,6 +6,7 @@ pub mod agents;
 pub mod apps;
 pub mod audio;
 pub mod clipboard;
+pub mod companion;
 pub mod files;
 pub mod gpu;
 pub mod image;

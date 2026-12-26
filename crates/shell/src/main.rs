@@ -2,6 +2,7 @@
 mod acts;
 mod app;
 mod clips;
+mod companion;
 mod drop;
 mod first;
 mod guard;
