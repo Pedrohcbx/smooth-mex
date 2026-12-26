@@ -10,7 +10,7 @@ use smooth_compose::painter::Shared;
 use smooth_compose::parts::{Frame, Lens};
 use smooth_compose::play::{Away, Carrier, Held, Touch};
 use smooth_compose::{Backdrop, Bitmap, Gfx, GlassStyle, Layer, Thumbs};
-use smooth_core::config::{Edge, Island};
+use smooth_core::config::{Align, Edge, Island};
 use smooth_core::{rect, Rect};
 use smooth_motion::Motion;
 use smooth_platform::taskbar::Strip;
@@ -276,7 +276,7 @@ impl Overlay {
         root.Children()?.InsertAtTop(&bars)?;
         root.Children()?.InsertAtTop(&panels)?;
         let o = Overlay {
-            ctx: Ctx { apps: 0, monitor: m.id, w: m.w as f32 / scale, h: m.h as f32 / scale },
+            ctx: Ctx::new(0, m.id, m.w as f32 / scale, m.h as f32 / scale),
             m: m.clone(),
             scale,
             show,
@@ -392,6 +392,12 @@ impl Overlay {
             Edge::Top => (l, m.y, r, m.y + h),
         })
     }
+    /// Keep the bar to this part of the monitor, in pixels; `None` for all of it. Says whether that is something new.
+    pub fn keep_to(&mut self, part: Option<(i32, i32)>) -> bool {
+        let at = |x: i32| (x - self.m.x) as f32 / self.scale;
+        let room = part.map_or((0.0, self.ctx.w), |(a, b)| (at(a).max(0.0), at(b).min(self.ctx.w)));
+        std::mem::replace(&mut self.ctx.room, room) != room
+    }
     pub fn forget_strips(&mut self) {
         self.strips = [None, None];
     }
@@ -416,7 +422,7 @@ impl Overlay {
         let mut places = layout::islands(st, &sh, &mut self.ctx, grown);
         if self.alone {
             if let Some(p) = places.iter_mut().find(|p| p.0 == Island::Pill) {
-                p.1.x = ((self.ctx.w - p.1.w) / 2.0).round();
+                p.1.x = smooth_core::layout::stand(Align::Center, 0.0, p.1.w, self.ctx.room, self.ctx.w, layout::MARGIN);
             }
         }
         let held = shown.held.filter(|h| h.monitor == self.m.id);

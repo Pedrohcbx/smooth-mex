@@ -107,11 +107,29 @@ pub enum Island {
     Github,
     ScreenTime,
     Wallpaper,
+    Updates,
+    Gpu,
+    Weather,
 }
 
 impl Island {
-    pub const ALL: &'static [Island] =
-        &[Island::Status, Island::Pill, Island::Music, Island::Apps, Island::Memory, Island::Cpu, Island::Disk, Island::Network, Island::Ai, Island::Github, Island::ScreenTime, Island::Wallpaper];
+    pub const ALL: &'static [Island] = &[
+        Island::Status,
+        Island::Pill,
+        Island::Music,
+        Island::Apps,
+        Island::Memory,
+        Island::Cpu,
+        Island::Disk,
+        Island::Network,
+        Island::Ai,
+        Island::Github,
+        Island::ScreenTime,
+        Island::Wallpaper,
+        Island::Updates,
+        Island::Gpu,
+        Island::Weather,
+    ];
     /// The pill and the apps are the bar itself; the rest can be switched off.
     pub fn fixed(self) -> bool {
         matches!(self, Island::Pill | Island::Apps | Island::Status)
@@ -159,6 +177,7 @@ pub struct Config {
     pub weather: WeatherCfg,
     pub search: SearchCfg,
     pub alerts: Alerts,
+    pub watch: crate::watch::Rules,
     pub games: Games,
     pub feeds: Feeds,
     pub ai: Ai,
@@ -181,6 +200,8 @@ pub struct General {
     pub welcomed: bool,
     /// The user has chosen to run instead of the Windows taskbar. Until then a start asks first.
     pub full_mode: bool,
+    /// Ask GitHub now and then whether there is a new version. It is only fetched after a click.
+    pub updates: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -210,6 +231,8 @@ pub struct Bar {
     /// Only while the bar never hides.
     pub reserve_space: bool,
     pub music: Vec<Tune>,
+    /// Keep to the page while a panel stands beside it in the browser; only where the bar lies over the windows.
+    pub follow_page: bool,
     pub magnify: bool,
     pub labels: bool,
     /// App ids. `None` until the first change: then the taskbar's own pins are used.
@@ -310,6 +333,7 @@ impl Default for General {
             week_starts_monday: true,
             welcomed: false,
             full_mode: false,
+            updates: true,
         }
     }
 }
@@ -332,12 +356,13 @@ impl Default for Bar {
     fn default() -> Self {
         use Island::*;
         Self {
-            groups: vec![Group { islands: vec![Disk, Memory, Cpu, Status, Pill, Apps, Ai], ..Default::default() }, Group::music()],
+            groups: vec![Group { islands: vec![Disk, Memory, Cpu, Gpu, Weather, Status, Pill, Apps, Ai, Updates], ..Default::default() }, Group::music()],
             layout: String::new(),
             hide: Hide::Never,
             layouts: vec![],
             reserve_space: true,
             music: vec![Tune::Cover, Tune::Title, Tune::Artist, Tune::Wave],
+            follow_page: true,
             magnify: true,
             labels: true,
             pins: None,
@@ -426,6 +451,13 @@ impl Bar {
     pub fn shift(&mut self, group: usize, edge: Edge, align: Align, offset: f32) {
         if let Some(g) = self.groups.get_mut(group) {
             (g.edge, g.align, g.offset) = (edge, align, offset);
+        }
+    }
+    /// Take the bar itself to the middle of its edge or to a corner.
+    pub fn set_align(&mut self, a: Align) {
+        let k = self.main();
+        if let Some(g) = self.groups.get_mut(k) {
+            (g.align, g.offset) = (a, 0.0);
         }
     }
     /// Switch an island on or off. The music comes back where it is at first, anything else at the end of the bar.
@@ -645,6 +677,7 @@ impl Config {
             weather: section(&t, "weather"),
             search: section(&t, "search"),
             alerts: section(&t, "alerts"),
+            watch: section(&t, "watch"),
             games: section(&t, "games"),
             feeds: section(&t, "feeds"),
             ai: section(&t, "ai"),
@@ -687,6 +720,7 @@ impl Config {
         if !self.look.accent.is_empty() && Color::parse(&self.look.accent).is_none() {
             self.look.accent.clear();
         }
+        self.watch.repair();
         self.alerts.seconds = self.alerts.seconds.clamp(2, 60);
         self.feeds.clipboard_days = self.feeds.clipboard_days.min(3650);
         self.home.focus_minutes = self.home.focus_minutes.clamp(1, 240);
@@ -939,6 +973,15 @@ mod tests {
         assert_eq!((b.edge(Music), b.groups[b.main()].islands.last()), (Edge::Top, Some(&Cpu)));
         b.set_edge(Edge::Top);
         assert_eq!(b.edge(Apps), Edge::Top);
+    }
+    #[test]
+    fn the_bar_goes_to_a_corner() {
+        let mut c = Config::default();
+        c.bar.groups[0].offset = 40.0;
+        c.bar.set_align(Align::Right);
+        let c = Config::parse(&toml::to_string_pretty(&c).unwrap());
+        assert_eq!((c.bar.groups[0].align, c.bar.groups[0].offset), (Align::Right, 0.0));
+        assert_eq!(c.bar.groups[1..], Bar::default().groups[1..], "the music stays where it is");
     }
     #[test]
     fn limits_count_down_unless_told_otherwise() {

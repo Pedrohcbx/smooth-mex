@@ -26,7 +26,8 @@ mod win;
 use smooth_core::config::{Config, Lang};
 use smooth_platform::{taskbar, util};
 use std::time::{Duration, Instant};
-use windows::Win32::System::Console::{AttachConsole, ATTACH_PARENT_PROCESS};
+use windows::Win32::Storage::FileSystem::{GetFileType, FILE_TYPE_DISK, FILE_TYPE_PIPE};
+use windows::Win32::System::Console::{AttachConsole, GetStdHandle, ATTACH_PARENT_PROCESS, STD_OUTPUT_HANDLE};
 use windows::Win32::UI::HiDpi::*;
 
 const HELP: &str = "smooth [option]
@@ -36,6 +37,7 @@ const HELP: &str = "smooth [option]
   --restore     bring the Windows taskbar back
   --install     copy to your programs, with a shortcut
   --uninstall   remove that copy
+  --pages       say where browsers have their pages
   --version";
 
 /// How long to wait for Explorer where there is nothing else to do.
@@ -45,9 +47,15 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let arg = |i: usize| args.get(i).map_or("", |s| s.as_str());
     let first = arg(0);
-    if matches!(first, "--render" | "--help" | "-h" | "/?" | "--version") {
-        // A program without a console can still write to the one it was started from.
-        let _ = unsafe { AttachConsole(ATTACH_PARENT_PROCESS) };
+    if matches!(first, "--render" | "--pages" | "--help" | "-h" | "/?" | "--version") {
+        // A program without a console can still write to the one it was started from. Not if somebody is reading
+        // through a pipe or into a file, as the updater does: the console would take its place.
+        unsafe {
+            let read = GetStdHandle(STD_OUTPUT_HANDLE).is_ok_and(|h| matches!(GetFileType(h), FILE_TYPE_PIPE | FILE_TYPE_DISK));
+            if !read {
+                let _ = AttachConsole(ATTACH_PARENT_PROCESS);
+            }
+        }
     }
     let end = |r: windows::core::Result<()>| {
         if let Err(e) = r {
@@ -65,6 +73,15 @@ fn main() {
             if let Err(e) = render::run(&args[1..]) {
                 eprintln!("{e}");
                 std::process::exit(1);
+            }
+        }
+        "--pages" => {
+            // Where browsers say their pages are, for when the bar does not keep to one. Only places, no titles.
+            for w in smooth_platform::wins::Lister::default().list().iter().filter(|w| !w.minimized) {
+                println!("{} {:?}", util::file_stem(&w.exe), smooth_platform::wins::frame(w.hwnd).unwrap_or_default());
+                for p in smooth_platform::wins::pages(w.hwnd) {
+                    println!("  page {p:?}");
+                }
             }
         }
         "--guard" => guard::detach(arg(1).parse().unwrap_or(0)),
