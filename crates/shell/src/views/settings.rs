@@ -65,7 +65,7 @@ pub fn draw(ui: &mut Ui, p: Page) {
     // Always there, whatever page is open.
     let newer = ui.st.newer();
     let r = nav.cut_bottom(26.0);
-    let version = format!("{} {}", tr("Version"), Version::own());
+    let version = format!("{} {}", tr("Version"), smooth_core::release::build());
     let mut q = r.inset(11.0, 0.0);
     if newer.is_some() {
         ui.p.fill(q.cut_right(8.0).center(8.0, 8.0), 4.0, c.accent);
@@ -733,7 +733,7 @@ fn rows(l: &mut List, p: Page) {
             let own = Version::own();
             let day = |r: &Release| r.day.map_or(String::new(), |d| capital(&long_date(d)));
             l.section(smooth_core::APP);
-            l.value(tr("Installed version"), "", &own.to_string());
+            l.value(tr("Installed version"), "", &smooth_core::release::build());
             if let Some(r) = st.releases.first() {
                 l.value(tr("Newest version"), &day(r), &r.version.to_string());
             }
@@ -762,7 +762,7 @@ fn rows(l: &mut List, p: Page) {
         }
         Page::About => {
             l.section(smooth_core::APP);
-            l.button(&format!("{} {}", tr("Version"), Version::own()), tr("A newer one is put in place only when you say so"), tr("Updates"), Act::Open(What::Settings(Page::Updates)));
+            l.button(&format!("{} {}", tr("Version"), smooth_core::release::build()), tr("A newer one is put in place only when you say so"), tr("Updates"), Act::Open(What::Settings(Page::Updates)));
             l.note(tr("Free software under the GPL 3.0 licence. An independent project, not connected with Microsoft."));
             l.button(tr("Quit"), tr("The Windows taskbar comes back at once"), tr("Quit"), Act::Quit);
         }
