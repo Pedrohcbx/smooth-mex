@@ -105,6 +105,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             What::Island(Island::Music)
         }
         "menu-player" => What::Menu(Menu::Player),
+        "menu-output" => What::Menu(Menu::Output),
         "menu-music" | "menu-layouts" | "settings-bar" => {
             let display =
                 |id, label: &str| os::util::Monitor { id, name: String::new(), x: 0, y: 0, w: 1920, h: 1080, scale: 1.0, primary: id == 1, key: format!("{label}:{id}"), label: label.into() };

@@ -8,7 +8,7 @@ Não é preciso fazer tudo de uma vez. Esta é a ordem que encontra os problemas
 2. No Windows Sandbox, abra a versão de teste em modo completo, veja se a barra aparece e saia: a barra do Windows tem de voltar.
 3. No seu PC, com o Smooth instalado fechado, rode `.\smooth.exe --try` na pasta da versão de teste. Suas ilhas devem estar onde estavam.
 4. Ainda com `--try`, faça o que mexe em tudo: **organizar a barra na tela**, **tamanho e ilha de música fechada**, **arranjos** e **encaixar janelas**.
-5. Depois a ilha do topo: **foco e lembretes**, **prateleira de arquivos** e **aviso do Claude Code**.
+5. Depois a ilha do topo: **recursos sempre à vista**, **foco e lembretes**, **prateleira de arquivos** e **aviso do Claude Code**.
 6. Em modo completo, use por um dia. Teste ali o que só existe nele: o **microfone**, a faixa da barra e um jogo com o Vanguard.
 7. Por último, o que precisa de conta ou de instalação: **Spotify**, **companheiro em Node.js** e **o Claude vê o estado do PC**.
 
@@ -85,19 +85,33 @@ O Sandbox serve para quase tudo aqui; só não vem com Node, então comece por e
 
 Se o Defender acusar algo, pare e guarde o nome da detecção.
 
+## Recursos sempre à vista na ilha do topo
+
+1. Feche tudo que toca música. A ilha continua no topo, com pequenos sinais: timer, lembrete, prateleira, microfone, saída de som e o clima, se houver cidade.
+2. Clique nela. De cima para baixo: **Nada tocando**, timer e foco, o campo de lembrete, o próximo compromisso (ou **Nada mais hoje**) e oito blocos:
+   prateleira, microfone, saída de som, fone ou controle, clima, placa de vídeo, Claude Code e Spotify. Nada fica cortado.
+3. Toque uma música e abra de novo: o tocador fica no lugar de **Nada tocando**, e o resto continua embaixo.
+4. No campo, escreva `testar em 2 min` e aperte Enter: a contagem aparece na linha de baixo. Escreva algo sem horário: vai para as tarefas, e um botão
+   com a quantidade aparece ao lado do campo.
+5. Clique em cada bloco. **Microfone** liga e desliga; **Saída de som** abre a lista; **Prateleira** abre a prateleira na própria ilha. Clima,
+   Claude Code e Spotify, se ainda não foram configurados, abrem as configurações certas.
+6. O bloco da placa de vídeo mostra temperatura e uso em até dois segundos, mesmo sem a ilha dela na barra. Sem placa NVIDIA, diz **Sem dados**.
+7. Tocando pelo Spotify sem ter conectado a conta, o coração já aparece no tocador e leva às configurações.
+8. Gire a roda para cima na ilha, sem música: fica a marquinha. Clique nela: a ilha volta.
+
 ## Foco, lembretes, próximo compromisso e chuva na ilha do topo
 
 Comece com a ilha do topo inteira, sem a marquinha, e sem música tocando.
 
 1. Clique na pílula de baixo e em **Foco**. A ilha aparece no topo com o tempo, pausa e **X**. A pílula não repete o tempo.
 2. Toque uma música: a capa e o título aparecem, com o tempo ao lado. Pare a música: volta só o tempo.
-3. Clique na ilha: abre o tocador com o timer embaixo. Encerre o foco ali: o painel continua aberto. Feche: sem música, a ilha some.
+3. Clique na ilha: abre o tocador com o timer embaixo. Encerre o foco ali: o painel continua aberto. Feche: sem música, a ilha fica só com os sinais.
 4. Comece outro foco, saia do Smooth e abra de novo: o tempo continua de onde estaria.
 5. No painel da pílula, aba **Tarefas**, escreva `testar lembrete em 2 min` e aperte Enter. A ilha mostra a contagem e, na hora, toca e pede
    uma resposta, mesmo com música.
 6. Clique em **+10 min**: ele volta dez minutos depois. Clique no **✓**: ele não volta mais.
 7. Escreva um lembrete para daqui a duas horas, por exemplo `ligar para Ana 18:00`. Ele aparece na pílula e, na última hora, passa para a ilha.
-8. Gire a roda para cima na ilha, com um timer rodando: fica a marquinha se houver música, e o timer passa para a pílula. Volte com a marquinha
+8. Gire a roda para cima na ilha, com um timer rodando: fica a marquinha, e o timer passa para a pílula. Volte com a marquinha
    ou em *Configurações → Barra*.
 9. Em tela cheia nada disso aparece. Ao sair, o lembrete que venceu está esperando.
 10. Em *Configurações → Clima e contas*, escolha sua cidade. O clima fica ao lado do relógio, e a ilha avisa quando é provável chover nas próximas
@@ -211,7 +225,7 @@ Guarde antes uma cópia de `%LOCALAPPDATA%\Smooth\config.toml`. Se o Defender ac
 3. Clique ao lado da ilha, nas abas: elas respondem. Clique na ilha: abre o tocador.
 4. Com o mouse na ilha, gire a roda para cima: fica só uma marquinha. Clique nela: a ilha volta.
 5. Esconda também pelo botão direito, em **Deixar só uma marquinha**. Traga de volta girando a roda para baixo e puxando a marquinha.
-6. Com a marquinha, saia e abra de novo: continua a marquinha. Pare a música de vez: ela some. Toque de novo: ela volta.
+6. Com a marquinha, saia e abra de novo: continua a marquinha. Pare a música de vez: ela fica.
 7. Ponha um vídeo em tela cheia, com a ilha e depois com a marquinha: tudo sai da frente, e volta ao sair da tela cheia.
 8. Em *Configurações → Barra*, desligue **Ficar por cima das janelas**: a janela maximizada termina embaixo da ilha. Ligue de novo.
 9. No seu PC, abra um jogo em tela cheia: nem a ilha nem a marquinha aparecem.

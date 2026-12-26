@@ -29,8 +29,9 @@ light up from the point of the click, islands rise to meet the pointer. There is
 three speeds.
 
 **The island at the top** has the music, with the cover and a live sound wave, and what goes on right now: a timer, a reminder, what starts within
-the hour, rain on its way. It is there only while it has something to show. Click it and it grows into the player, which also has the volume of the app that plays.
-Once you have connected Spotify, a heart there saves the song to your library.
+the hour, rain on its way. It is always there, also without music. Click it and everything it has is in view: the player with the volume of the app that
+plays, timer and focus, a line for a reminder, what comes next today, the shelf, the microphone, the sound output, headphones, weather, graphics card, Claude Code and
+Spotify. What is not set up yet says so and leads to its setting. Once you have connected Spotify, a heart there saves the song to your library.
 
 **The pill** in the middle shows what matters now: what comes next today, a
 notification, a volume change, a microphone or camera in use, a login code to copy. Click it and it becomes the home panel:

@@ -78,6 +78,8 @@ pub enum Menu {
     Island(Island),
     /// The apps that have something to play.
     Player,
+    /// Where the sound comes out.
+    Output,
     Power,
     Stash(u64),
     /// Asks before the whole list goes.
@@ -421,7 +423,7 @@ pub enum Live {
     Next(Coming),
     /// The hour, what is falling then, and how likely that is.
     Rain(u8, Sky, u8),
-    /// Files wait on the shelf. Only for the island at the top; next to anything else a small button says so.
+    /// Files wait on the shelf. Only for the island at the top, where a small button says so.
     Shelf,
 }
 impl Live {
@@ -602,8 +604,6 @@ pub struct State {
     pub notice: Option<Notice>,
     /// The latest one last.
     pub asks: Vec<Ask>,
-    /// The island at the top has grown into its panel.
-    pub top_open: bool,
     /// Until when an island that is hidden comes out for something new.
     pub ringing: Option<Instant>,
 
@@ -724,7 +724,6 @@ impl State {
             timer: None,
             notice: None,
             asks: vec![],
-            top_open: false,
             ringing: None,
             tab: Tab::Stash,
             day: Date::of(now),
@@ -840,7 +839,7 @@ impl State {
     /// Has an island anything to show?
     pub fn says(&self, i: Island) -> bool {
         match i {
-            Island::Music => self.track.is_some() || self.top_open || self.live_on_top().is_some(),
+            Island::Music => self.track.is_some() || self.cfg.bar.at_top(),
             Island::Updates => self.updates.restart || !self.updates.list.is_empty() || !self.update_says.is_empty(),
             Island::Gpu => self.stats.gpu.is_some(),
             Island::Weather => self.weather.is_some(),
@@ -1007,7 +1006,7 @@ mod tests {
         assert!(st.present(Island::Music) && matches!(st.live_on_top(), Some(Live::Next(_))), "the island is there without music");
         assert_eq!(st.pill(), Pill::Idle);
         st.now = d.at(600);
-        assert!(!st.present(Island::Music) && matches!(st.pill(), Pill::Later(_)));
+        assert!(st.present(Island::Music) && st.live_on_top().is_none() && matches!(st.pill(), Pill::Later(_)), "it stays without anything to tell");
         st.now = d.at(720);
         assert_eq!((st.live_on_top(), st.pill()), (Some(Live::Reminder(0)), Pill::Idle));
         // Only a mark is left of it, so the pill takes over.
@@ -1042,9 +1041,7 @@ mod tests {
     #[test]
     fn the_shelf_calls_the_island_at_the_top() {
         let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true });
-        assert!(!st.present(Island::Music));
         st.dragging = true;
-        assert!(st.present(Island::Music), "there has to be a place to drop it");
         assert_eq!((st.live_on_top(), st.pill()), (Some(Live::Drop), Pill::Idle));
         st.dragging = false;
         st.shelf.add(&["C:\\a".into()]);

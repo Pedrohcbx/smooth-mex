@@ -487,13 +487,11 @@ impl App {
         self.timers.iter().map(|t| t.1).chain(next).min()
     }
 
-    /// The island at the top is there only while it has something to show.
+    /// The music is there only while something plays, except on its own at the top.
     fn come_and_go(&mut self) {
         if self.panel() == Some(&What::Music) && self.st.track.is_none() && !self.st.cfg.bar.on_top() {
             self.close(false);
         }
-        // Nor does it leave while it is open: a timer can be started there.
-        self.st.top_open = self.st.cfg.bar.on_top() && self.panel().is_some_and(|w| crate::overlay::grows_from(w) == Some(Island::Music));
         let there = self.st.present(Island::Music);
         if std::mem::replace(&mut self.top, there) != there {
             // It has to know whether something is in its way.
@@ -537,15 +535,22 @@ impl App {
         crate::uia::publish(self);
     }
 
+    /// Is something open that has the graphics card on it?
+    fn gpu_on_show(&self) -> bool {
+        matches!(self.panel(), Some(What::Widget(Island::Gpu))) || self.panel() == Some(&What::Music) && self.st.cfg.bar.on_top()
+    }
     /// Start and stop whatever costs something, depending on what is on show.
     fn demand(&mut self) {
         let widget = match self.shown.panel.as_ref().map(|p| &p.what) {
             Some(What::Widget(i)) => Some(*i),
             _ => None,
         };
+        // The open island at the top has the graphics card, wherever that has an island of its own.
+        let top = self.gpu_on_show() && widget.is_none();
         let measured = |i: &Island| matches!(i, Island::Memory | Island::Cpu | Island::Disk | Island::Network | Island::Gpu);
         let seen = |i: &Island| self.screens.iter().any(|s| s.sides.shows(*i));
-        let stats = widget.is_some_and(|i| measured(&i)) || self.visible && !self.game && (Island::ALL.iter().any(|i| measured(i) && seen(i)) || self.st.cfg.bar.has(Island::Gpu) && !self.gpu_asked);
+        let stats =
+            top || widget.is_some_and(|i| measured(&i)) || self.visible && !self.game && (Island::ALL.iter().any(|i| measured(i) && seen(i)) || self.st.cfg.bar.has(Island::Gpu) && !self.gpu_asked);
         if stats && !self.waiting(Tick::Stats) {
             // Real numbers as soon as possible: the processor's load needs two looks.
             self.after(
@@ -625,7 +630,7 @@ impl App {
                     Some(What::Widget(Island::Cpu)) => Some(false),
                     _ => None,
                 };
-                let gpu = self.st.cfg.bar.has(Island::Gpu);
+                let gpu = self.st.cfg.bar.has(Island::Gpu) || self.gpu_on_show();
                 // Its island comes only with an answer, so somebody has to ask first.
                 self.gpu_asked |= gpu;
                 let _ = self.to.stats.send(jobs::Ask::Show { top, gpu });
@@ -1892,6 +1897,11 @@ impl App {
             }
             What::Clips => self.open_clips(),
             What::Shelf(_) => self.look_at_shelf(),
+            What::Music => {
+                self.st.now = util::local_now();
+                self.look_at_gear();
+                self.later(Tick::Stats, 0);
+            }
             What::Home => {
                 self.st.day = self.st.today();
                 self.st.now = util::local_now();
