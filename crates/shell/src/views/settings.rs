@@ -1,6 +1,7 @@
 //! Settings. Each page is a list of rows; every change applies at once.
 use super::bar::degrees;
 use super::bar::{limit, utc};
+use super::menu::layout_name;
 use super::welcome::mark;
 use crate::state::*;
 use crate::ui::*;
@@ -149,10 +150,17 @@ impl List<'_, '_, '_> {
         self.press(title, sub, label, Kind::Normal, act);
     }
     fn press(&mut self, title: &str, sub: &str, label: &str, kind: Kind, act: Act) {
-        let w = self.ui.p.measure(label, 13.0, 600) + 32.0;
-        if let Some(q) = self.row(title, sub, w) {
-            self.ui.button(rect(q.right() - w, q.cy() - 16.0, w, 32.0), None, label, kind, act).detail =
+        self.buttons(title, sub, &[(label, kind, act)]);
+    }
+    fn buttons(&mut self, title: &str, sub: &str, all: &[(&str, Kind, Act)]) {
+        let wide: Vec<_> = all.iter().map(|b| self.ui.p.measure(b.0, 13.0, 600) + 32.0).collect();
+        let w = wide.iter().sum::<f32>() + 8.0 * (all.len() - 1) as f32;
+        let Some(q) = self.row(title, sub, w) else { return };
+        let mut x = q.right() - w;
+        for ((label, kind, act), w) in all.iter().zip(wide) {
+            self.ui.button(rect(x, q.cy() - 16.0, w, 32.0), None, label, *kind, act.clone()).detail =
                 [title, sub].iter().filter(|s| !s.is_empty()).map(|s| s.to_string()).collect::<Vec<_>>().join(", ");
+            x += w + 8.0;
         }
     }
     fn value(&mut self, title: &str, sub: &str, v: &str) {
@@ -344,6 +352,20 @@ fn rows(l: &mut List, p: Page) {
                 };
                 l.switch(island_name(i), sub, on, Act::Set(Rc::new(move |c| c.bar.switch(i, !on))));
             }
+            l.section(tr("Layouts"));
+            l.note(tr("A layout keeps where the islands are, on which screen, and when they hide. Change it, and only the one in use changes."));
+            if !cfg.bar.layouts.is_empty() {
+                l.field(tr("In use"), tr("What it is called"), Field::LayoutName, tr("Standard"));
+            }
+            for name in cfg.bar.layout_names().into_iter().filter(|n| *n != cfg.bar.layout) {
+                let to = name.to_string();
+                l.buttons(
+                    layout_name(name),
+                    "",
+                    &[(tr("Use"), Kind::Normal, Act::Set(Rc::new(move |c| c.bar.use_layout(&to)))), (tr("Delete"), Kind::Normal, Act::Open(What::Menu(Menu::LayoutDelete(name.into()))))],
+                );
+            }
+            l.field(tr("New layout"), tr("Starts as a copy of this one. Type a name and press Enter"), Field::LayoutNew, tr("Work"));
             l.section(tr("Apps"));
             l.toggle(tr("Magnify icons"), "", cfg.bar.magnify, |c| c.bar.magnify ^= true);
             l.toggle(tr("Show names while pointing"), "", cfg.bar.labels, |c| c.bar.labels ^= true);
