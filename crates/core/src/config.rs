@@ -473,13 +473,13 @@ impl Bar {
     pub fn tucked(&self, i: Island) -> bool {
         self.home(i).is_some_and(|k| self.groups[k].tucked)
     }
-    /// Is there an island at the top, on its own? It is always there then, or its mark is.
+    /// Is the music at the top, outside the bar? It is always there then, or its mark is.
     pub fn at_top(&self) -> bool {
-        self.home(Island::Music).is_some_and(|k| self.groups[k].edge == Edge::Top && self.groups[k].can_tuck())
+        self.home(Island::Music).is_some_and(|k| self.groups[k].edge == Edge::Top && !self.groups[k].islands.contains(&Island::Apps))
     }
-    /// Is it whole, too? What goes on is shown there then, and not in the pill.
+    /// Is it on its own and whole, too? What goes on is shown there then, and not in the pill.
     pub fn on_top(&self) -> bool {
-        self.at_top() && !self.tucked(Island::Music)
+        self.at_top() && self.home(Island::Music).is_some_and(|k| self.groups[k].can_tuck() && !self.groups[k].tucked)
     }
     /// Leave only the mark of an island, or bring it back.
     pub fn tuck(&mut self, i: Island, on: bool) {
@@ -881,6 +881,14 @@ mod tests {
         assert!(!changed(|b| b.tuck(Music, true)));
         assert!(!changed(|b| b.switch(Music, false)));
         assert!(!changed(|b| b.join(Cpu, 1, 0)));
+        // With company it stays all the same, but not as a part of the bar.
+        let stays = |f: fn(&mut Bar)| {
+            let mut b = Bar::default();
+            f(&mut b);
+            b.at_top()
+        };
+        assert!(stays(|b| b.join(Cpu, 1, 0)) && stays(|b| b.tuck(Music, true)));
+        assert!(!stays(|b| b.join(Music, 0, 0)) && !stays(|b| b.switch(Music, false)));
         assert!(!changed(|b| b.join(Music, 0, 0)));
         assert!(!changed(|b| b.part(Music, Edge::Bottom, Align::Left, 0.0)));
     }

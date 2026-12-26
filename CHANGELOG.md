@@ -18,6 +18,7 @@ Written for those who use Smooth: what they will notice, in plain words.
 - The island at the top is always there, also without music, and nothing it can do is hidden any more. Click it for the player, timer and focus, a line for
   reminders, what comes next today, and a tile each for the shelf, the microphone, the sound output, headphones or controller, the weather, the graphics
   card, Claude Code and Spotify. What is not set up yet leads to its setting.
+- Next to the version, the settings show the commit a build was made from.
 - It is there for more than the music: a running timer or focus, a reminder, what starts within the hour, and rain on its way. With
   music they stand next to it, without music they have it to themselves. Tucked
   away, switched off or moved elsewhere, it leaves all that to the pill, as before.

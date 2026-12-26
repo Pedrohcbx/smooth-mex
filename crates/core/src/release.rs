@@ -24,6 +24,11 @@ impl Version {
         Version::parse(env!("CARGO_PKG_VERSION")).unwrap_or_default()
     }
 }
+/// The version with the commit it was built from, as test builds share their number. Only builds of the workflow know it.
+pub fn build() -> String {
+    let commit = option_env!("GITHUB_SHA").and_then(|s| s.get(..7)).map_or(String::new(), |s| format!(" · {s}"));
+    format!("{}{commit}", Version::own())
+}
 impl fmt::Display for Version {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         write!(f, "{}.{}.{}", self.0, self.1, self.2)

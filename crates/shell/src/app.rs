@@ -487,9 +487,9 @@ impl App {
         self.timers.iter().map(|t| t.1).chain(next).min()
     }
 
-    /// The music is there only while something plays, except on its own at the top.
+    /// The music is there only while something plays, except at the top.
     fn come_and_go(&mut self) {
-        if self.panel() == Some(&What::Music) && self.st.track.is_none() && !self.st.cfg.bar.on_top() {
+        if self.panel() == Some(&What::Music) && !self.st.says(Island::Music) {
             self.close(false);
         }
         let there = self.st.present(Island::Music);
@@ -537,7 +537,7 @@ impl App {
 
     /// Is something open that has the graphics card on it?
     fn gpu_on_show(&self) -> bool {
-        matches!(self.panel(), Some(What::Widget(Island::Gpu))) || self.panel() == Some(&What::Music) && self.st.cfg.bar.on_top()
+        matches!(self.panel(), Some(What::Widget(Island::Gpu) | What::Music))
     }
     /// Start and stop whatever costs something, depending on what is on show.
     fn demand(&mut self) {
