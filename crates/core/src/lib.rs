@@ -20,6 +20,7 @@ pub mod remind;
 pub mod removal;
 pub mod search;
 pub mod share;
+pub mod shelf;
 pub mod shortcut;
 pub mod spotify;
 pub mod stash;

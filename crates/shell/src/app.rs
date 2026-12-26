@@ -51,6 +51,8 @@ pub enum Tick {
     Tip,
     /// The pointer left a preview.
     Unhover,
+    /// Is something still being dragged?
+    Drag,
     /// Nothing has come of what was started.
     Passing,
     /// Put what was chosen where the user was writing.
@@ -109,6 +111,7 @@ pub struct Unsaved {
     pub own: bool,
     pub timer: bool,
     pub stash: bool,
+    pub shelf: bool,
     pub screen: bool,
 }
 
@@ -264,6 +267,7 @@ impl App {
         st.own = store::load(&file("events.json"));
         st.timer = store::load::<Option<store::KeptTimer>>(&file("timer.json")).and_then(|k| Timer::kept(&k, util::now()));
         st.stash = store::load(&file("stash.json"));
+        st.shelf = store::load(&file("shelf.json"));
         let kept = st.stash.items.len();
         st.stash.drop_codes();
         let codes = kept != st.stash.items.len();
@@ -673,6 +677,7 @@ impl App {
                     self.close(false);
                 }
             }
+            Tick::Drag => self.drag_seen(util::holding()),
             Tick::Reveal => {
                 if let Some(at) = self.screens.iter().find_map(|s| Some((s.m.id, self.calls(s)?))) {
                     self.revealed = Some(at);
@@ -855,7 +860,7 @@ impl App {
             Ev::Call(Call::Show) => self.open(What::Settings(Page::General), None, None),
             Ev::Claude(t) => self.claude(t),
             Ev::Drop(h, files, text) => self.dropped(h, files, text),
-            Ev::Drag(h, at) => self.dragged(h, at),
+            Ev::Drag(h, at, files) => self.dragged(h, at, files),
             Ev::Ask(h, n, a) => self.asked(h, n, a),
             e => self.input(e),
         }
@@ -1027,6 +1032,7 @@ impl App {
             Msg::Tray(e) => self.tray(e),
             Msg::Windows(wins::Change::List) => self.after(Tick::Windows, 40),
             Msg::Windows(wins::Change::Moved) => self.after(Tick::Look, 60),
+            Msg::Windows(wins::Change::Drag(on)) => self.drag_seen(on),
             Msg::Windows(wins::Change::Taskbar) => {
                 if !self.run.trial {
                     taskbar::cover();
@@ -1059,6 +1065,11 @@ impl App {
             Msg::Watched(v) => self.watched(v),
             Msg::Companion(n) => self.companion(n),
             Msg::Copied(c) => self.copied(c),
+            Msg::Missing(asked, gone) => {
+                if st.shelf.looked(&asked, &gone) {
+                    self.dirty |= topic::LISTS;
+                }
+            }
             Msg::Dragged => self.drag_on(),
             Msg::Taken(yes) => self.taken(yes),
             Msg::Icon(k, p) => {
@@ -1560,7 +1571,7 @@ impl App {
                 let unknown = hide == Hide::Covered && s.reach(&self.st, k).is_none();
                 // Something new brings the island at the top out, as it does the pill.
                 let top = g.islands == [Island::Music] && self.st.cfg.bar.on_top();
-                let rings = top && self.st.ringing.is_some_and(|t| t > Instant::now());
+                let rings = top && (self.st.dragging || self.st.ringing.is_some_and(|t| t > Instant::now()));
                 // Whether they hear you matters in a game above all.
                 let urgent = top && self.st.notice.as_ref().is_some_and(|n| n.urgent && n.until > Instant::now());
                 let away = !urgent && full || !rings && (hide == Hide::Always || unknown || self.reached.contains(&(id, k)));
@@ -1833,6 +1844,7 @@ impl App {
                 }
             }
             What::Clips => self.open_clips(),
+            What::Shelf(_) => self.look_at_shelf(),
             What::Home => {
                 self.st.day = self.st.today();
                 self.st.now = util::local_now();
@@ -2380,6 +2392,9 @@ impl App {
         }
         if u.stash {
             ok &= store::save(&file("stash.json"), &st.stash).is_ok();
+        }
+        if u.shelf {
+            ok &= store::save(&file("shelf.json"), &st.shelf).is_ok();
         }
         if u.screen {
             ok &= store::save(&file("screen.json"), &st.screen).is_ok();

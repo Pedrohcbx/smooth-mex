@@ -11,6 +11,7 @@ use smooth_core::gear::{self, Charge, Gear};
 use smooth_core::ics::Event;
 use smooth_core::release::{self, Release, Version};
 use smooth_core::remind::{self, Coming};
+use smooth_core::shelf::Shelf;
 use smooth_core::stash::{Sort, Stash};
 use smooth_core::store::{KeptTimer, OwnEvent, ScreenTime, Todo};
 use smooth_core::tasks::Task;
@@ -36,6 +37,8 @@ pub enum What {
     Clips,
     /// The screenshot that was just taken.
     Shot,
+    /// Files that were put aside, and the island they grow out of.
+    Shelf(Island),
     Switcher,
     Quick(Quick),
     Widget(Island),
@@ -75,6 +78,8 @@ pub enum Menu {
     Stash(u64),
     /// Asks before the whole list goes.
     StashClear,
+    /// A file on the shelf.
+    Shelved(u64),
     Layouts,
     /// Asks before one goes.
     LayoutDelete(String),
@@ -161,6 +166,14 @@ pub enum Session {
     ShutDown,
 }
 
+/// Something that can be dragged into other programs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Take {
+    Stash(u64),
+    /// A file on the shelf, or all of them.
+    Shelf(Option<u64>),
+}
+
 /// A change to the settings.
 pub type Change = Rc<dyn Fn(&mut Config)>;
 
@@ -203,6 +216,10 @@ pub enum Act {
     StashPin(u64),
     StashDelete(u64),
     StashClear,
+    /// Copy a file on the shelf, or all of them.
+    ShelfCopy(Option<u64>),
+    ShelfRemove(u64),
+    ShelfClear,
     Sort(Sort),
     /// Draw on a picture.
     Edit(String),
@@ -344,6 +361,8 @@ pub struct Shot {
 /// the music, or in the pill if there is no such island. See `State::live`.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Live {
+    /// Another program drags something, and here is a place for it.
+    Drop,
     /// `State::notice`.
     Notice,
     /// An event of one's own whose time has come.
@@ -354,11 +373,13 @@ pub enum Live {
     Next(Coming),
     /// The hour, what is falling then, and how likely that is.
     Rain(u8, Sky, u8),
+    /// Files wait on the shelf. Only for the island at the top; next to anything else a small button says so.
+    Shelf,
 }
 impl Live {
     /// It takes the whole island, and the music waits.
     pub fn alone(&self) -> bool {
-        matches!(self, Live::Notice | Live::Reminder(_) | Live::Ask)
+        matches!(self, Live::Drop | Live::Notice | Live::Reminder(_) | Live::Ask)
     }
 }
 /// Something Smooth itself says for a moment. Post it with `App::notice`.
@@ -506,6 +527,9 @@ pub struct State {
     pub own: Vec<OwnEvent>,
     pub todos: Vec<Todo>,
     pub stash: Stash,
+    pub shelf: Shelf,
+    /// Another program is dragging something that could be dropped here.
+    pub dragging: bool,
     /// The addresses of the calendars in the settings, where this account can read them.
     pub calendars: Vec<Option<String>>,
     pub screen: ScreenTime,
@@ -621,6 +645,8 @@ impl State {
             own: vec![],
             todos: vec![],
             stash: Default::default(),
+            shelf: Default::default(),
+            dragging: false,
             calendars: vec![],
             screen: Default::default(),
             accounts: vec![],
@@ -772,7 +798,19 @@ impl State {
         h.and_then(|h| self.owner.get(&h)).map_or(IconRef::Glyph(crate::ui::g::CODE), |id| IconRef::App(id.clone()))
     }
     pub fn live_on_top(&self) -> Option<Live> {
-        self.live().filter(|_| self.cfg.bar.on_top())
+        if !self.cfg.bar.on_top() {
+            return None;
+        }
+        let shelf = || (!self.shelf.items.is_empty()).then_some(Live::Shelf);
+        self.dragging.then_some(Live::Drop).or_else(|| self.live()).or_else(shelf)
+    }
+    /// The island the shelf opens from, if nobody pointed at one.
+    pub fn shelf_at(&self) -> Island {
+        if self.cfg.bar.on_top() {
+            Island::Music
+        } else {
+            Island::Pill
+        }
     }
     pub fn pill(&self) -> Pill {
         // The pill does not repeat what has an island of its own.
@@ -922,6 +960,23 @@ mod tests {
         assert_eq!(st.pill(), Pill::Live(Live::Ask));
         st.asks.clear();
         assert_eq!(st.pill(), Pill::Live(Live::Timer));
+    }
+    #[test]
+    fn the_shelf_calls_the_island_at_the_top() {
+        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true });
+        assert!(!st.present(Island::Music));
+        st.dragging = true;
+        assert!(st.present(Island::Music), "there has to be a place to drop it");
+        assert_eq!((st.live_on_top(), st.pill()), (Some(Live::Drop), Pill::Idle));
+        st.dragging = false;
+        st.shelf.add(&["C:\\a".into()]);
+        assert_eq!((st.live_on_top(), st.shelf_at()), (Some(Live::Shelf), Island::Music));
+        st.timer = Some(Timer { total: 60, ends: Instant::now() + Duration::from_secs(60), paused: None, focus: true });
+        assert_eq!(st.live_on_top(), Some(Live::Timer));
+        // Without that island the pill has a button for it, and goes on saying what it said.
+        st.cfg.bar.tuck(Island::Music, true);
+        st.timer = None;
+        assert_eq!((st.live_on_top(), st.pill(), st.shelf_at()), (None, Pill::Idle, Island::Pill));
     }
     #[test]
     fn a_holiday_lasts_all_day() {

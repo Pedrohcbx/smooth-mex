@@ -6,6 +6,8 @@ Written for those who use Smooth: what they will notice, in plain words.
 
 ### New
 
+- A shelf for files: drop them on the island, and drag them into another program later, one by one or all at once. The files stay where
+  they are, only their places are remembered, and one that has gone since is shown as such.
 - Claude Code can tell you when it is done, asks something, needs your permission or stops with an error. The island at the top says so, also
   without music, and a question waits there until you look. A click brings its window to the front. Switch it on under
   *Settings → Notifications → Claude Code*; *Off* takes everything out of its settings again.

@@ -124,8 +124,8 @@ pub struct Spot {
     pub tip: Option<String>,
     /// Can be dragged along the bar.
     pub drag: Option<String>,
-    /// Something of the stash that can be dragged into other programs.
-    pub take: Option<u64>,
+    /// Can be dragged into other programs.
+    pub take: Option<Take>,
     /// The sprite that gives way when this is pressed.
     pub pic: Option<String>,
 }

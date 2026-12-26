@@ -16,6 +16,7 @@ mod pick;
 mod render;
 mod search;
 mod share;
+mod shelf;
 mod spotify;
 mod state;
 mod surface;

@@ -41,6 +41,8 @@ pub enum Msg {
     Windows(os::wins::Change),
     Stats(os::stats::Stats, Option<Vec<os::stats::Process>>),
     Copied(Copied),
+    /// Those files were looked for, and these are not there.
+    Missing(Vec<String>, Vec<String>),
     /// The pointer moves with something dragged out of the stash.
     Dragged,
     /// It has been let go; `true` when somebody took it.
@@ -327,6 +329,19 @@ pub fn describe(link: &Link, exe: String) {
 pub fn recent(link: &Link) {
     let link = link.clone();
     thread("recent", move || link.send(Msg::Recent(os::apps::recent(6))));
+}
+/// Which of these files are gone? A drive that is asleep or a network that is away may take long to say.
+pub fn missing(link: &Link, paths: Vec<String>) {
+    let link = link.clone();
+    thread("shelf", move || {
+        let there = |p: &String| match std::path::Path::new(p).try_exists() {
+            Ok(yes) => yes,
+            // There, but not for us to look at.
+            Err(e) => e.kind() == std::io::ErrorKind::PermissionDenied,
+        };
+        let gone = paths.iter().filter(|p| !there(p)).cloned().collect();
+        link.send(Msg::Missing(paths, gone));
+    });
 }
 pub fn wallpapers(link: &Link) {
     let link = link.clone();

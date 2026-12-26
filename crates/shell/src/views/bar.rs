@@ -100,7 +100,7 @@ pub fn draw(ui: &mut Ui, i: Island) {
         let s = ui.spot(a, &whole.0, a.h / 2.0, whole.1);
         s.alt = Act::Open(What::Menu(if i == Island::Music { Menu::Island(i) } else { Menu::Bar }));
         s.detail = detail(st, i);
-        s.take = st.shot.map(|s| s.id).filter(|_| i == Island::Pill && st.pill() == Pill::Shot);
+        s.take = st.shot.map(|s| Take::Stash(s.id)).filter(|_| i == Island::Pill && st.pill() == Pill::Shot);
         // Without words on it, it says them when pointed at.
         let few = i == Island::Updates || i == Island::Ai && st.cfg.ai.detail == Detail::Rings || tight(st, ctx, i) > 0;
         s.tip = (few && !s.detail.is_empty()).then(|| s.detail.clone());
@@ -186,6 +186,8 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
 fn told(st: &State, l: &Live) -> Option<(String, Act)> {
     let home = Act::Toggle(What::Home);
     Some(match l {
+        Live::Drop => (tr("Drop here").into(), Act::Toggle(What::Shelf(Island::Music))),
+        Live::Shelf => (format!("{}: {}", tr("Shelf"), files(st)), Act::Toggle(What::Shelf(Island::Music))),
         Live::Notice => {
             let n = st.notice.as_ref()?;
             (format!("{}. {}", n.title, n.body), n.act.clone())
@@ -329,9 +331,12 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             f.gap(19.0);
             f.add(8.0, |ui, r| ui.p.circle(r.cx(), r.cy(), 3.5, c.accent));
             f.gap(19.0);
-            return;
+            return shelf_in_pill(f, st);
         }
-        Island::Pill => return pill(f, st),
+        Island::Pill => {
+            pill(f, st);
+            return shelf_in_pill(f, st);
+        }
         Island::Music => return top(f, st),
         Island::Apps => return apps(f, st, ctx),
         Island::Status => {
@@ -699,11 +704,51 @@ fn music(f: &mut Flow, st: &State) {
     f.add(26.0, |ui, r| ui.out.wave = Some((r.center(26.0, 20.0), music_color(st))));
     f.gap(16.0);
 }
+/// The shelf belongs to the island at the top. Without one it is here, unless the pill has something to say for a moment.
+fn shelf_in_pill(f: &mut Flow, st: &State) {
+    let quiet = match st.pill() {
+        Pill::Idle | Pill::Agents | Pill::Media | Pill::Later(_) => true,
+        Pill::Live(l) => !l.alone(),
+        _ => false,
+    };
+    if quiet && st.shelf_at() == Island::Pill {
+        shelf(f, st);
+    }
+}
+fn files(st: &State) -> String {
+    plural(st.shelf.items.len() as u64, "file", "files", ["arquivo", "arquivos"])
+}
+/// A small button with how many files wait on the shelf, if any do.
+fn shelf(f: &mut Flow, st: &State) {
+    let n = st.shelf.items.len();
+    if n == 0 {
+        return;
+    }
+    let (c, count) = (f.c, n.to_string());
+    let w = f.sh.measure(&count, 12.5, 600, None).0.ceil() + 1.0;
+    f.add(w + 36.0, |ui, r| {
+        let mut r = r.center(r.w, 30.0);
+        ui.p.fill(r, 15.0, c.track);
+        let at = st.shelf_at();
+        let s = ui.spot(r, &format!("{}: {}", tr("Shelf"), files(st)), 15.0, Act::Toggle(What::Shelf(at)));
+        s.alt = Act::Open(What::Menu(if at == Island::Music { Menu::Island(at) } else { Menu::Bar }));
+        s.tip = Some(tr("Shelf").into());
+        r.cut_left(10.0);
+        ui.p.icon(g::FILE, r.cut_left(14.0), 13.0, c.dim);
+        r.cut_left(3.0);
+        ui.text(&count, r, 12.5, 600, c.text);
+    });
+    f.gap(8.0);
+}
 /// The island at the top: what goes on, next to the music if there is any.
 fn top(f: &mut Flow, st: &State) {
     let on = st.live_on_top();
     if let Some(l) = on.as_ref().filter(|l| l.alone() || st.track.is_none()) {
-        return live(f, st, l);
+        live(f, st, l);
+        if !l.alone() && *l != Live::Shelf {
+            shelf(f, st);
+        }
+        return;
     }
     if st.track.is_none() {
         // Its panel is open on another screen.
@@ -712,9 +757,10 @@ fn top(f: &mut Flow, st: &State) {
         return f.gap(16.0);
     }
     music(f, st);
-    if let Some(l) = on {
+    if let Some(l) = on.filter(|l| *l != Live::Shelf) {
         beside(f, st, &l);
     }
+    shelf(f, st);
 }
 fn until(st: &State, e: &Coming) -> String {
     let min = (e.start - st.now + 59) / 60;
@@ -749,7 +795,9 @@ fn beside(f: &mut Flow, st: &State, l: &Live) {
             f.text(&st.clock(h as i64 * 60), 12.5, 600, c.text);
         }
         // These have the island to themselves.
-        Live::Notice | Live::Reminder(_) | Live::Ask => {}
+        Live::Drop | Live::Notice | Live::Reminder(_) | Live::Ask => {}
+        // The button after it says it.
+        Live::Shelf => {}
     }
     f.gap(16.0);
 }
@@ -757,6 +805,13 @@ fn beside(f: &mut Flow, st: &State, l: &Live) {
 fn live(f: &mut Flow, st: &State, l: &Live) {
     let c = f.c;
     match l {
+        Live::Drop | Live::Shelf => {
+            f.gap(16.0);
+            f.icon(g::FILE, 15.0, c.accent);
+            f.gap(9.0);
+            f.text(&if *l == Live::Drop { tr("Drop here").to_string() } else { files(st) }, 13.0, 600, c.text);
+            f.gap(18.0);
+        }
         Live::Notice => {
             let Some(n) = &st.notice else { return };
             f.gap(12.0);

@@ -153,6 +153,12 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                 _ => What::Clips,
             }
         }
+        "shelf" | "shelf-empty" => {
+            if name == "shelf" {
+                shelve(st);
+            }
+            What::Shelf(Island::Pill)
+        }
         "about" => What::Settings(Page::About),
         // The bar tells of a new version, and so do the settings.
         "bar-update" | "settings-updates" => {
@@ -198,6 +204,8 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                     "agent" => st.agents = Some(vec![agent("Dark theme for the settings", Phase::Question)]),
                     "agents" => st.agents = Some(vec![agent("Dark theme for the settings", Phase::Working), agent("Release notes", Phase::Working)]),
                     "code" => {}
+                    "shelf" => shelve(st),
+                    "drop" => st.dragging = true,
                     "volume" => st.volume_until = Some(soon),
                     "mic" => {
                         st.mic.muted = true;
@@ -217,7 +225,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                 }
                 if mode == "next" {
                     st.events[0].start = st.now + 720;
-                } else if matches!(mode, "idle" | "later" | "rain" | "remind" | "timer" | "focus" | "notice" | "mic" | "gear" | "claude") {
+                } else if matches!(mode, "shelf" | "drop" | "idle" | "later" | "rain" | "remind" | "timer" | "focus" | "notice" | "mic" | "gear" | "claude") {
                     st.events.clear();
                 }
                 match mode {
@@ -239,7 +247,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                         })
                     }
                     "claude" => st.asks.push(Ask { phase: Phase::Approval, project: "smooth".into(), window: st.wins.first().map(|w| w.hwnd) }),
-                    "idle" => st.own.clear(),
+                    "idle" | "shelf" | "drop" => st.own.clear(),
                     _ => {}
                 }
                 match place {
@@ -251,6 +259,13 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             _ => return None,
         },
     }])
+}
+
+/// Files put aside, one of which is gone.
+fn shelve(st: &mut State) {
+    let files = [r"C:\Windows\Web\Screen\img105.jpg", r"C:\Windows\notepad.exe", r"C:\Windows\win.ini", r"C:\Windows\Fonts", r"D:\Photos\Harbour at night.jpg"].map(String::from);
+    st.shelf.add(&files);
+    st.shelf.looked(&files, &files[4..]);
 }
 
 /// Somebody has been copying for a while; the pictures are the ones Windows comes with.
