@@ -11,6 +11,7 @@ pub mod ics;
 pub mod layout;
 pub mod player;
 pub mod quickadd;
+pub mod release;
 pub mod removal;
 pub mod search;
 pub mod stash;
@@ -18,6 +19,7 @@ pub mod store;
 pub mod tasks;
 pub mod toast;
 pub mod usage;
+pub mod watch;
 
 pub use smooth_shapes::{color, geom, rect, Rect};
 

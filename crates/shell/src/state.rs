@@ -7,6 +7,7 @@ use smooth_core::date::Date;
 use smooth_core::edit::TextBox;
 use smooth_core::feeds::{Town, Weather};
 use smooth_core::ics::Event;
+use smooth_core::release::{self, Release, Version};
 use smooth_core::stash::{Sort, Stash};
 use smooth_core::store::{OwnEvent, ScreenTime, Todo};
 use smooth_core::tasks::Task;
@@ -65,6 +66,8 @@ pub enum Menu {
     Bar,
     /// The same, with what can be done with that island.
     Island(Island),
+    /// The apps that have something to play.
+    Player,
     Power,
     Stash(u64),
     /// Asks before the whole list goes.
@@ -88,10 +91,20 @@ pub enum Page {
     Ai,
     Feeds,
     Privacy,
+    Updates,
     About,
 }
 impl Page {
-    pub const ALL: [Page; 11] = [Page::General, Page::Look, Page::Bar, Page::Home, Page::Search, Page::Alerts, Page::Keys, Page::Ai, Page::Feeds, Page::Privacy, Page::About];
+    pub const ALL: [Page; 12] = [Page::General, Page::Look, Page::Bar, Page::Home, Page::Search, Page::Alerts, Page::Keys, Page::Ai, Page::Feeds, Page::Privacy, Page::Updates, Page::About];
+}
+
+/// How the last question for new versions went.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Looked {
+    Never,
+    Now,
+    Failed,
+    At(i64),
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -220,6 +233,10 @@ pub enum Act {
     Town(Town),
     Set(Change),
     Autostart(bool),
+    /// Ask for the list of versions now.
+    Releases,
+    /// Hand over to the script that puts this version in place.
+    Update(Version),
     ClaudeSetup,
     ColorPicker,
     Quit,
@@ -334,6 +351,9 @@ pub struct State {
     pub wanted: RefCell<HashSet<String>>,
 
     pub track: Option<os::media::Track>,
+    pub updates: os::updates::Found,
+    /// What Windows Update says at its own icon, with how long it is going to take.
+    pub update_says: String,
     pub cover: Option<(Arc<Pixels>, Rc<Bitmap>, Option<Color>)>,
     pub levels: [f32; os::audio::BANDS],
     pub sound: os::audio::Sound,
@@ -346,6 +366,7 @@ pub struct State {
 
     pub stats: os::stats::Stats,
     pub cpu: VecDeque<f32>,
+    pub gpu: VecDeque<f32>,
     pub traffic: VecDeque<(f32, f32)>,
     pub top: Vec<os::stats::Process>,
 
@@ -371,6 +392,8 @@ pub struct State {
     pub accounts: Vec<Plan>,
     pub found: crate::jobs::Found,
     pub github: Vec<(Date, u8, u32)>,
+    pub releases: Vec<Release>,
+    pub looked: Looked,
     pub wallpaper: Option<Rc<Bitmap>>,
     pub wallpapers: Vec<String>,
     pub recent: Vec<(String, String)>,
@@ -397,6 +420,10 @@ pub struct State {
 }
 
 impl State {
+    /// The newest published version, if this one is older.
+    pub fn newer(&self) -> Option<Version> {
+        release::newer(&self.releases, Version::own())
+    }
     pub fn open_calendars(&mut self) {
         self.calendars = self.cfg.feeds.calendars.iter().map(|c| smooth_platform::secret::open(c).ok()).collect();
     }
@@ -424,6 +451,8 @@ impl State {
             icons: Default::default(),
             wanted: Default::default(),
             track: None,
+            updates: Default::default(),
+            update_says: String::new(),
             cover: None,
             levels: Default::default(),
             sound: Default::default(),
@@ -435,6 +464,7 @@ impl State {
             in_use: Default::default(),
             stats: Default::default(),
             cpu: Default::default(),
+            gpu: Default::default(),
             traffic: Default::default(),
             top: vec![],
             notes: vec![],
@@ -455,6 +485,8 @@ impl State {
             accounts: vec![],
             found: Default::default(),
             github: vec![],
+            releases: vec![],
+            looked: Looked::Never,
             wallpaper: None,
             wallpapers: vec![],
             recent: vec![],
@@ -550,7 +582,13 @@ impl State {
         bar.groups.get(bar.home(i).unwrap_or(bar.main())).is_none_or(|g| self.on(g, monitor))
     }
     pub fn present(&self, i: Island) -> bool {
-        i != Island::Music || self.track.is_some()
+        match i {
+            Island::Music => self.track.is_some(),
+            Island::Updates => self.updates.restart || !self.updates.list.is_empty() || !self.update_says.is_empty(),
+            Island::Gpu => self.stats.gpu.is_some(),
+            Island::Weather => self.weather.is_some(),
+            _ => true,
+        }
     }
     pub fn pill(&self) -> Pill {
         // The pill does not repeat what has an island of its own.

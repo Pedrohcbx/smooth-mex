@@ -15,10 +15,11 @@ use smooth_core::edit::TextBox;
 use smooth_core::i18n::tr;
 use smooth_core::store;
 use smooth_core::usage::{self, Turn};
+use smooth_core::watch::{Kind, Reading, Watch};
 use smooth_core::{rect, Rect};
 use smooth_motion::{Motion, Speed, Style};
 use smooth_platform as os;
-use smooth_platform::{audio, keys, media, net, notify, power, taskbar, tray, util, wins};
+use smooth_platform::{audio, keys, media, net, notify, power, taskbar, tray, updates, util, wins};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -65,7 +66,11 @@ pub enum Tick {
     Weather,
     Calendars,
     Github,
+    Releases,
     Limits,
+    Updates,
+    /// Is anything of this computer worth a word?
+    Watch,
     Agents,
     /// Something that was copied may be too old now.
     Expire,
@@ -109,7 +114,7 @@ pub struct Services {
     pub net: Sender<net::Cmd>,
     pub notes: Sender<notify::Cmd>,
     pub light: Sender<power::Cmd>,
-    pub stats: Sender<Option<bool>>,
+    pub stats: Sender<jobs::Ask>,
     pub clips: Sender<()>,
     pub loader: Loader,
 }
@@ -143,6 +148,13 @@ pub struct App {
     walls: HashMap<isize, Rc<Bitmap>>,
     /// How full each limit was at the last look: account, limit, length.
     used_up: HashMap<(String, String, i64), f32>,
+    /// Windows with an icon next to the clock, and whether they belong to Windows Update.
+    updaters: HashMap<isize, bool>,
+    /// Whether there is a graphics card that tells about itself was asked not long ago.
+    gpu_asked: bool,
+    watch: Watch,
+    /// What the watch has found and nobody was told yet.
+    worth: Vec<Reading>,
     /// When T3 Code last wrote something.
     agents_at: Option<(u64, std::time::SystemTime)>,
     // The pointer and the keyboard.
@@ -261,6 +273,10 @@ impl App {
             lister: wins::Lister::default(),
             walls: HashMap::new(),
             used_up: HashMap::new(),
+            updaters: HashMap::new(),
+            gpu_asked: false,
+            watch: Watch::default(),
+            worth: vec![],
             agents_at: None,
             hover: None,
             pointer: None,
@@ -319,6 +335,11 @@ impl App {
         for t in [Tick::Minute, Tick::Weather, Tick::Calendars, Tick::Github, Tick::Limits, Tick::Agents, Tick::Look] {
             a.at(t, now);
         }
+        // Later than all of these: the start is busy enough, and this one can wait.
+        a.after(Tick::Releases, 40_000);
+        // It takes a while, and nobody waits for it.
+        a.after(Tick::Updates, 45_000);
+        a.after(Tick::Watch, 60_000);
         crate::install::refresh();
         if crate::install::fresh() {
             a.apps_changed(4000);
@@ -455,9 +476,9 @@ impl App {
             Some(What::Widget(i)) => Some(*i),
             _ => None,
         };
-        let measured = |i: &Island| matches!(i, Island::Memory | Island::Cpu | Island::Disk | Island::Network);
+        let measured = |i: &Island| matches!(i, Island::Memory | Island::Cpu | Island::Disk | Island::Network | Island::Gpu);
         let seen = |i: &Island| self.screens.iter().any(|s| s.sides.shows(*i));
-        let stats = widget.is_some_and(|i| measured(&i)) || self.visible && !self.game && Island::ALL.iter().any(|i| measured(i) && seen(i));
+        let stats = widget.is_some_and(|i| measured(&i)) || self.visible && !self.game && (Island::ALL.iter().any(|i| measured(i) && seen(i)) || self.st.cfg.bar.has(Island::Gpu) && !self.gpu_asked);
         if stats && !self.waiting(Tick::Stats) {
             // Real numbers as soon as possible: the processor's load needs two looks.
             self.after(
@@ -511,6 +532,9 @@ impl App {
                 self.dirty |= topic::CLOCK | topic::AGENDA;
                 self.power();
                 self.screen_time();
+                if self.st.now / 60 % 10 == 0 && self.st.stats.gpu.is_none() {
+                    self.gpu_asked = false;
+                }
                 self.after(Tick::Minute, (60 - self.st.now.rem_euclid(60)) as u64 * 1000 + 20);
             }
             Tick::Second => {
@@ -525,7 +549,17 @@ impl App {
                     Some(What::Widget(Island::Cpu)) => Some(false),
                     _ => None,
                 };
-                let _ = self.to.stats.send(top);
+                let gpu = self.st.cfg.bar.has(Island::Gpu);
+                // Its island comes only with an answer, so somebody has to ask first.
+                self.gpu_asked |= gpu;
+                let _ = self.to.stats.send(jobs::Ask::Show { top, gpu });
+            }
+            Tick::Watch => {
+                let r = &self.st.cfg.watch;
+                if r.any() {
+                    let _ = self.to.stats.send(jobs::Ask::Watch { gpu: r.gpu.limit > 0, processes: r.process.limit > 0 && !self.game });
+                    self.after(Tick::Watch, 60_000);
+                }
             }
             Tick::Pill => {
                 let now = Instant::now();
@@ -623,6 +657,17 @@ impl App {
                     self.after(Tick::Github, 60 * 60_000);
                 }
             }
+            Tick::Releases => {
+                if self.st.cfg.general.updates && !self.run.hands_off {
+                    self.look_for_releases();
+                }
+            }
+            Tick::Updates if self.st.cfg.bar.has(Island::Updates) => {
+                jobs::updates(&self.link);
+                // While something waits, it may have been installed in the meantime.
+                self.after(Tick::Updates, if self.st.present(Island::Updates) { 30 } else { 180 } * 60_000);
+            }
+            Tick::Updates => {}
             Tick::Limits => {
                 jobs::limits(&self.link, &self.st.cfg.ai);
                 self.after(Tick::Limits, if self.st.cfg.bar.has(Island::Ai) { 60_000 } else { 600_000 });
@@ -705,6 +750,7 @@ impl App {
                 for t in [Tick::Weather, Tick::Calendars, Tick::Github] {
                     self.later(t, 8000);
                 }
+                self.after(Tick::Updates, 60_000);
                 let _ = self.to.net.send(net::Cmd::Refresh);
             }
             Ev::Visible(on) => {
@@ -905,12 +951,21 @@ impl App {
                 while st.traffic.len() > 60 {
                     st.traffic.pop_front();
                 }
+                if let Some(g) = &s.gpu {
+                    st.gpu.push_back(g.load);
+                    while st.gpu.len() > 60 {
+                        st.gpu.pop_front();
+                    }
+                }
+                let was = st.present(Island::Gpu);
                 st.stats = s;
                 if let Some(t) = top {
                     st.top = t;
                 }
                 self.dirty |= topic::STATS;
+                self.came_or_went(Island::Gpu, was);
             }
+            Msg::Watched(v) => self.watched(v),
             Msg::Copied(c) => self.copied(c),
             Msg::Dragged => self.drag_on(),
             Msg::Taken(yes) => self.taken(yes),
@@ -988,8 +1043,10 @@ impl App {
             }
             Msg::Weather(w) => match w {
                 Some(w) => {
+                    let was = st.present(Island::Weather);
                     st.weather = Some(w);
                     self.dirty |= topic::WEATHER;
+                    self.came_or_went(Island::Weather, was);
                 }
                 // Perhaps there is no network yet.
                 None => self.later(Tick::Weather, 60_000),
@@ -1005,6 +1062,22 @@ impl App {
             Msg::Github(v) => {
                 st.github = v;
                 self.dirty |= topic::GITHUB;
+            }
+            Msg::Releases(v) => {
+                let again = if v.is_some() { 24 * 60 } else { 60 };
+                match v {
+                    Some(v) => (st.releases, st.looked) = (v, Looked::At(st.now)),
+                    None => st.looked = Looked::Failed,
+                }
+                self.dirty |= topic::RELEASES;
+                self.later(Tick::Releases, again * 60_000);
+            }
+            Msg::Updates(f) => {
+                if st.updates != f {
+                    let was = st.present(Island::Updates);
+                    st.updates = f;
+                    self.updates_changed(was);
+                }
             }
             Msg::Limits(accounts, found) => {
                 if st.accounts != accounts || st.found != found {
@@ -1207,10 +1280,23 @@ impl App {
             s.reserve(|e| c.kept(e, |g| self.st.on(g, id)).filter(|_| on));
         }
     }
+    /// Does the bar lie over the windows, and look for a place where it is not in the way of what is in them?
+    fn beside(&self) -> bool {
+        let c = &self.st.cfg;
+        c.bar.follow_page && !(c.bar.reserve_space && c.general.replace_taskbar && !self.run.trial)
+    }
+    /// The part of the edge the bar keeps to: next to a panel of the browser, not over it. The first window from the front that
+    /// is as wide as the screen counts, so that a small one on top of it changes nothing.
+    fn part(&self, s: &Overlay) -> Option<(i32, i32)> {
+        let strip = s.area(&self.st, self.st.cfg.bar.main()).filter(|_| self.beside())?;
+        let wide = |w: &&wins::Win| wins::frame(w.hwnd).is_some_and(|f| f.0 <= strip.0 && f.2 >= strip.2 && f.1 < strip.1 && f.3 > strip.1);
+        let w = self.st.wins.iter().filter(|w| w.monitor == s.m.id && !w.minimized).find(wide)?;
+        smooth_core::layout::beside(&wins::pages(w.hwnd), strip)
+    }
     /// Moving windows matter only while there is something they could be in the way of.
     fn follow(&self) {
         let st = &self.st;
-        let on = st.cfg.bar.groups.iter().any(|g| !g.tucked && st.cfg.bar.hides(g) == Hide::Covered && g.islands.iter().any(|i| st.present(*i)));
+        let on = self.beside() || st.cfg.bar.groups.iter().any(|g| !g.tucked && st.cfg.bar.hides(g) == Hide::Covered && g.islands.iter().any(|i| st.present(*i)));
         wins::FOLLOW.store(on, Relaxed);
     }
 
@@ -1344,6 +1430,15 @@ impl App {
             }
         }
         self.covered = covered;
+        // Not from under the pointer that drags something along it.
+        if matches!(self.grab, crate::input::Grab::None) {
+            for n in 0..self.screens.len() {
+                let part = self.part(&self.screens[n]);
+                if self.screens[n].keep_to(part) {
+                    self.dirty |= topic::CLOCK;
+                }
+            }
+        }
         self.aside();
     }
     /// Show as much of the bar on each screen as is wanted there.
@@ -1613,11 +1708,12 @@ impl App {
             }
             What::Widget(Island::Wallpaper) => jobs::wallpapers(&self.link),
             What::Widget(Island::Ai) => self.after(Tick::Limits, 0),
+            What::Widget(Island::Updates) => self.later(Tick::Updates, 0),
             What::Widget(Island::ScreenTime) => {
                 self.st.screen_day = 0;
                 self.screen_time();
             }
-            What::Widget(Island::Memory | Island::Cpu | Island::Disk | Island::Network) => {
+            What::Widget(Island::Memory | Island::Cpu | Island::Disk | Island::Network | Island::Gpu) => {
                 self.st.top.clear();
                 self.later(Tick::Stats, 0);
             }
@@ -1736,6 +1832,13 @@ impl App {
         }
     }
     /// A message of our own.
+    pub fn look_for_releases(&mut self) {
+        if self.st.looked != Looked::Now {
+            self.st.looked = Looked::Now;
+            self.dirty |= topic::RELEASES;
+            jobs::releases(&self.link);
+        }
+    }
     pub fn say(&mut self, title: &str, body: &str) {
         let n = notify::Note { id: 0, app: smooth_core::APP.into(), aumid: String::new(), title: title.into(), body: body.into(), at: util::now(), face: None };
         self.st.toast = Some(Toast { note: n, until: Instant::now() + Duration::from_secs(self.st.cfg.alerts.seconds as u64), to: To::Sender });
@@ -1754,6 +1857,7 @@ impl App {
                 drop(icons);
                 self.st.tray = v;
                 self.dirty |= topic::TRAY;
+                self.update_icon();
             }
             tray::Event::Balloon { hwnd, title, body } => {
                 let exe = self.st.tray.iter().find(|i| i.hwnd == hwnd).and_then(|i| util::process_path(tray::owner_pid(i))).unwrap_or_default();
@@ -1764,6 +1868,64 @@ impl App {
                 }
             }
         }
+    }
+    /// The icon of Windows Update comes when there is something to do, and its words say how long that takes.
+    fn update_icon(&mut self) {
+        let tray = &self.st.tray;
+        self.updaters.retain(|h, _| tray.iter().any(|i| i.hwnd == *h));
+        for i in tray {
+            self.updaters.entry(i.hwnd).or_insert_with(|| util::process_path(tray::owner_pid(i)).is_some_and(|p| updates::speaks(&p)));
+        }
+        let says = tray.iter().find(|i| !i.hidden && self.updaters.get(&i.hwnd) == Some(&true)).map_or(String::new(), |i| i.tip.split_whitespace().collect::<Vec<_>>().join(" "));
+        if says != self.st.update_says {
+            let was = self.st.present(Island::Updates);
+            self.st.update_says = says;
+            self.updates_changed(was);
+            self.later(Tick::Updates, 3000);
+        }
+    }
+    fn updates_changed(&mut self, was: bool) {
+        self.dirty |= topic::UPDATES;
+        self.came_or_went(Island::Updates, was);
+    }
+    /// Some islands are there only while they have something to show.
+    fn came_or_went(&mut self, i: Island, was: bool) {
+        let is = self.st.present(i);
+        if was != is {
+            if !is && self.panel() == Some(&What::Widget(i)) {
+                self.close(false);
+            }
+            // Its island comes or goes, and has to know whether something is in its way.
+            self.follow();
+            self.later(Tick::Look, 60);
+        }
+    }
+    /// Tell what has gone on for too long, one thing at a time and not during a game.
+    fn watched(&mut self, mut all: Vec<Reading>) {
+        // What the user is looking at may take what it needs.
+        let front = self.st.wins.iter().find(|w| w.hwnd == self.st.active).map(|w| w.exe.clone()).unwrap_or_default();
+        all.retain(|r| r.kind != Kind::Process || !r.what.eq_ignore_ascii_case(&front));
+        let rules = self.st.cfg.watch;
+        self.worth.retain(|w| rules.of(w.kind).limit > 0);
+        for r in self.watch.look(util::now(), &rules, &all) {
+            self.worth.retain(|w| (w.kind, &w.what) != (r.kind, &r.what));
+            self.worth.push(r);
+        }
+        if self.worth.is_empty() || self.game || !self.covered.is_empty() || self.quiet() {
+            return;
+        }
+        let r = self.worth.remove(0);
+        let much = crate::views::bar::percent(r.value / 100.0);
+        let (title, body) = match r.kind {
+            Kind::Gpu => (tr("The graphics card is hot").to_string(), tr("{} for some time").replace("{}", &crate::views::bar::degrees(&self.st, r.value))),
+            Kind::Disk => (tr("Disk {} is nearly full").replace("{}", &format!("{}:", r.what)), tr("{} in use").replace("{}", &much)),
+            Kind::Memory => (tr("The memory is nearly full").to_string(), tr("{} for some time").replace("{}", &much)),
+            Kind::Process => {
+                let id = self.st.apps.iter().find(|a| a.target.eq_ignore_ascii_case(&r.what)).map_or(&r.what, |a| &a.id);
+                (tr("{} keeps the processor busy").replace("{}", &self.st.app_name(id)), tr("{} of one core, in the background").replace("{}", &much))
+            }
+        };
+        self.say(&title, &body);
     }
     /// Say when a limit is nearly used up, and when it is back.
     fn limits(&mut self) {
@@ -1870,6 +2032,19 @@ impl App {
         if was.bar.music != now.bar.music {
             self.dirty |= topic::MEDIA;
         }
+        if !was.bar.has(Island::Gpu) && now.bar.has(Island::Gpu) {
+            self.gpu_asked = false;
+        }
+        if !was.watch.any() && now.watch.any() {
+            self.later(Tick::Watch, 0);
+        }
+        if !was.bar.has(Island::Updates) && now.bar.has(Island::Updates) {
+            self.later(Tick::Updates, 0);
+        }
+        if was.bar.follow_page != now.bar.follow_page || was.bar.reserve_space != now.bar.reserve_space {
+            self.follow();
+            self.after(Tick::Look, 60);
+        }
         if was.bar.groups != now.bar.groups {
             self.sharpen();
             let stays = |c: &Config, m: isize| [Edge::Bottom, Edge::Top].map(|e| c.kept(e, |g| self.st.on(g, m)));
@@ -1885,7 +2060,9 @@ impl App {
             self.drop_shot();
         }
         if was.weather.town != now.weather.town {
+            let was = self.st.present(Island::Weather);
             self.st.weather = None;
+            self.came_or_went(Island::Weather, was);
             self.st.towns.clear();
             self.later(Tick::Weather, 0);
         }
@@ -1906,6 +2083,10 @@ impl App {
         if was.feeds.github != now.feeds.github {
             self.st.github.clear();
             self.later(Tick::Github, 0);
+        }
+        if was.general.updates != now.general.updates {
+            self.later(Tick::Releases, 0);
+            self.dirty |= topic::RELEASES;
         }
         if was.bar.pins != now.bar.pins || was.bar.hidden_apps != now.bar.hidden_apps {
             self.windows();

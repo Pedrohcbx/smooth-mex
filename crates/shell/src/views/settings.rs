@@ -1,12 +1,16 @@
 //! Settings. Each page is a list of rows; every change applies at once.
+use super::bar::degrees;
 use super::bar::{limit, utc};
 use super::menu::layout_name;
 use super::welcome::mark;
 use crate::state::*;
 use crate::ui::*;
 use smooth_core::config::*;
-use smooth_core::i18n::{plural, tr};
+use smooth_core::date::minutes;
+use smooth_core::i18n::{capital, long_date, plural, tr};
+use smooth_core::release::{Release, Version};
 use smooth_core::usage::seats;
+use smooth_core::watch::Rule;
 use smooth_core::{rect, Rect};
 use std::rc::Rc;
 
@@ -28,6 +32,7 @@ fn page(p: Page) -> (char, &'static str) {
         Page::Ai => (g::BOLT, tr("AI limits")),
         Page::Feeds => (g::GLOBE, tr("Weather and accounts")),
         Page::Privacy => (g::SHIELD, tr("Privacy")),
+        Page::Updates => (g::UPDATE, tr("Updates")),
         Page::About => (g::INFO, tr("About")),
     }
 }
@@ -55,6 +60,16 @@ pub fn draw(ui: &mut Ui, p: Page) {
         q.cut_left(11.0);
         ui.text(name, q, 13.0, if on { 600 } else { 400 }, c.text);
     }
+    // Always there, whatever page is open.
+    let newer = ui.st.newer();
+    let r = nav.cut_bottom(26.0);
+    let version = format!("{} {}", tr("Version"), Version::own());
+    let mut q = r.inset(11.0, 0.0);
+    if newer.is_some() {
+        ui.p.fill(q.cut_right(8.0).center(8.0, 8.0), 4.0, c.accent);
+    }
+    ui.text(&version, q, 12.0, 400, c.dim);
+    ui.spot(r, &version, 10.0, Act::Open(What::Settings(Page::Updates))).detail = newer.map_or(String::new(), |v| tr("Version {} is available").replace("{}", &v.to_string()));
     ui.p.fill(rect(a.x, a.y + 16.0, 1.0, a.h - 32.0), 0.0, c.line);
     let mut a = a.inset(26.0, 16.0);
     let mut head = a.cut_top(42.0);
@@ -132,17 +147,25 @@ impl List<'_, '_, '_> {
         self.ui.out.spots[from..].iter_mut().for_each(|s| s.detail = title.into());
     }
     fn button(&mut self, title: &str, sub: &str, label: &str, act: Act) {
-        self.buttons(title, sub, &[(label, act)]);
+        self.press(title, sub, label, Kind::Normal, act);
     }
-    fn buttons(&mut self, title: &str, sub: &str, all: &[(&str, Act)]) {
+    fn press(&mut self, title: &str, sub: &str, label: &str, kind: Kind, act: Act) {
+        self.buttons(title, sub, &[(label, kind, act)]);
+    }
+    fn buttons(&mut self, title: &str, sub: &str, all: &[(&str, Kind, Act)]) {
         let wide: Vec<_> = all.iter().map(|b| self.ui.p.measure(b.0, 13.0, 600) + 32.0).collect();
         let w = wide.iter().sum::<f32>() + 8.0 * (all.len() - 1) as f32;
         let Some(q) = self.row(title, sub, w) else { return };
         let mut x = q.right() - w;
-        for ((label, act), w) in all.iter().zip(wide) {
-            self.ui.button(rect(x, q.cy() - 16.0, w, 32.0), None, label, Kind::Normal, act.clone()).detail =
+        for ((label, kind, act), w) in all.iter().zip(wide) {
+            self.ui.button(rect(x, q.cy() - 16.0, w, 32.0), None, label, *kind, act.clone()).detail =
                 [title, sub].iter().filter(|s| !s.is_empty()).map(|s| s.to_string()).collect::<Vec<_>>().join(", ");
             x += w + 8.0;
+        }
+    }
+    fn value(&mut self, title: &str, sub: &str, v: &str) {
+        if let Some(q) = self.row(title, sub, 120.0) {
+            self.ui.right(v, rect(q.right() - 120.0, q.y, 120.0, q.h), 13.5, 600, self.ui.c.text);
         }
     }
     fn field(&mut self, title: &str, sub: &str, f: Field, hint: &str) {
@@ -168,6 +191,9 @@ macro_rules! picks {
     ($cur:expr, $a:ident . $b:ident; $($label:expr => $val:expr),+ $(,)?) => {
         &[$(($label, $cur == $val, Rc::new(|c: &mut Config| c.$a.$b = $val) as Change)),+]
     };
+    ($cur:expr, $a:ident . $b:ident . $d:ident; $($label:expr => $val:expr),+ $(,)?) => {
+        &[$(($label, $cur == $val, Rc::new(|c: &mut Config| c.$a.$b.$d = $val) as Change)),+]
+    };
 }
 
 pub fn island_name(i: Island) -> &'static str {
@@ -184,7 +210,24 @@ pub fn island_name(i: Island) -> &'static str {
         Island::Github => "GitHub",
         Island::ScreenTime => tr("Screen time"),
         Island::Wallpaper => tr("Wallpaper"),
+        Island::Updates => tr("Windows updates"),
+        Island::Gpu => tr("Graphics card"),
+        Island::Weather => tr("Weather"),
     }
+}
+
+/// How long something has to last before it is told, and when it is told again.
+fn when(l: &mut List, r: &Rule, of: fn(&mut Config) -> &mut Rule, lasts: bool) {
+    if r.limit == 0 {
+        return;
+    }
+    let (now, again) = (r.minutes, r.again);
+    if lasts {
+        let to = |s, m: u32| (s, now == m, Rc::new(move |c: &mut Config| of(c).minutes = m) as Change);
+        l.pick(tr("For at least"), "", &[to("2 min", 2), to("5 min", 5), to("10 min", 10), to("20 min", 20)]);
+    }
+    let to = |s, h: u32| (s, again == h, Rc::new(move |c: &mut Config| of(c).again = h) as Change);
+    l.pick(tr("Tell again after"), "", &[to("1 h", 1), to("6 h", 6), to("12 h", 12), to("24 h", 24)]);
 }
 
 /// Which screen a group is on. With a single one there is nothing to choose.
@@ -256,16 +299,20 @@ fn rows(l: &mut List, p: Page) {
             l.pick(tr("Character"), "", picks!(cfg.look.style, look.style; tr("Springy") => MotionStyle::Springy, tr("Calm") => MotionStyle::Calm));
             l.pick(tr("Speed"), "", picks!(cfg.look.speed, look.speed; tr("Relaxed") => MotionSpeed::Relaxed, tr("Normal") => MotionSpeed::Normal, tr("Snappy") => MotionSpeed::Snappy));
             l.toggle(tr("Scroll long titles"), "", cfg.look.marquee, |c| c.look.marquee ^= true);
-            l.toggle(tr("Colour from the album cover"), "", cfg.look.album_colour, |c| c.look.album_colour ^= true);
             if !st.look.animations {
                 l.note(tr("Animation effects are switched off in Windows, so everything appears at once here too."));
             }
+            l.section(tr("Music"));
+            l.toggle(tr("Colour from the album cover"), tr("Otherwise the music has the accent colour"), cfg.look.album_colour, |c| c.look.album_colour ^= true);
         }
         Page::Bar => {
             l.section(tr("Position"));
             let e = cfg.bar.edge(Island::Apps);
             let to = |s, x: Edge| (s, e == x, Rc::new(move |c: &mut Config| c.bar.set_edge(x)) as Change);
             l.pick(tr("Place on the screen"), "", &[to(tr("Bottom"), Edge::Bottom), to(tr("Top"), Edge::Top)]);
+            let a = cfg.bar.groups.get(cfg.bar.main()).map_or(Align::Center, |g| g.align);
+            let to = |s, x: Align| (s, a == x, Rc::new(move |c: &mut Config| c.bar.set_align(x)) as Change);
+            l.pick(tr("Along the edge"), tr("Away from what you write in, for example"), &[to(tr("Left side"), Align::Left), to(tr("Middle"), Align::Center), to(tr("Right side"), Align::Right)]);
             screens(l, tr("Screen"), cfg.bar.main());
             if cfg.bar.groups[cfg.bar.main()].monitor.is_some() && st.displays.len() > 1 {
                 l.note(tr("The other screens have no bar. The Windows taskbar stays hidden there too."));
@@ -280,6 +327,9 @@ fn rows(l: &mut List, p: Page) {
                 Hide::Never => l.toggle(tr("Keep space for the bar"), tr("Maximised windows end above it"), cfg.bar.reserve_space, |c| c.bar.reserve_space ^= true),
                 Hide::Covered => l.note(tr("The bar leaves while a window reaches it. The pill still comes out for notifications, codes and the volume.")),
                 Hide::Always => l.note(tr("The pill still comes out for notifications, codes and the volume.")),
+            }
+            if !cfg.bar.reserve_space || cfg.bar.hide != Hide::Never {
+                l.toggle(tr("Keep to the page"), tr("When a panel opens at the side of the browser, the bar moves next to it"), cfg.bar.follow_page, |c| c.bar.follow_page ^= true);
             }
             // Islands with a place of their own may stay, or go, on their own.
             for (k, g) in cfg.bar.groups.iter().enumerate().filter(|(k, _)| *k != cfg.bar.main()) {
@@ -303,7 +353,13 @@ fn rows(l: &mut List, p: Page) {
             l.button(tr("Arrangement"), tr("Every island where it was at first"), tr("Reset"), Act::Set(Rc::new(|c| c.bar.groups = Bar::default().groups)));
             for i in Island::ALL.iter().copied().filter(|i| !i.fixed()) {
                 let on = cfg.bar.has(i);
-                l.switch(island_name(i), "", on, Act::Set(Rc::new(move |c| c.bar.switch(i, !on))));
+                let sub = match i {
+                    Island::Updates => tr("Only there while Windows has one waiting"),
+                    Island::Gpu => tr("Temperature and load, from NVIDIA only"),
+                    Island::Weather => tr("Without it, the weather is next to the clock"),
+                    _ => "",
+                };
+                l.switch(island_name(i), sub, on, Act::Set(Rc::new(move |c| c.bar.switch(i, !on))));
             }
             if cfg.bar.has(Island::Music) {
                 l.section(tr("Closed music island"));
@@ -321,7 +377,11 @@ fn rows(l: &mut List, p: Page) {
             }
             for name in cfg.bar.layout_names().into_iter().filter(|n| *n != cfg.bar.layout) {
                 let to = name.to_string();
-                l.buttons(layout_name(name), "", &[(tr("Use"), Act::Set(Rc::new(move |c| c.bar.use_layout(&to)))), (tr("Delete"), Act::Open(What::Menu(Menu::LayoutDelete(name.into()))))]);
+                l.buttons(
+                    layout_name(name),
+                    "",
+                    &[(tr("Use"), Kind::Normal, Act::Set(Rc::new(move |c| c.bar.use_layout(&to)))), (tr("Delete"), Kind::Normal, Act::Open(What::Menu(Menu::LayoutDelete(name.into()))))],
+                );
             }
             l.field(tr("New layout"), tr("Starts as a copy of this one. Type a name and press Enter"), Field::LayoutNew, tr("Work"));
             l.section(tr("Apps"));
@@ -364,6 +424,18 @@ fn rows(l: &mut List, p: Page) {
             l.pick(tr("For how long"), "", picks!(cfg.alerts.seconds, alerts.seconds; "4 s" => 4, "6 s" => 6, "10 s" => 10, "20 s" => 20));
             l.toggle(tr("Offer login codes"), tr("A code from a message is one click from the clipboard"), cfg.alerts.codes, |c| c.alerts.codes ^= true);
             l.toggle(tr("Screenshots"), tr("They wait in the pill for a moment, to be dragged where you need them"), cfg.alerts.shots, |c| c.alerts.shots ^= true);
+            l.section(tr("This computer"));
+            l.note(tr("Told in the pill once it has lasted, and not during a game."));
+            let off = tr("Off");
+            let r = cfg.watch;
+            l.pick(tr("Graphics card hotter than"), "", picks!(r.gpu.limit, watch.gpu.limit; off => 0, &degrees(st, 80.0) => 80, &degrees(st, 85.0) => 85, &degrees(st, 90.0) => 90));
+            when(l, &r.gpu, |c| &mut c.watch.gpu, true);
+            l.pick(tr("Disk with less free than"), "", picks!(r.disk.limit, watch.disk.limit; off => 0, "15%" => 85, "10%" => 90, "5%" => 95));
+            when(l, &r.disk, |c| &mut c.watch.disk, false);
+            l.pick(tr("Memory in use above"), "", picks!(r.memory.limit, watch.memory.limit; off => 0, "80%" => 80, "90%" => 90, "95%" => 95));
+            when(l, &r.memory, |c| &mut c.watch.memory, true);
+            l.pick(tr("A program busy in the background"), tr("Share of one core of the processor"), picks!(r.process.limit, watch.process.limit; off => 0, "50%" => 50, "70%" => 70, "90%" => 90));
+            when(l, &r.process, |c| &mut c.watch.process, true);
             l.section("T3 Code");
             l.pick(
                 tr("Agents"),
@@ -514,12 +586,43 @@ fn rows(l: &mut List, p: Page) {
                 l.button(tr("What you copied"), "", tr("Clear everything"), Act::Open(What::Menu(Menu::StashClear)));
             }
             l.section(tr("What goes online"));
-            l.note(tr("Nothing, unless you switch it on: weather (Open-Meteo), calendars at the addresses you add, public contributions from GitHub. Web searches open in your browser."));
+            l.note(tr("A question to GitHub for new versions, unless you switch it off under Updates. The rest only if you switch it on: weather (Open-Meteo), calendars at the addresses you add, public contributions from GitHub. Web searches open in your browser."));
             l.button(tr("Your data"), "", tr("Open folder"), Act::Url(smooth_platform::util::data_dir().to_string_lossy().into_owned()));
+        }
+        Page::Updates => {
+            let own = Version::own();
+            let day = |r: &Release| r.day.map_or(String::new(), |d| capital(&long_date(d)));
+            l.section(smooth_core::APP);
+            l.value(tr("Installed version"), "", &own.to_string());
+            if let Some(r) = st.releases.first() {
+                l.value(tr("Newest version"), &day(r), &r.version.to_string());
+            }
+            if let Some(v) = st.newer() {
+                let title = tr("Version {} is available").replace("{}", &v.to_string());
+                l.press(&title, tr("Smooth closes for a few seconds and opens again"), tr("Update"), Kind::Primary, Act::Update(v));
+            }
+            let how = match st.looked {
+                Looked::Never => tr("Not looked yet").into(),
+                Looked::Now => tr("Looking…").into(),
+                Looked::Failed => tr("GitHub did not answer. Nothing has changed").into(),
+                Looked::At(t) if st.newer().is_none() => format!("{} · {}", tr("You have the newest version"), st.clock(minutes(t))),
+                Looked::At(t) => st.clock(minutes(t)),
+            };
+            l.button(tr("Look for new versions"), &how, tr("Look now"), Act::Releases);
+            l.toggle(tr("Look by itself"), tr("Asks GitHub after the start and once a day. Nothing is downloaded"), cfg.general.updates, |c| c.general.updates ^= true);
+            l.note(tr("A window opens that downloads the version, checks it and puts it in place. It asks whether Smooth opened well, and goes back if not."));
+            let others: Vec<_> = st.releases.iter().filter(|r| r.version != own && Some(r.version) != st.newer()).collect();
+            if !others.is_empty() {
+                l.section(tr("Other versions"));
+                l.note(tr("Every version gets back the settings it had. One you have not used takes the present ones, and may not understand all of them."));
+                for r in others {
+                    l.button(&r.version.to_string(), &day(r), tr("Use this one"), Act::Update(r.version));
+                }
+            }
         }
         Page::About => {
             l.section(smooth_core::APP);
-            l.row(&format!("{} {}", tr("Version"), env!("CARGO_PKG_VERSION")), tr("Smooth never updates itself. A newer one is something you put in place"), 0.0);
+            l.button(&format!("{} {}", tr("Version"), Version::own()), tr("A newer one is put in place only when you say so"), tr("Updates"), Act::Open(What::Settings(Page::Updates)));
             l.note(tr("Free software under the GPL 3.0 licence. An independent project, not connected with Microsoft."));
             l.button(tr("Quit"), tr("The Windows taskbar comes back at once"), tr("Quit"), Act::Quit);
         }

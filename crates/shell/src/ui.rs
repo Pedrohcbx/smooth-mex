@@ -19,12 +19,16 @@ pub mod g {
     pub const POWER: char = '\u{E7E8}';
     pub const LOCK: char = '\u{E72E}';
     pub const MOON: char = '\u{E708}';
+    pub const SYNC: char = '\u{E895}';
     pub const RESTART: char = '\u{E777}';
     pub const SIGN_OUT: char = '\u{F3B1}';
     pub const PLAY: char = '\u{F5B0}';
     pub const PAUSE: char = '\u{F8AE}';
     pub const NEXT: char = '\u{F8AD}';
     pub const PREV: char = '\u{F8AC}';
+    pub const SHUFFLE: char = '\u{E8B1}';
+    pub const REPEAT: char = '\u{E8EE}';
+    pub const REPEAT_ONE: char = '\u{E8ED}';
     pub const BELL: char = '\u{EA8F}';
     pub const CALENDAR: char = '\u{E787}';
     pub const ADD: char = '\u{E710}';
@@ -82,6 +86,7 @@ pub mod g {
     pub const ACCESS: char = '\u{E776}';
     pub const EDIT: char = '\u{E70F}';
     pub const KEY: char = '\u{E8D7}';
+    pub const UPDATE: char = '\u{E896}';
     pub const STOP: char = '\u{E71A}';
     pub const BATTERY: [char; 11] = ['\u{E850}', '\u{E851}', '\u{E852}', '\u{E853}', '\u{E854}', '\u{E855}', '\u{E856}', '\u{E857}', '\u{E858}', '\u{E859}', '\u{E83F}'];
     pub const CHARGING: [char; 11] = ['\u{E85A}', '\u{E85B}', '\u{E85C}', '\u{E85D}', '\u{E85E}', '\u{E85F}', '\u{E860}', '\u{E861}', '\u{E862}', '\u{E83E}', '\u{EA93}'];
@@ -185,11 +190,19 @@ pub struct Ctx {
     pub monitor: isize,
     pub w: f32,
     pub h: f32,
+    /// The part of its edge that the bar keeps to: `from, to`.
+    pub room: (f32, f32),
+    /// How little the islands of the bar say, so that all of them fit: 0 is everything, `TIGHTEST` only what counts.
+    pub tight: u8,
 }
+pub const TIGHTEST: u8 = 2;
 impl Ctx {
+    pub fn new(apps: usize, monitor: isize, w: f32, h: f32) -> Self {
+        Self { apps, monitor, w, h, room: (0.0, w), tight: 0 }
+    }
     /// The same screen, for something that is drawn that much larger.
     pub fn at(self, zoom: f32) -> Ctx {
-        Ctx { w: self.w / zoom, h: self.h / zoom, ..self }
+        Ctx { w: self.w / zoom, h: self.h / zoom, room: (self.room.0 / zoom, self.room.1 / zoom), ..self }
     }
 }
 

@@ -39,6 +39,8 @@ pub mod topic {
     pub const PRIVACY: u32 = 1 << 20;
     pub const PILL: u32 = 1 << 21;
     pub const VIEW: u32 = 1 << 22;
+    pub const UPDATES: u32 = 1 << 23;
+    pub const RELEASES: u32 = 1 << 24;
     pub const ALL: u32 = u32::MAX;
 }
 
@@ -76,12 +78,14 @@ pub fn topics(w: &What) -> u32 {
         What::Island(I::Pill) => PILL | MEDIA | TIMER | NOTES | ICONS | AGENDA | CLOCK | SOUND | LISTS,
         What::Island(I::Music) => MEDIA | ICONS,
         What::Music => MEDIA | ICONS | SOUND,
-        What::Island(I::Status) => CLOCK | NET | SOUND | POWER | WEATHER | PRIVACY,
+        What::Island(I::Status) => CLOCK | NET | SOUND | POWER | WEATHER | PRIVACY | RELEASES,
         What::Island(I::Apps) | What::Widget(I::Apps) => APPS | ICONS,
-        What::Island(I::Memory | I::Cpu | I::Disk | I::Network) => STATS,
+        What::Island(I::Memory | I::Cpu | I::Disk | I::Network | I::Gpu) | What::Widget(I::Gpu) => STATS,
+        What::Island(I::Weather) | What::Widget(I::Weather) => WEATHER,
         What::Widget(I::Memory | I::Cpu | I::Disk | I::Network) => STATS | ICONS,
         What::Island(I::Ai) | What::Widget(I::Ai) => LIMITS | CLOCK,
         What::Island(I::Github) | What::Widget(I::Github) => GITHUB,
+        What::Island(I::Updates) | What::Widget(I::Updates) => UPDATES,
         What::Island(I::ScreenTime) | What::Widget(I::ScreenTime) => SCREEN | ICONS | VIEW,
         What::Island(I::Wallpaper) | What::Widget(I::Wallpaper) => WALL | ICONS,
         What::Widget(_) => VIEW,
@@ -96,7 +100,7 @@ pub fn topics(w: &What) -> u32 {
         What::Windows(_) | What::Carried(_) => APPS | ICONS,
         What::Menu(_) => VIEW,
         What::Tip(_) => 0,
-        What::Settings(_) | What::Welcome(_) => VIEW | EDIT | ICONS,
+        What::Settings(_) | What::Welcome(_) => VIEW | EDIT | ICONS | RELEASES,
     }
 }
 

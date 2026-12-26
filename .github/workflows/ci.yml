@@ -46,7 +46,14 @@ jobs:
           persist-credentials: false
       - run: rustup update stable --no-self-update && rustup default stable
       - run: cargo build --release --locked -p smooth-shell
-      - run: target\release\smooth.exe --version
+      # The updater reads the number like this.
+      - name: It tells its version
+        shell: cmd
+        run: |
+          set "V="
+          for /f "tokens=2" %%v in ('target\release\smooth.exe --version') do set "V=%%v"
+          echo Version: %V%
+          findstr /c:"version = \"%V%\"" Cargo.toml
       # The runner has Microsoft's C runtime, a fresh Windows does not. So look, instead of only starting it.
       - name: It needs no C runtime beside it
         run: |
@@ -106,7 +113,7 @@ jobs:
         continue-on-error: true
         run: |
           New-Item -ItemType Directory pictures | Out-Null
-          foreach ($v in 'bar', 'music', 'island-music', 'menu-music', 'settings-bar', 'home', 'clips', 'settings-privacy') {
+          foreach ($v in 'bar', 'widget-updates', 'music', 'island-music', 'menu-music', 'menu-player', 'settings-bar', 'home', 'clips', 'settings-privacy', 'bar-update', 'settings-updates', 'about') {
             foreach ($look in 'dark', 'light', 'pt') {
               Start-Process out\smooth.exe -Wait -ArgumentList '--render', $v, "pictures\$v-$look.png", $look
             }
