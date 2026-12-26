@@ -50,6 +50,8 @@ pub enum What {
     Menu(Menu),
     Tip(String),
     Settings(Page),
+    /// The buttons for arranging the bar.
+    Arrange,
     Welcome(u8),
 }
 
@@ -268,6 +270,7 @@ pub enum Act {
     Mate(&'static str, &'static str),
     MateAgain,
     Set(Change),
+    Arrange(Arrange),
     Autostart(bool),
     /// Ask for the list of versions now.
     Releases,
@@ -281,6 +284,30 @@ pub enum Act {
     ColorPicker,
     Quit,
     RestartExplorer,
+}
+
+/// Arranging the bar on the screen, see `arrange.rs`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Arrange {
+    Start,
+    Save,
+    Cancel,
+    /// Everything where it is at first, as part of the draft.
+    Reset,
+}
+/// While that goes on, `cfg` has the draft.
+pub struct Draft {
+    /// How it was before.
+    pub was: Vec<Group>,
+    /// The group that was clicked last.
+    pub group: usize,
+    /// Where the buttons are.
+    pub monitor: isize,
+}
+impl Draft {
+    pub fn panel(&self) -> crate::overlay::Panel {
+        crate::overlay::Panel { what: What::Arrange, monitor: self.monitor, from: Default::default() }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -566,6 +593,7 @@ pub struct State {
     pub wifi_ask: Option<String>,
     pub switch: Vec<isize>,
     pub monitor: isize,
+    pub edit: Option<Draft>,
     pub claude_ready: bool,
     /// Which news Claude Code sends here, as its own settings say.
     pub claude_tells: Agents,
@@ -675,6 +703,7 @@ impl State {
             wifi_ask: None,
             switch: vec![],
             monitor: 0,
+            edit: None,
             displays: vec![],
             claude_ready: false,
             claude_tells: Agents::Off,
@@ -765,8 +794,14 @@ impl State {
         let bar = &self.cfg.bar;
         bar.groups.get(bar.home(i).unwrap_or(bar.main())).is_none_or(|g| self.on(g, monitor))
     }
-    /// Has an island anything to show?
+    /// Is an island there? One without anything to show is not, but while the bar is arranged no group goes without any.
     pub fn present(&self, i: Island) -> bool {
+        let bar = &self.cfg.bar;
+        let alone = || bar.home(i).map(|k| &bar.groups[k].islands).is_some_and(|v| v.first() == Some(&i) && !v.iter().any(|o| self.says(*o)));
+        self.says(i) || self.edit.is_some() && alone()
+    }
+    /// Has an island anything to show?
+    pub fn says(&self, i: Island) -> bool {
         match i {
             Island::Music => self.track.is_some() || self.top_open || self.live_on_top().is_some(),
             Island::Updates => self.updates.restart || !self.updates.list.is_empty() || !self.update_says.is_empty(),

@@ -326,6 +326,12 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
     let tight = tight(st, ctx, i);
     // A small round one, with a picture in the middle.
     let round = (f.h - 24.0) / 2.0;
+    if !st.says(i) {
+        // It is there only to be put somewhere.
+        f.gap(18.0);
+        f.text(super::settings::island_name(i), 13.5, 600, c.text);
+        return f.gap(18.0);
+    }
     match i {
         Island::Pill if tight == TIGHTEST && st.pill() == Pill::Idle => {
             f.gap(19.0);

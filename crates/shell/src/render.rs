@@ -122,6 +122,10 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                 What::Settings(Page::Bar)
             }
         }
+        "arrange" => {
+            st.edit = Some(Draft { was: vec![], group: st.cfg.bar.main(), monitor: 0 });
+            What::Arrange
+        }
         "start" => What::Start,
         "search" => {
             st.drafts.insert(Field::Search, TextBox::new("no"));

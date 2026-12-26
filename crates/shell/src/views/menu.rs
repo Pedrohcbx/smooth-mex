@@ -166,6 +166,7 @@ fn items(st: &State, m: &Menu) -> Vec<Option<Item>> {
             let mut v = vec![
                 i(g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::General))),
                 i(g::APPS, tr("What is on the bar"), Act::Open(What::Settings(Page::Bar))),
+                i(g::EDIT, tr("Arrange the bar"), Act::Arrange(Arrange::Start)),
                 None,
                 i(g::SPEED, tr("Task Manager"), Act::Url("taskmgr.exe".into())),
                 i(g::RESTART, tr("Restart Explorer"), Act::RestartExplorer),

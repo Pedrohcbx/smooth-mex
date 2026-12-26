@@ -118,6 +118,22 @@ Precisa de dois monitores, então é no seu PC. O Sandbox serve só para o passo
 8. Arraste uma ilha com a música só na tela 2, saia e abra de novo: tudo no mesmo lugar.
 9. Ponha tudo de volta em **Todas**.
 
+## Fase 2, parte 2: organizar a barra na tela
+
+No seu PC, primeiro com `--try`. Guarde antes uma cópia de `%LOCALAPPDATA%\Smooth\config.toml`.
+
+1. Clique na barra com o botão direito e escolha **Organizar a barra**. Todos os grupos ganham um contorno, a música aparece mesmo parada, e um painel com
+   os botões abre no meio da tela. Pelas configurações, em **Barra**, o botão **Iniciar** faz o mesmo.
+2. Clique nas ilhas: nada se abre, só muda o grupo escolhido no painel.
+3. Arraste a música: o grupo segue o mouse e aparecem linhas no meio, nos cantos e ao lado dos vizinhos. Perto de uma linha ela fica mais forte e puxa o grupo.
+4. Arraste a barra inteira para o topo e solte: ela muda de lado, e o modo continua aberto.
+5. Troque o tamanho de um grupo no painel e, com dois monitores, a tela dele.
+6. Aperte **Esc**: tudo volta para onde estava. Entre de novo, mude algo e clique em **Cancelar**: também volta.
+7. Entre de novo, clique em **Restaurar padrão** e depois em **Cancelar**: volta o seu arranjo. Repita e clique em **Salvar**: fica o padrão.
+8. Mova algo, **não salve** e encerre o `smooth.exe` pelo Gerenciador de Tarefas. Ao abrir de novo, vale o último arranjo salvo.
+9. Só com o teclado: as setas para os lados movem o grupo, para cima e para baixo trocam de borda, **Tab** passa pelos botões, **Enter** salva.
+10. Fora desse modo, arrastar uma ilha rapidamente continua como antes.
+
 ## Fase 2, parte 2: arranjos
 
 Pode ser no Sandbox ou no seu PC com `--try`.

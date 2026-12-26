@@ -481,6 +481,12 @@ impl Bar {
             g.edge = e;
         }
     }
+    /// Take a whole group to another place.
+    pub fn shift(&mut self, group: usize, edge: Edge, align: Align, offset: f32) {
+        if let Some(g) = self.groups.get_mut(group) {
+            (g.edge, g.align, g.offset) = (edge, align, offset);
+        }
+    }
     /// Take the bar itself to the middle of its edge or to a corner.
     pub fn set_align(&mut self, a: Align) {
         let k = self.main();

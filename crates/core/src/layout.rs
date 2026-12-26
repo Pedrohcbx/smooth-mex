@@ -104,7 +104,25 @@ pub fn snap(cx: f32, w: f32, width: f32, margin: f32, pull: f32) -> (Align, f32)
     let x = (cx - w / 2.0).clamp(margin, last.max(margin));
     let from = [(Align::Center, x - at(Align::Center)), (Align::Left, x - margin), (Align::Right, last - x)];
     let (align, off) = from.into_iter().min_by(|a, b| a.1.abs().total_cmp(&b.1.abs())).unwrap();
-    (align, if off.abs() < pull { 0.0 } else { off.round() })
+    (align, if off.abs() < pull.max(0.5) { 0.0 } else { off.round() })
+}
+
+/// Where the lines are that help to place a group: at both corners, in the middle, and beside what is at that edge.
+pub fn lines(taken: &[(f32, f32)], width: f32, gap: f32, margin: f32) -> Vec<f32> {
+    let beside = taken.iter().flat_map(|(a, b)| [a - gap / 2.0, b + gap / 2.0]);
+    [margin, width / 2.0, width - margin].into_iter().chain(beside).collect()
+}
+/// Like `snap`, but only a line draws it, and the neighbours have some too. The last thing is that line.
+pub fn aim(cx: f32, w: f32, taken: &[(f32, f32)], width: f32, gap: f32, margin: f32, pull: f32) -> (Align, f32, Option<f32>) {
+    let l = lines(taken, width, gap, margin);
+    let last = width - margin - w;
+    let own = [margin, start(Align::Center, 0.0, w, width, margin), last];
+    let beside = taken.iter().flat_map(|(a, b)| [a - gap - w, b + gap]);
+    let x = (cx - w / 2.0).clamp(margin, last.max(margin));
+    let near = own.into_iter().chain(beside).zip(l).filter(|(to, _)| *to >= margin && *to <= last && (to - x).abs() < pull);
+    let to = near.min_by(|a, b| (a.0 - x).abs().total_cmp(&(b.0 - x).abs()));
+    let (align, off) = snap(to.map_or(x, |t| t.0) + w / 2.0, w, width, margin, 0.0);
+    (align, off, to.map(|t| t.1))
 }
 
 /// One island of a row takes a different width and the others make room for it. `hold` says which
@@ -261,6 +279,21 @@ mod tests {
             let (a, o) = go(cx);
             assert_eq!(start(a, o, 200.0, 1000.0, 8.0) + 100.0, cx);
         }
+    }
+    #[test]
+    fn lines_draw_a_group() {
+        let go = |cx, t: &[(f32, f32)]| aim(cx, 200.0, t, 1000.0, 8.0, 8.0, 20.0);
+        assert_eq!([go(510.0, &[]), go(120.0, &[]), go(5000.0, &[])], [(Align::Center, 0.0, Some(500.0)), (Align::Left, 0.0, Some(8.0)), (Align::Right, 0.0, Some(992.0))]);
+        // Out of their reach it stays where it is.
+        assert_eq!(go(540.0, &[]), (Align::Center, 40.0, None));
+        // Beside a neighbour, with the usual gap, on either side of it.
+        let bar = [(400.0, 600.0)];
+        assert_eq!(go(300.0, &bar), (Align::Left, 184.0, Some(396.0)));
+        assert_eq!(go(700.0, &bar), (Align::Right, 184.0, Some(604.0)));
+        assert_eq!(start(Align::Right, 184.0, 200.0, 1000.0, 8.0), 608.0);
+        // There is no line where it would not fit.
+        assert_eq!(go(108.0, &[(150.0, 400.0)]), (Align::Left, 0.0, Some(8.0)));
+        assert_eq!(lines(&bar, 1000.0, 8.0, 8.0), [8.0, 500.0, 992.0, 396.0, 604.0]);
     }
     #[test]
     fn neighbours_step_back_from_the_one_that_grows() {

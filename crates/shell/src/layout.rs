@@ -268,6 +268,11 @@ mod tests {
         let (mut ctx, mut st) = screen(1920.0, 1080.0);
         let find = |v: &[(Island, Rect)], i| v.iter().find(|x| x.0 == i).map(|x| x.1);
         assert!(find(&islands(&st, &sh, &mut ctx, None), Island::Music).is_none(), "nothing plays");
+        // To be arranged it has to be there all the same.
+        st.edit = Some(crate::state::Draft { was: vec![], group: 0, monitor: 0 });
+        let r = find(&islands(&st, &sh, &mut ctx, None), Island::Music).unwrap();
+        assert!(r.w > 60.0 && r.y == MARGIN, "{r:?}");
+        st.edit = None;
         st.track = Some(smooth_platform::media::Track {
             app: String::new(),
             title: "Song".into(),

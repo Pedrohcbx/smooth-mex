@@ -35,6 +35,12 @@ impl App {
         if at.slot == Slot::Menu {
             self.close_menu();
         }
+        if let (Some(_), Slot::Bar(i), Some(n)) = (&self.st.edit, at.slot, self.screens.iter().position(|s| s.m.id == at.monitor)) {
+            // While the bar is arranged, its islands do nothing else.
+            if self.is_island(n, at.slot) {
+                return self.choose_group(i);
+            }
+        }
         if !matches!(a, Act::MicKey) {
             self.record(false);
         }
@@ -392,6 +398,7 @@ impl App {
                 self.set(|c| c.weather.town = Some(t));
             }
             Act::Set(f) => self.set(|c| f(c)),
+            Act::Arrange(a) => self.arrange(a, at.monitor),
             Act::Mate(name, action) => {
                 let _ = self.to.mate.send(Cmd::Act(name.into(), action.into()));
             }
