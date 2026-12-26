@@ -68,6 +68,34 @@ pub struct Todo {
 pub struct OwnEvent {
     pub title: String,
     pub start: i64,
+    /// Put off until then.
+    #[serde(default)]
+    pub again: Option<i64>,
+    #[serde(default)]
+    pub done: bool,
+}
+impl OwnEvent {
+    pub fn new(title: String, start: i64) -> Self {
+        Self { title, start, again: None, done: false }
+    }
+}
+
+/// A timer as it is written down, so that a restart does not end it. Times are UTC.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct KeptTimer {
+    pub total: i64,
+    pub ends: i64,
+    /// Seconds left, while it is paused.
+    pub paused: Option<i64>,
+    pub focus: bool,
+}
+impl KeptTimer {
+    /// How many seconds are left. 0: it ended a moment ago, and nobody has said so yet.
+    pub fn left(&self, now: i64) -> Option<i64> {
+        const LATE: i64 = 3600;
+        let left = self.paused.unwrap_or(self.ends.saturating_sub(now));
+        (self.total > 0 && left > -LATE).then(|| left.clamp(0, self.total))
+    }
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -118,6 +146,19 @@ mod tests {
         }
         let _ = std::fs::remove_file(&p);
         let _ = std::fs::remove_file(&bad);
+    }
+    #[test]
+    fn events_from_before_there_were_reminders() {
+        let v: Vec<OwnEvent> = serde_json::from_str(r#"[{"title":"Dentist","start":5}]"#).unwrap();
+        assert_eq!(v, [OwnEvent::new("Dentist".into(), 5)]);
+    }
+    #[test]
+    fn a_timer_goes_on_after_a_restart() {
+        let t = KeptTimer { total: 1500, ends: 10_000, paused: None, focus: true };
+        assert_eq!((t.left(9_000), t.left(10_060), t.left(20_000)), (Some(1000), Some(0), None));
+        assert_eq!(t.left(0), Some(1500), "a clock that was put back does not make it longer");
+        assert_eq!(KeptTimer { paused: Some(300), ..t.clone() }.left(90_000), Some(300));
+        assert_eq!(KeptTimer { total: 0, ..t }.left(9_000), None);
     }
     #[test]
     fn screen_time() {

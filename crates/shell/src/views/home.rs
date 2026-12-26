@@ -6,6 +6,7 @@ use smooth_compose::Align;
 use smooth_core::date::{clock, countdown, minutes};
 use smooth_core::i18n::{capital, long_date, month, tr, weekday_short};
 use smooth_core::player::Repeat;
+use smooth_core::remind::{self, Coming};
 use smooth_core::stash::StashKind;
 use smooth_core::{rect, Rect};
 
@@ -97,7 +98,7 @@ pub fn draw(ui: &mut Ui) {
         let mut list = a.cut_top(LIST);
         a.cut_top(10.0);
         if on == Tab::Todo {
-            ui.field(list.cut_bottom(36.0), Field::Todo, tr("Add a to-do"), Some(g::ADD), 13.0);
+            ui.field(list.cut_bottom(36.0), Field::Todo, tr("A to-do, or a reminder: call Ana 15:00"), Some(g::ADD), 13.0);
             list.cut_bottom(6.0);
         }
         let rows = rows(st, on);
@@ -124,10 +125,64 @@ pub fn draw(ui: &mut Ui) {
 
 /// The music on its own.
 pub fn player_size(st: &State) -> (f32, f32) {
-    (400.0, media_height(st) + 20.0)
+    let music = st.track.as_ref().map(|_| media_height(st));
+    let more = extras(st).into_iter().map(|e| if e == Extra::Timer { 52.0 } else { 44.0 });
+    (400.0, music.into_iter().chain(more).map(|h| h + 8.0).sum::<f32>() + 12.0)
 }
 pub fn player(ui: &mut Ui) {
-    media(ui, ui.p.area().inset(10.0, 10.0));
+    let mut a = ui.p.area().inset(10.0, 10.0);
+    if ui.st.track.is_some() {
+        media(ui, a.cut_top(media_height(ui.st)));
+        a.cut_top(8.0);
+    }
+    for e in extras(ui.st) {
+        match e {
+            Extra::Timer => timer(ui, a.cut_top(52.0)),
+            Extra::Reminder(i) => reminder(ui, a.cut_top(44.0), i),
+            Extra::Next(e) => next(ui, a.cut_top(44.0), &e),
+        }
+        a.cut_top(8.0);
+    }
+}
+/// What the island at the top shows below the music once it is open.
+#[derive(PartialEq)]
+enum Extra {
+    Reminder(usize),
+    Timer,
+    Next(Coming),
+}
+fn extras(st: &State) -> Vec<Extra> {
+    if !st.cfg.bar.on_top() {
+        return vec![];
+    }
+    let mut v = vec![];
+    v.extend(remind::waiting(&st.own, st.now).map(Extra::Reminder));
+    v.extend((st.timer.is_some() || st.track.is_none()).then_some(Extra::Timer));
+    v.extend(remind::soon(&st.events, &st.own, st.now).map(Extra::Next));
+    v
+}
+fn reminder(ui: &mut Ui, r: Rect, i: usize) {
+    let (st, c) = (ui.st, ui.c);
+    let Some(e) = st.own.get(i) else { return };
+    ui.card(r);
+    let mut a = r.inset(10.0, 7.0);
+    ui.p.icon(g::BELL, a.cut_left(20.0), 15.0, c.accent);
+    a.cut_left(8.0);
+    ui.button(a.cut_right(38.0), Some(g::CHECK), "", Kind::Primary, Act::EventDone(i)).label = tr("Done").into();
+    a.cut_right(6.0);
+    ui.button(a.cut_right(72.0), None, "+10 min", Kind::Normal, Act::Snooze(i)).label = tr("Remind me in 10 minutes").into();
+    a.cut_right(8.0);
+    ui.text(&e.title, a, 13.0, 600, c.text);
+}
+fn next(ui: &mut Ui, r: Rect, e: &Coming) {
+    let (st, c) = (ui.st, ui.c);
+    ui.card(r);
+    let mut a = r.inset(10.0, 7.0);
+    ui.p.icon(g::CALENDAR, a.cut_left(20.0), 15.0, c.accent);
+    a.cut_left(8.0);
+    ui.right(&st.clock(minutes(e.start)), a.cut_right(64.0), 12.5, 600, c.dim);
+    a.cut_right(8.0);
+    ui.text(&e.title, a, 13.0, 600, c.text);
 }
 
 /// The line with the volume, there only if the sound of the player is known.
@@ -430,7 +485,8 @@ fn calendar(ui: &mut Ui, mut a: Rect) {
         let mut r = a.cut_top(40.0).inset(0.0, 2.0);
         ui.p.fill(r, 11.0, c.card);
         let all_day = end - start >= 86400 || minutes(*start) == 0 && (own.is_some() || end > start && minutes(*end) == 0);
-        let past = if all_day { st.day < today } else { *end.max(start) < st.now };
+        let done = own.and_then(|k| st.own.get(k)).is_some_and(|e| e.done);
+        let past = done || if all_day { st.day < today } else { *end.max(start) < st.now };
         ui.p.fill(rect(r.x + 7.0, r.y + 8.0, 3.0, r.h - 16.0), 1.5, if past { c.faint } else { c.accent });
         r.cut_left(18.0);
         let when = if all_day { tr("All day").to_string() } else { clock(minutes(*start), st.h24()) };
