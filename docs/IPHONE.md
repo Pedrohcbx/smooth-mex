@@ -2,7 +2,7 @@
 
 Vem desligado. O iPhone fala com o PC pelos **Atalhos** da Apple e pela sua rede **Tailscale**. Não há app para instalar no iPhone além do Tailscale.
 
-> Ainda não foi testado com um iPhone de verdade. O servidor passou nos testes automáticos. Os nomes das ações dos Atalhos podem mudar um pouco
+> O pareamento funcionou com um iPhone de verdade. O resto ainda só passou nos testes automáticos do servidor. Os nomes das ações dos Atalhos podem mudar um pouco
 > conforme a versão do iOS.
 
 ## O que dá e o que não dá
@@ -31,39 +31,45 @@ direto. Então o Smooth escuta **só** no endereço Tailscale do PC. Na rede de 
 1. Instale o Node.js 26 LTS (nodejs.org) e o Tailscale (tailscale.com) no PC. No iPhone, instale o Tailscale pela App Store. Entre com a mesma conta nos dois.
 2. No Smooth, em *Settings → Weather and accounts → iPhone*, ligue **Let an iPhone in**.
 3. Se o Windows perguntar se o Node.js pode usar a rede, permita só em **redes privadas**. Se você cancelar, o Windows cria uma regra que bloqueia, e o iPhone não conecta.
-4. Crie os dois atalhos abaixo no iPhone.
+4. Crie o atalho abaixo no iPhone.
 
 ### Atalho “Smooth: parear”
 
-1. **Escanear QR Code**.
-2. **Obter Dicionário da Entrada**.
-3. **Obter Conteúdo do URL**, com o URL `[Valor de url no Dicionário]/pair`:
-   - Método `POST`;
-   - Cabeçalho `X-Smooth-Code`: `[Valor de code no Dicionário]`;
-   - Corpo `JSON`, com o campo de texto `name`: o nome do seu iPhone.
-4. **Salvar Arquivo** `smooth.json` na pasta Atalhos (*Shortcuts*), sem perguntar onde e substituindo o anterior.
+Os nomes das ações estão em português e, entre parênteses, em inglês.
 
-No Smooth, clique em **Show code** e rode o atalho. O PC avisa *Pareado*. O código vale uma vez, por cinco minutos.
+1. **Escanear QR Code** (*Scan QR/Barcode*).
+2. **Texto** (*Text*), só com a variável *QR/Barcodes*. Sem esta ação, a seguinte pode sair vazia, e o atalho para com
+   *couldn't convert from Rich Text to URL*.
+3. **Obter Dicionário da Entrada** (*Get Dictionary from Input*), lendo do **Texto**, não do QR.
+4. **Obter Conteúdo do URL** (*Get Contents of URL*), com o URL `[Valor de url no Dicionário]/pair`:
+   - Método (*Method*) `POST`;
+   - Cabeçalho (*Headers*) `X-Smooth-Code`: `[Valor de code no Dicionário]`;
+   - Corpo (*Request Body*) `JSON`, com o campo de texto `name`: o nome do seu iPhone.
+5. **Salvar Arquivo** (*Save File*) `smooth.json` na pasta Atalhos (*Shortcuts*), sem perguntar onde (*Ask Where to Save*) e substituindo o anterior
+   (*Overwrite If File Exists*).
+
+Para usar um valor do dicionário, ponha a variável *Dicionário* no campo, toque nela e escreva a chave (`url`, `code` ou `auth`).
+
+No Smooth, clique em **Show code** e rode o atalho. O PC avisa *Pareado* (*Is paired now*). O código vale uma vez, por cinco minutos.
 
 O arquivo `smooth.json` guarda a chave do iPhone. Não o compartilhe. Se perder o aparelho, clique em **Remove** no Smooth: a chave deixa de valer na hora.
 
-### Atalho “Smooth: chave”
-
-Os outros começam chamando este, com **Executar Atalho**.
-
-1. **Obter Arquivo** `smooth.json` da pasta Atalhos.
-2. **Obter Dicionário da Entrada**.
-3. **Parar e Devolver** o Dicionário.
-
 ## Os atalhos
 
-Todos são: *Executar Atalho “Smooth: chave”* e depois *Obter Conteúdo do URL*, com o URL `[url]` seguido do caminho abaixo e o cabeçalho
-`Authorization` com o valor `[auth]`. A chave vai sempre no cabeçalho, nunca no URL.
+Todos começam com estas ações:
+
+1. **Obter Arquivo da Pasta** (*Get File from Folder*): `smooth.json`, da pasta Atalhos.
+2. **Obter Dicionário da Entrada** (*Get Dictionary from Input*), lendo do Arquivo. Se der o erro de *Rich Text*, ponha um **Texto** entre as duas,
+   como no pareamento.
+3. **Obter Conteúdo do URL** (*Get Contents of URL*), com o URL `[url]` seguido do caminho abaixo e o cabeçalho `Authorization` com o valor `[auth]`,
+   sem mais nada. A chave vai sempre no cabeçalho, nunca no URL.
+
+Comece pelo *Testar*, e duplique-o para fazer os outros.
 
 | Atalho | Método e caminho | O que mais |
 |---|---|---|
-| Testar | `GET /hello` | Mostre o resultado: *Conectado ao Smooth* |
-| Enviar ao PC | `POST /file` | Ligue *Mostrar na Folha de Compartilhamento*. Use *Repetir com Cada* na entrada. Corpo `Formulário`, campo `file` do tipo **Arquivo**: o *Item Repetido* |
+| Testar | `GET /hello` | Mostre o resultado (*Show Content*): *Conectado ao Smooth* |
+| Enviar ao PC | `POST /file` | Ligue *Mostrar na Folha de Compartilhamento* (*Show in Share Sheet*). Ponha a ação 3 dentro de *Repetir com Cada* (*Repeat with Each*), com a entrada do atalho (*Shortcut Input*). Corpo `Formulário` (*Form*), campo `file` do tipo **Arquivo** (*File*): o *Item Repetido* (*Repeat Item*) |
 | Texto para o PC | `POST /clip` | Corpo `JSON`, campo `text`: a *Área de Transferência* ou a entrada do atalho |
 | Texto do PC | `GET /clip` | Depois, *Copiar para a Área de Transferência* |
 | Arquivo do PC | `GET /file` | Traz o arquivo mais novo da pasta `To iPhone`. Depois, *Salvar Arquivo* ou *Compartilhar* |
